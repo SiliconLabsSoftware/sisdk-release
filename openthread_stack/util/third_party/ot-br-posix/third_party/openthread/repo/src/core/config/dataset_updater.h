@@ -31,8 +31,8 @@
  *   This file includes compile-time configurations for Dataset Updater.
  */
 
-#ifndef OT_CORE_CONFIG_DATASET_UPDATER_H_
-#define OT_CORE_CONFIG_DATASET_UPDATER_H_
+#ifndef CONFIG_DATASET_UPDATER_H_
+#define CONFIG_DATASET_UPDATER_H_
 
 /**
  * @addtogroup config-dataset-updater
@@ -76,4 +76,4 @@
  * @}
  */
 
-#endif // OT_CORE_CONFIG_DATASET_UPDATER_H_
+#endif // CONFIG_DATASET_UPDATER_H_

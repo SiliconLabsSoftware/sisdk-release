@@ -52,7 +52,7 @@
 
 
 
-ARM_DSP_ATTRIBUTE arm_status arm_mat_trans_q15(
+arm_status arm_mat_trans_q15(
   const arm_matrix_instance_q15 * pSrc,
         arm_matrix_instance_q15 * pDst)
 {
@@ -96,7 +96,7 @@ ARM_DSP_ATTRIBUTE arm_status arm_mat_trans_q15(
   return (status);
 }
 #else
-ARM_DSP_ATTRIBUTE arm_status arm_mat_trans_q15(
+arm_status arm_mat_trans_q15(
   const arm_matrix_instance_q15 * pSrc,
         arm_matrix_instance_q15 * pDst)
 {

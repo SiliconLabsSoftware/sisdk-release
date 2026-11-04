@@ -43,9 +43,10 @@
   @param[in]     pSrc       points to the input vector
   @param[out]    pDst       points to the output vector
   @param[in]     blockSize  number of samples in each vector
+  @return        none
  */
 
-ARM_DSP_ATTRIBUTE void arm_abs_f64(
+void arm_abs_f64(
   const float64_t * pSrc,
         float64_t * pDst,
         uint32_t blockSize)

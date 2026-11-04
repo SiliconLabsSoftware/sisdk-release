@@ -1,6 +1,6 @@
 /***************************************************************************//**
  * @file
- * @brief Proprietary application interface.
+ * @brief Propriatery application interface.
  *******************************************************************************
  * # License
  * <b>Copyright 2021 Silicon Laboratories Inc. www.silabs.com</b>

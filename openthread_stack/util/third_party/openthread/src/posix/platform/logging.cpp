@@ -36,53 +36,40 @@
 #include <openthread/platform/logging.h>
 
 #if OPENTHREAD_CONFIG_LOG_OUTPUT == OPENTHREAD_CONFIG_LOG_OUTPUT_PLATFORM_DEFINED
-
-static int ConvertLogLevelToSyslogLevel(otLogLevel aLogLevel)
+OT_TOOL_WEAK void otPlatLog(otLogLevel aLogLevel, otLogRegion aLogRegion, const char *aFormat, ...)
 {
-    int level = LOG_DEBUG;
+    OT_UNUSED_VARIABLE(aLogRegion);
+
+    va_list args;
 
     switch (aLogLevel)
     {
     case OT_LOG_LEVEL_NONE:
-        level = LOG_ALERT;
+        aLogLevel = LOG_ALERT;
         break;
     case OT_LOG_LEVEL_CRIT:
-        level = LOG_CRIT;
+        aLogLevel = LOG_CRIT;
         break;
     case OT_LOG_LEVEL_WARN:
-        level = LOG_WARNING;
+        aLogLevel = LOG_WARNING;
         break;
     case OT_LOG_LEVEL_NOTE:
-        level = LOG_NOTICE;
+        aLogLevel = LOG_NOTICE;
         break;
     case OT_LOG_LEVEL_INFO:
-        level = LOG_INFO;
+        aLogLevel = LOG_INFO;
         break;
     case OT_LOG_LEVEL_DEBG:
-        level = LOG_DEBUG;
+        aLogLevel = LOG_DEBUG;
         break;
     default:
         assert(false);
+        aLogLevel = LOG_DEBUG;
         break;
     }
 
-    return level;
-}
-
-#if OPENTHREAD_CONFIG_LOG_INSTANCE_AWARE_API_ENABLE
-OT_TOOL_WEAK void otPlatLogOutput(otInstance *, otLogLevel aLogLevel, const char *aLogLine)
-{
-    syslog(ConvertLogLevelToSyslogLevel(aLogLevel), "%s", aLogLine);
-}
-#else
-OT_TOOL_WEAK void otPlatLog(otLogLevel aLogLevel, otLogRegion, const char *aFormat, ...)
-{
-    va_list args;
-
     va_start(args, aFormat);
-    vsyslog(ConvertLogLevelToSyslogLevel(aLogLevel), aFormat, args);
+    vsyslog(aLogLevel, aFormat, args);
     va_end(args);
 }
-#endif
-
 #endif // OPENTHREAD_CONFIG_LOG_OUTPUT == OPENTHREAD_CONFIG_LOG_OUTPUT_PLATFORM_DEFINED

@@ -31,8 +31,8 @@
  *   This file includes definitions for using mbedTLS.
  */
 
-#ifndef OT_CORE_MESHCOP_SECURE_TRANSPORT_HPP_
-#define OT_CORE_MESHCOP_SECURE_TRANSPORT_HPP_
+#ifndef SECURE_TRANSPORT_HPP_
+#define SECURE_TRANSPORT_HPP_
 
 #include "openthread-core-config.h"
 
@@ -323,27 +323,19 @@ class SecureTransport : private NonCopyable
     friend class SecureSession;
 
 public:
-    static constexpr size_t  kSecureTransportKeyBlockSize     = 40;
-    static constexpr size_t  kSecureTransportRandomBufferSize = 32;
-    static constexpr uint8_t kPskMaxLength                    = 32; ///< Maximum PSK length.
+    static constexpr uint8_t kPskMaxLength = 32; ///< Maximum PSK length.
 
     /**
-     * Pointer to function that is called to send an encrypted message.
+     * Pointer is called to send encrypted message.
      *
      * @param[in]  aContext      A pointer to arbitrary context information.
      * @param[in]  aMessage      A reference to the message to send.
      * @param[in]  aMessageInfo  A reference to the message info associated with @p aMessage.
-     *
-     * @retval kErrorNone         Successfully sent message.
-     * @retval kErrorNoBufs       Message not sent: signal to SecureTransport that the sending operation blocks.
-     *                            In this case, the stack will retry the sending later.
-     * @retval kErrorFailed       Failure to send, for other reasons. Note that any other errors not listed here
-     *                            will map to kErrorFailed.
      */
     typedef Error (*TransportCallback)(void *aContext, ot::Message &aMessage, const Ip6::MessageInfo &aMessageInfo);
 
     /**
-     * Callback to notify when the transport is automatically closed due to reaching the maximum number of connection
+     * Callback to notify when the socket is automatically closed due to reaching the maximum number of connection
      * attempts (set from `SetMaxConnectionAttempts()`).
      *
      * @param[in] aContext    A pointer to arbitrary context information.
@@ -359,7 +351,7 @@ public:
      *
      * `nullptr` can be returned to reject the new session connection request.
      *
-     * @param[in] aContext      A pointer to arbitrary context information.
+     * @param[in] aContex       A pointer to arbitrary context information.
      * @param[in] aMessageInfo  The message info from the new session connection request message.
      *
      * @returns A pointer to `SecureSession` to use for new session or `nullptr` if new connection is rejected.
@@ -617,46 +609,26 @@ public:
 #endif // OPENTHREAD_CONFIG_TLS_API_ENABLE
 
     /**
-     * Opens the secure transport and binds it to a UDP socket.
+     * Opens the transport.
      *
-     * This flavor of `Open` creates and binds a UDP socket to the specified @p aPort and @p aNetifIdentifier. The
-     * transport will then use this socket for all its traffic.
+     * @param[in] aNetifIdentifier A network interface identifier. If not explicitly provided, kNetifUnspecified will
+     *                             be used by default.
      *
-     * If @p aPort is zero, an ephemeral port number is picked by the socket. The chosen port can be retrieved using
-     * `GetUdpPort()`.
-     *
-     * @param[in] aPort             The port to bind to. If zero, an ephemeral port is used.
-     * @param[in] aNetifIdentifier  A network interface identifier. `kNetifUnspecified` will be used by default.
-     *
-     * @retval kErrorNone     Successfully opened the socket and bound it to @p aPort.
-     * @retval kErrorAlready  The secure transport is already open.
+     * @retval kErrorNone     Successfully opened the socket.
+     * @retval kErrorAlready  The connection is already open.
      */
-    Error Open(uint16_t aPort, Ip6::NetifIdentifier aNetifIdentifier = Ip6::NetifIdentifier::kNetifUnspecified);
+    Error Open(Ip6::NetifIdentifier aNetifIdentifier = Ip6::NetifIdentifier::kNetifUnspecified);
 
     /**
-     * Opens the secure transport using a callback for transmission.
+     * Sets the maximum number of allowed connection requests before socket is automatically closed.
      *
-     * This flavor of `Open` does not use a UDP socket. Instead, it relies on the provided @p aCallback for all outgoing
-     * message transmissions. It also expects received messages to be passed in through `HandleReceive()`.
+     * This method can be called when socket is closed. Otherwise `kErrorInvalidSatet` is returned.
      *
-     * @param[in] aCallback  A pointer to a function for sending messages.
-     * @param[in] aContext   A pointer to arbitrary context information.
-     *
-     * @retval kErrorNone     Successfully opened the transport.
-     * @retval kErrorAlready  The secure transport is already open.
-     */
-    Error Open(TransportCallback aCallback, void *aContext);
-
-    /**
-     * Sets the maximum number of allowed connection requests before transport is automatically closed.
-     *
-     * This method can be called when transport is closed. Otherwise `kErrorInvalidState` is returned.
-     *
-     * If @p aMaxAttempts is zero, no limit is applied and connections are allowed until the transport is closed. This
-     * is the default behavior if `SetMaxConnectionAttempts()` is not called.
+     * If @p aMaxAttempts is zero, no limit is applied and connections are allowed until the socket is closed. This is
+     * the default behavior if `SetMaxConnectionAttempts()` is not called.
      *
      * @param[in] aMaxAttempts    Maximum number of allowed connection attempts.
-     * @param[in] aCallback       Callback to notify when max number of attempts has reached and transport is closed.
+     * @param[in] aCallback       Callback to notify when max number of attempts has reached and socket is closed.
      * @param[in] aContext        A pointer to arbitrary context to use with `AutoCloseCallback`.
      *
      * @retval kErrorNone          Successfully set the maximum allowed connection attempts and callback.
@@ -684,32 +656,45 @@ public:
     }
 
     /**
-     * Indicates whether or not the secure transport uses a UDP socket.
+     * Binds this DTLS to a UDP port.
      *
-     * @retval TRUE   The secure transport is open and uses a UDP socket.
-     * @retval FALSE  The secure transport is either closed or does not use a UDP socket.
+     * @param[in]  aPort              The port to bind.
+     *
+     * @retval kErrorNone           Successfully bound the socket.
+     * @retval kErrorInvalidState   The socket is not open.
+     * @retval kErrorAlready        Already bound.
      */
-    bool UsesSocket(void) const { return mIsOpen && !mTransportCallback.IsSet(); }
+    Error Bind(uint16_t aPort);
 
     /**
-     * Gets the UDP port of the secure transport.
+     * Gets the UDP port of this session.
      *
-     * This method can only be used if the secure transport is open and uses a UDP socket. Otherwise, it returns 0.
-     *
-     * @returns  The UDP port number if the transport uses a socket, 0 otherwise.
+     * @returns  UDP port number.
      */
-    uint16_t GetUdpPort(void) const { return UsesSocket() ? mSocket.GetSockName().GetPort() : 0; }
+    uint16_t GetUdpPort(void) const { return mSocket.GetSockName().GetPort(); }
 
     /**
-     * Indicates whether or not the secure transport is closed.
+     * Binds with a transport callback.
      *
-     * @retval TRUE   The secure transport closed.
-     * @retval FALSE  The secure transport is not closed.
+     * @param[in]  aCallback  A pointer to a function for sending messages.
+     * @param[in]  aContext   A pointer to arbitrary context information.
+     *
+     * @retval kErrorNone           Successfully bound the socket.
+     * @retval kErrorInvalidState   The socket is not open.
+     * @retval kErrorAlready        Already bound.
+     */
+    Error Bind(TransportCallback aCallback, void *aContext);
+
+    /**
+     * Indicates whether or not the secure transpose socket is closed.
+     *
+     * @retval TRUE   The secure transport socket closed.
+     * @retval FALSE  The secure transport socket is not closed.
      */
     bool IsClosed(void) const { return !mIsOpen; }
 
     /**
-     * Closes the transport.
+     * Closes the socket.
      */
     void Close(void);
 
@@ -731,13 +716,11 @@ public:
     void SetPsk(const JoinerPskd &aPskd);
 
     /**
-     * Checks and handles a received message provided to the `SecureTransport`.
+     * Checks and handles a received message provided to the SecureTransport object. If checks based on
+     * the message info and current connection state pass, the message is processed.
      *
-     * This method is intended to be used with the flavor of `Open()` that uses a `TransportCallback`. It is used to
-     * pass in a received message for the transport to process.
-     *
-     * @param[in] aMessage      A reference to the message to receive.
-     * @param[in] aMessageInfo  A reference to the message info associated with @p aMessage.
+     * @param[in]  aMessage  A reference to the message to receive.
+     * @param[in]  aMessageInfo A reference to the message info associated with @p aMessage.
      */
     void HandleReceive(Message &aMessage, const Ip6::MessageInfo &aMessageInfo);
 
@@ -748,27 +731,6 @@ public:
      */
     LinkedList<SecureSession> &GetSessions(void) { return mSessions; }
 
-#if OPENTHREAD_CONFIG_MBEDTLS_PROVIDES_SSL_KEY_EXPORT
-    /**
-     * Defines the keylog callback.
-     */
-    typedef void (*KeylogCallback)(void                       *aContext,
-                                   mbedtls_ssl_key_export_type aType,
-                                   const unsigned char        *aMasterSecret,
-                                   size_t                      aMasterSecretLen,
-                                   const unsigned char         aClientRandom[kSecureTransportRandomBufferSize],
-                                   const unsigned char         aServerRandom[kSecureTransportRandomBufferSize],
-                                   mbedtls_tls_prf_types       aTlsPrfType);
-
-    /**
-     * Sets the keylog callback.
-     *
-     * @param[in] aCallback  The keylog callback.
-     * @param[in] aContext   The context.
-     */
-    void SetKeylogCallback(KeylogCallback aCallback, void *aContext) { mKeylogCallback.Set(aCallback, aContext); }
-#endif
-
 protected:
     SecureTransport(Instance &aInstance, LinkSecurityMode aLayerTwoSecurity, bool aDatagramTransport);
     ~SecureTransport(void) { Close(); }
@@ -778,6 +740,9 @@ protected:
 #endif
 
 private:
+    static constexpr size_t kSecureTransportKeyBlockSize     = 40;
+    static constexpr size_t kSecureTransportRandomBufferSize = 32;
+
     enum CipherSuite : uint8_t
     {
         kEcjpakeWithAes128Ccm8,
@@ -803,19 +768,20 @@ private:
     void        HandleMbedtlsDebug(int aLevel, const char *aFile, int aLine, const char *aStr);
 
 #if OPENTHREAD_CONFIG_MBEDTLS_PROVIDES_SSL_KEY_EXPORT
+
     static void HandleMbedtlsExportKeys(void                       *aContext,
                                         mbedtls_ssl_key_export_type aType,
                                         const unsigned char        *aMasterSecret,
                                         size_t                      aMasterSecretLen,
-                                        const unsigned char         aClientRandom[kSecureTransportRandomBufferSize],
-                                        const unsigned char         aServerRandom[kSecureTransportRandomBufferSize],
+                                        const unsigned char         aClientRandom[32],
+                                        const unsigned char         aServerRandom[32],
                                         mbedtls_tls_prf_types       aTlsPrfType);
 
     void HandleMbedtlsExportKeys(mbedtls_ssl_key_export_type aType,
                                  const unsigned char        *aMasterSecret,
                                  size_t                      aMasterSecretLen,
-                                 const unsigned char         aClientRandom[kSecureTransportRandomBufferSize],
-                                 const unsigned char         aServerRandom[kSecureTransportRandomBufferSize],
+                                 const unsigned char         aClientRandom[32],
+                                 const unsigned char         aServerRandom[32],
                                  mbedtls_tls_prf_types       aTlsPrfType);
 
 #else
@@ -875,9 +841,6 @@ private:
     Callback<AcceptCallback>        mAcceptCallback;
     Callback<RemoveSessionCallback> mRemoveSessionCallback;
     Callback<TransportCallback>     mTransportCallback;
-#if OPENTHREAD_CONFIG_MBEDTLS_PROVIDES_SSL_KEY_EXPORT
-    Callback<KeylogCallback> mKeylogCallback;
-#endif
 #if OPENTHREAD_CONFIG_TLS_API_ENABLE
     Extension *mExtension;
 #endif
@@ -969,4 +932,4 @@ private:
 } // namespace MeshCoP
 } // namespace ot
 
-#endif // OT_CORE_MESHCOP_SECURE_TRANSPORT_HPP_
+#endif // SECURE_TRANSPORT_HPP_

@@ -100,6 +100,7 @@
   @param[in]     pSrcB      points to the second input sequence
   @param[in]     srcBLen    length of the second input sequence
   @param[out]    pDst       points to the location where the output result is written.  Length srcALen+srcBLen-1.
+  @return        none
  */
 #if defined(ARM_MATH_MVEF) && !defined(ARM_MATH_AUTOVECTORIZE)
 
@@ -107,7 +108,7 @@
 #include "arm_vec_filtering.h"
 
 
-ARM_DSP_ATTRIBUTE void arm_conv_f32(
+void arm_conv_f32(
   const float32_t * pSrcA,
         uint32_t srcALen,
   const float32_t * pSrcB,
@@ -250,7 +251,7 @@ ARM_DSP_ATTRIBUTE void arm_conv_f32(
     }
 }
 #else
-ARM_DSP_ATTRIBUTE void arm_conv_f32(
+void arm_conv_f32(
   const float32_t * pSrcA,
         uint32_t srcALen,
   const float32_t * pSrcB,

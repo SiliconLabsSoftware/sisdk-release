@@ -22,8 +22,7 @@ class FileUtilities(object):
                 else:
                     os.remove(dir + "/" + file)
         else:
-            # Create missing parent directories as well (important for clean CI workspaces).
-            os.makedirs(dir, exist_ok=True)
+            os.mkdir(dir)
 
     # Attempt to create a directory, and allow an already-existing directory.
     @staticmethod

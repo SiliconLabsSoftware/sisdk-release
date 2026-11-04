@@ -62,7 +62,7 @@
                    where <code>blockSize</code> is the number of input samples processed by each call to <code>arm_fir_interpolate_q15()</code>.
  */
 
-ARM_DSP_ATTRIBUTE arm_status arm_fir_interpolate_init_q15(
+arm_status arm_fir_interpolate_init_q15(
         arm_fir_interpolate_instance_q15 * S,
         uint8_t L,
         uint16_t numTaps,

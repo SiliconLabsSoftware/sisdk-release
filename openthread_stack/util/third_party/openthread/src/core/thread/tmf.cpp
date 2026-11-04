@@ -39,6 +39,41 @@ namespace ot {
 namespace Tmf {
 
 //----------------------------------------------------------------------------------------------------------------------
+// MessageInfo
+
+void MessageInfo::SetSockAddrToRloc(void) { SetSockAddr(Get<Mle::Mle>().GetMeshLocalRloc()); }
+
+void MessageInfo::SetSockAddrToRlocPeerAddrToLeaderAloc(void)
+{
+    SetSockAddrToRloc();
+    Get<Mle::Mle>().GetLeaderAloc(GetPeerAddr());
+}
+
+void MessageInfo::SetSockAddrToRlocPeerAddrToLeaderRloc(void)
+{
+    SetSockAddrToRloc();
+    Get<Mle::Mle>().GetLeaderRloc(GetPeerAddr());
+}
+
+void MessageInfo::SetSockAddrToRlocPeerAddrToRealmLocalAllRoutersMulticast(void)
+{
+    SetSockAddrToRloc();
+    GetPeerAddr().SetToRealmLocalAllRoutersMulticast();
+}
+
+void MessageInfo::SetSockAddrToRlocPeerAddrTo(uint16_t aRloc16)
+{
+    SetSockAddrToRloc();
+    GetPeerAddr().SetToRoutingLocator(Get<Mle::Mle>().GetMeshLocalPrefix(), aRloc16);
+}
+
+void MessageInfo::SetSockAddrToRlocPeerAddrTo(const Ip6::Address &aPeerAddress)
+{
+    SetSockAddrToRloc();
+    SetPeerAddr(aPeerAddress);
+}
+
+//----------------------------------------------------------------------------------------------------------------------
 // Agent
 
 Agent::Agent(Instance &aInstance)
@@ -50,37 +85,35 @@ Agent::Agent(Instance &aInstance)
 
 Error Agent::Start(void) { return Coap::Start(kUdpPort, Ip6::kNetifThreadInternal); }
 
-template <> void Agent::HandleTmf<kUriRelayRx>(Msg &aMsg)
+template <> void Agent::HandleTmf<kUriRelayRx>(Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
-    OT_UNUSED_VARIABLE(aMsg);
+    OT_UNUSED_VARIABLE(aMessage);
+    OT_UNUSED_VARIABLE(aMessageInfo);
 
 #if (OPENTHREAD_FTD && OPENTHREAD_CONFIG_COMMISSIONER_ENABLE)
-    Get<MeshCoP::Commissioner>().HandleTmf<kUriRelayRx>(aMsg);
+    Get<MeshCoP::Commissioner>().HandleTmf<kUriRelayRx>(aMessage, aMessageInfo);
 #endif
 #if OPENTHREAD_CONFIG_BORDER_AGENT_ENABLE
-    Get<MeshCoP::BorderAgent::Manager>().HandleTmf<kUriRelayRx>(aMsg);
+    Get<MeshCoP::BorderAgent::Manager>().HandleTmf<kUriRelayRx>(aMessage, aMessageInfo);
 #endif
 }
 
-bool Agent::HandleResource(CoapBase &aCoapBase, const char *aUriPath, Msg &aMsg)
+bool Agent::HandleResource(CoapBase               &aCoapBase,
+                           const char             *aUriPath,
+                           Message                &aMessage,
+                           const Ip6::MessageInfo &aMessageInfo)
 {
-    return static_cast<Agent &>(aCoapBase).HandleResource(aUriPath, aMsg);
+    return static_cast<Agent &>(aCoapBase).HandleResource(aUriPath, aMessage, aMessageInfo);
 }
 
-bool Agent::HandleResource(const char *aUriPath, Msg &aMsg)
+bool Agent::HandleResource(const char *aUriPath, Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
     bool didHandle = true;
     Uri  uri       = UriFromPath(aUriPath);
 
-    if ((uri != kUriUnknown) && !aMsg.IsPostRequest())
-    {
-        IgnoreError(SendAckResponse(aMsg, ot::Coap::kCodeMethodNotAllowed));
-        ExitNow();
-    }
-
-#define Case(kUri, Type)                   \
-    case kUri:                             \
-        Get<Type>().HandleTmf<kUri>(aMsg); \
+#define Case(kUri, Type)                                     \
+    case kUri:                                               \
+        Get<Type>().HandleTmf<kUri>(aMessage, aMessageInfo); \
         break
 
     switch (uri)
@@ -113,8 +146,8 @@ bool Agent::HandleResource(const char *aUriPath, Msg &aMsg)
 #endif
 
 #if OPENTHREAD_CONFIG_COMMISSIONER_ENABLE && OPENTHREAD_FTD
-        Case(kUriPanIdConflict, MeshCoP::Commissioner);
-        Case(kUriEnergyReport, MeshCoP::Commissioner);
+        Case(kUriPanIdConflict, PanIdQueryClient);
+        Case(kUriEnergyReport, EnergyScanClient);
         Case(kUriDatasetChanged, MeshCoP::Commissioner);
         // kUriRelayRx is handled below
 #endif
@@ -139,13 +172,6 @@ bool Agent::HandleResource(const char *aUriPath, Msg &aMsg)
         Case(kUriDiagnosticGetAnswer, NetworkDiagnostic::Client);
 #endif
 
-#if OPENTHREAD_CONFIG_HISTORY_TRACKER_ENABLE && OPENTHREAD_CONFIG_HISTORY_TRACKER_SERVER_ENABLE
-        Case(kUriHistoryQuery, HistoryTracker::Server);
-#endif
-#if OPENTHREAD_CONFIG_HISTORY_TRACKER_ENABLE && OPENTHREAD_CONFIG_HISTORY_TRACKER_CLIENT_ENABLE
-        Case(kUriHistoryAnswer, HistoryTracker::Client);
-#endif
-
 #if OPENTHREAD_FTD && OPENTHREAD_CONFIG_BACKBONE_ROUTER_ENABLE
 #if OPENTHREAD_CONFIG_BACKBONE_ROUTER_MULTICAST_ROUTING_ENABLE
         Case(kUriMlr, BackboneRouter::Manager);
@@ -165,16 +191,15 @@ bool Agent::HandleResource(const char *aUriPath, Msg &aMsg)
 
 #undef Case
 
-exit:
     return didHandle;
 }
 
-Error Agent::Filter(void *aContext, const Msg &aRxMsg) { return static_cast<Agent *>(aContext)->Filter(aRxMsg); }
-
-Error Agent::Filter(const Msg &aRxMsg) const
+Error Agent::Filter(const Message &aMessage, const Ip6::MessageInfo &aMessageInfo, void *aContext)
 {
-    return IsTmfMessage(aRxMsg.mMessageInfo.GetPeerAddr(), aRxMsg.mMessageInfo.GetSockAddr(),
-                        aRxMsg.mMessageInfo.GetSockPort())
+    OT_UNUSED_VARIABLE(aMessage);
+
+    return static_cast<Agent *>(aContext)->IsTmfMessage(aMessageInfo.GetPeerAddr(), aMessageInfo.GetSockAddr(),
+                                                        aMessageInfo.GetSockPort())
                ? kErrorNone
                : kErrorNotTmf;
 }
@@ -199,81 +224,6 @@ bool Agent::IsTmfMessage(const Ip6::Address &aSourceAddress, const Ip6::Address 
 
 exit:
     return isTmf;
-}
-
-Error Agent::SendMessageTo(Message &aMessage, const Ip6::Address &aDest)
-{
-    return SendMessageTo(aMessage, aDest, nullptr, nullptr);
-}
-
-Error Agent::SendMessageTo(Message &aMessage, const Ip6::Address &aDest, ResponseHandler aHandler, void *aContext)
-{
-    return Send(aMessage, aDest, /* aAllowMulticastLoop */ false, aHandler, aContext);
-}
-
-Error Agent::SendMessageAllowMulticastLoop(Message &aMessage, const Ip6::Address &aDest)
-{
-    return SendMessageAllowMulticastLoop(aMessage, aDest, nullptr, nullptr);
-}
-
-Error Agent::SendMessageAllowMulticastLoop(Message            &aMessage,
-                                           const Ip6::Address &aDest,
-                                           ResponseHandler     aHandler,
-                                           void               *aContext)
-{
-    return Send(aMessage, aDest, /* aAllowMulticastLoop */ true, aHandler, aContext);
-}
-
-Error Agent::Send(Message            &aMessage,
-                  const Ip6::Address &aDest,
-                  bool                aAllowMulticastLoop,
-                  ResponseHandler     aHandler,
-                  void               *aContext)
-{
-    Ip6::MessageInfo messageInfo;
-
-    messageInfo.SetPeerAddr(aDest);
-    PrepareMessageInfo(messageInfo);
-    messageInfo.SetMulticastLoop(aAllowMulticastLoop);
-
-    return SendMessage(aMessage, messageInfo, aHandler, aContext);
-}
-
-Error Agent::SendMessageToRloc(Message &aMessage, uint16_t aRloc16)
-{
-    return SendMessageToRloc(aMessage, aRloc16, nullptr, nullptr);
-}
-
-Error Agent::SendMessageToRloc(Message &aMessage, uint16_t aRloc16, ResponseHandler aHandler, void *aContext)
-{
-    Ip6::MessageInfo messageInfo;
-
-    messageInfo.GetPeerAddr().SetToRoutingLocator(Get<Mle::Mle>().GetMeshLocalPrefix(), aRloc16);
-    PrepareMessageInfo(messageInfo);
-
-    return SendMessage(aMessage, messageInfo, aHandler, aContext);
-}
-
-Error Agent::SendMessageToLeaderAloc(Message &aMessage) { return SendMessageToLeaderAloc(aMessage, nullptr, nullptr); }
-
-Error Agent::SendMessageToLeaderAloc(Message &aMessage, ResponseHandler aHandler, void *aContext)
-{
-    Ip6::MessageInfo messageInfo;
-
-    Get<Mle::Mle>().GetLeaderAloc(messageInfo.GetPeerAddr());
-    PrepareMessageInfo(messageInfo);
-
-    return SendMessage(aMessage, messageInfo, aHandler, aContext);
-}
-
-void Agent::PrepareMessageInfo(Ip6::MessageInfo &aMessageInfo) const
-{
-    // `GetPeerAddr()` must be already set.
-
-    aMessageInfo.SetPeerPort(kUdpPort);
-    aMessageInfo.SetSockAddr(aMessageInfo.GetPeerAddr().IsLinkLocalUnicastOrMulticast()
-                                 ? Get<Mle::Mle>().GetLinkLocalAddress()
-                                 : Get<Mle::Mle>().GetMeshLocalRloc());
 }
 
 uint8_t Agent::PriorityToDscp(Message::Priority aPriority)
@@ -331,7 +281,7 @@ SecureAgent::SecureAgent(Instance &aInstance)
 {
     SetAcceptCallback(&HandleDtlsAccept, this);
 
-#if (OPENTHREAD_FTD && OPENTHREAD_CONFIG_COMMISSIONER_ENABLE) || OPENTHREAD_PLATFORM_NEXUS
+#if OPENTHREAD_FTD && OPENTHREAD_CONFIG_COMMISSIONER_ENABLE
     SetResourceHandler(&HandleResource);
 #endif
 }
@@ -348,37 +298,31 @@ Coap::SecureSession *SecureAgent::HandleDtlsAccept(void)
     return IsSessionInUse() ? nullptr : static_cast<Coap::SecureSession *>(this);
 }
 
-#if (OPENTHREAD_FTD && OPENTHREAD_CONFIG_COMMISSIONER_ENABLE) || OPENTHREAD_PLATFORM_NEXUS
+#if OPENTHREAD_FTD && OPENTHREAD_CONFIG_COMMISSIONER_ENABLE
 
-bool SecureAgent::HandleResource(CoapBase &aCoapBase, const char *aUriPath, Msg &aMsg)
+bool SecureAgent::HandleResource(CoapBase               &aCoapBase,
+                                 const char             *aUriPath,
+                                 Message                &aMessage,
+                                 const Ip6::MessageInfo &aMessageInfo)
 {
-    return static_cast<SecureAgent &>(aCoapBase).HandleResource(aUriPath, aMsg);
+    return static_cast<SecureAgent &>(aCoapBase).HandleResource(aUriPath, aMessage, aMessageInfo);
 }
 
-bool SecureAgent::HandleResource(const char *aUriPath, Msg &aMsg)
+bool SecureAgent::HandleResource(const char *aUriPath, Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
     bool didHandle = false;
     Uri  uri       = UriFromPath(aUriPath);
 
-#if (OPENTHREAD_FTD && OPENTHREAD_CONFIG_COMMISSIONER_ENABLE)
     if (uri == kUriJoinerFinalize)
     {
-        Get<MeshCoP::Commissioner>().HandleTmf<kUriJoinerFinalize>(aMsg);
+        Get<MeshCoP::Commissioner>().HandleTmf<kUriJoinerFinalize>(aMessage, aMessageInfo);
         didHandle = true;
     }
-#endif
-
-#if OPENTHREAD_PLATFORM_NEXUS
-    if (mResourceHandler.IsSet())
-    {
-        didHandle = mResourceHandler.Invoke(uri, aMsg);
-    }
-#endif
 
     return didHandle;
 }
 
-#endif // (OPENTHREAD_FTD && OPENTHREAD_CONFIG_COMMISSIONER_ENABLE) || OPENTHREAD_PLATFORM_NEXUS
+#endif // OPENTHREAD_FTD && OPENTHREAD_CONFIG_COMMISSIONER_ENABLE
 
 #endif // OPENTHREAD_CONFIG_SECURE_TRANSPORT_ENABLE
 

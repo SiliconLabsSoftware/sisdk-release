@@ -390,16 +390,14 @@ bool MeshForwarder::IsDirectTxQueueOverMaxFrameThreshold(void) const
 
 void MeshForwarder::ApplyDirectTxQueueLimit(Message &aMessage)
 {
-    Error error;
-    bool  originalEvictFlag;
-
     VerifyOrExit(aMessage.IsDirectTransmission());
     VerifyOrExit(IsDirectTxQueueOverMaxFrameThreshold());
 
-    originalEvictFlag = aMessage.GetDoNotEvict();
-
-    do
+#if OPENTHREAD_CONFIG_DELAY_AWARE_QUEUE_MANAGEMENT_ENABLE
     {
+        bool  originalEvictFlag = aMessage.GetDoNotEvict();
+        Error error;
+
         // We mark the "do not evict" flag on the new `aMessage` so
         // that it will not be removed from `RemoveAgedMessages()`.
         // This protects against the unlikely case where the newly
@@ -410,15 +408,15 @@ void MeshForwarder::ApplyDirectTxQueueLimit(Message &aMessage)
         // freed twice.
 
         aMessage.SetDoNotEvict(true);
-        error = EvictMessage(aMessage.GetPriority(), kEvictReasonDirectTxQueueAtLimit);
+        error = RemoveAgedMessages();
         aMessage.SetDoNotEvict(originalEvictFlag);
 
         if (error == kErrorNone)
         {
             VerifyOrExit(IsDirectTxQueueOverMaxFrameThreshold());
         }
-
-    } while (error == kErrorNone);
+    }
+#endif
 
     LogMessage(kMessageFullQueueDrop, aMessage);
     FinalizeMessageDirectTx(aMessage, kErrorDrop);
@@ -1178,7 +1176,7 @@ exit:
 
     if (error == kErrorNone)
     {
-        if (message->DetermineLengthAfterOffset() == 0)
+        if (message->GetOffset() >= message->GetLength())
         {
             mReassemblyList.Dequeue(*message);
             IgnoreError(HandleDatagram(*message, aRxInfo.GetSrcAddr()));
@@ -1365,28 +1363,42 @@ exit:
 
 const char *MeshForwarder::MessageActionToString(MessageAction aAction, Error aError)
 {
-#define MessageActionMapList(_)                              \
-    _(kMessageReceive, "Received")                           \
-    _(kMessageTransmit, "Sent")                              \
-    _(kMessagePrepareIndirect, "Prepping indir tx")          \
-    _(kMessageDrop, "Dropping")                              \
-    _(kMessageReassemblyDrop, "Dropping (reassembly queue)") \
-    _(kMessageEvict, "Evicting (no msg buff)")               \
-    _(kMessageFullQueueEvict, "Evicting (dir queue full)")   \
-    _(kMessageFullQueueDrop, "Dropping (dir queue full)")    \
-    QueueMgmntMessageActionMapList(_)
-
+    static const char *const kMessageActionStrings[] = {
+        "Received",                    // (0) kMessageReceive
+        "Sent",                        // (1) kMessageTransmit
+        "Prepping indir tx",           // (2) kMessagePrepareIndirect
+        "Dropping",                    // (3) kMessageDrop
+        "Dropping (reassembly queue)", // (4) kMessageReassemblyDrop
+        "Evicting",                    // (5) kMessageEvict
 #if OPENTHREAD_CONFIG_DELAY_AWARE_QUEUE_MANAGEMENT_ENABLE
-#define QueueMgmntMessageActionMapList(_) \
-    _(kMessageMarkEcn, "Marked ECN")      \
-    _(kMessageQueueMgmtDrop, "Dropping (queue mgmt)")
-#else
-#define QueueMgmntMessageActionMapList(_)
+        "Marked ECN",            // (6) kMessageMarkEcn
+        "Dropping (queue mgmt)", // (7) kMessageQueueMgmtDrop
 #endif
+#if (OPENTHREAD_CONFIG_MAX_FRAMES_IN_DIRECT_TX_QUEUE > 0)
+        "Dropping (dir queue full)", // (8) kMessageFullQueueDrop
+#endif
+    };
 
-    DefineEnumStringArray(MessageActionMapList);
+    const char *string = kMessageActionStrings[aAction];
 
-    const char *string = kStrings[aAction];
+    struct MessageActionChecker
+    {
+        InitEnumValidatorCounter();
+
+        ValidateNextEnum(kMessageReceive);
+        ValidateNextEnum(kMessageTransmit);
+        ValidateNextEnum(kMessagePrepareIndirect);
+        ValidateNextEnum(kMessageDrop);
+        ValidateNextEnum(kMessageReassemblyDrop);
+        ValidateNextEnum(kMessageEvict);
+#if OPENTHREAD_CONFIG_DELAY_AWARE_QUEUE_MANAGEMENT_ENABLE
+        ValidateNextEnum(kMessageMarkEcn);
+        ValidateNextEnum(kMessageQueueMgmtDrop);
+#endif
+#if (OPENTHREAD_CONFIG_MAX_FRAMES_IN_DIRECT_TX_QUEUE > 0)
+        ValidateNextEnum(kMessageFullQueueDrop);
+#endif
+    };
 
     if ((aAction == kMessageTransmit) && (aError != kErrorNone))
     {
@@ -1537,17 +1549,18 @@ void MeshForwarder::LogMessage(MessageAction       aAction,
 
     case kMessageDrop:
     case kMessageReassemblyDrop:
-    case kMessageFullQueueDrop:
     case kMessageEvict:
-    case kMessageFullQueueEvict:
 #if OPENTHREAD_CONFIG_DELAY_AWARE_QUEUE_MANAGEMENT_ENABLE
     case kMessageQueueMgmtDrop:
+#endif
+#if (OPENTHREAD_CONFIG_MAX_FRAMES_IN_DIRECT_TX_QUEUE > 0)
+    case kMessageFullQueueDrop:
 #endif
         // default kLogLevelInfo for dropped message
         break;
     }
 
-    VerifyOrExit(GetInstance().GetLogLevel() >= logLevel);
+    VerifyOrExit(Instance::GetLogLevel() >= logLevel);
 
     switch (aMessage.GetType())
     {

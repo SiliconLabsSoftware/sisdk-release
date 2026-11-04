@@ -43,9 +43,10 @@
   @param[in]     pSrcB       points to the second input vector
   @param[in]     blockSize   number of samples in input vector
   @param[out]    pResult      mean square error
+  @return        none
  */
 
-ARM_DSP_ATTRIBUTE void arm_mse_f64(
+void arm_mse_f64(
     const float64_t * pSrcA,
     const float64_t * pSrcB,
     uint32_t blockSize,

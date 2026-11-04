@@ -22,7 +22,6 @@
 #include "sl_zigbee_debug_print.h"
 #include "sl_zigbee_stack.h"
 #include "zigbee-packet-header.h"
-#include "stack/mac/mac-dispatch.h"
 #include "stack/routing/util/retry.h"
 #include "stack/zigbee/aps-security.h"
 #include "sl_cli.h"

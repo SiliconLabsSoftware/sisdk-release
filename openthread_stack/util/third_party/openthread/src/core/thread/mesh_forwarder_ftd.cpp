@@ -81,8 +81,7 @@ void MeshForwarder::SendMessage(OwnedPtr<Message> aMessagePtr)
 
                 for (Child &child : Get<ChildTable>().Iterate(Child::kInStateValidOrRestoring))
                 {
-                    if (!child.IsRxOnWhenIdle() && (destinedForAll || child.HasIp6Address(destination)) &&
-                        !child.HasIp6Address(ip6Header.GetSource()))
+                    if (!child.IsRxOnWhenIdle() && (destinedForAll || child.HasIp6Address(destination)))
                     {
                         mIndirectSender.AddMessageForSleepyChild(message, child);
                     }
@@ -197,7 +196,7 @@ void MeshForwarder::HandleResolved(const Ip6::Address &aEid, Error aError)
     }
 }
 
-Error MeshForwarder::EvictMessage(Message::Priority aPriority, EvictReason aEvictReason)
+Error MeshForwarder::EvictMessage(Message::Priority aPriority)
 {
     Error    error = kErrorNotFound;
     Message *evict = nullptr;
@@ -223,18 +222,11 @@ Error MeshForwarder::EvictMessage(Message::Priority aPriority, EvictReason aEvic
                 continue;
             }
 
-            if ((aEvictReason == kEvictReasonDirectTxQueueAtLimit) && !message->IsDirectTransmission())
-            {
-                continue;
-            }
-
             evict = message;
             error = kErrorNone;
             ExitNow();
         }
     }
-
-    VerifyOrExit(aEvictReason == kEvictReasonNoMessageBuffer);
 
     for (uint8_t priority = aPriority; priority < Message::kNumPriorities; priority++)
     {
@@ -262,16 +254,7 @@ Error MeshForwarder::EvictMessage(Message::Priority aPriority, EvictReason aEvic
 exit:
     if ((error == kErrorNone) && (evict != nullptr))
     {
-        switch (aEvictReason)
-        {
-        case kEvictReasonDirectTxQueueAtLimit:
-            FinalizeAndRemoveMessage(*evict, kErrorDrop, kMessageFullQueueEvict);
-            break;
-
-        case kEvictReasonNoMessageBuffer:
-            FinalizeAndRemoveMessage(*evict, kErrorNoBufs, kMessageEvict);
-            break;
-        }
+        FinalizeAndRemoveMessage(*evict, kErrorNoBufs, kMessageEvict);
     }
 
     return error;
@@ -826,9 +809,12 @@ void MeshForwarder::GetForwardFramePriority(RxInfo &aRxInfo, Message::Priority &
     error = GetFramePriority(aRxInfo, aPriority);
 
 exit:
-    LogInfoOnError(error, "get forwarded frame priority %s", aRxInfo.ToString().AsCString());
-
-    if ((error == kErrorNone) && isFragment)
+    if (error != kErrorNone)
+    {
+        LogInfo("Failed to get forwarded frame priority, error:%s, %s", ErrorToString(error),
+                aRxInfo.ToString().AsCString());
+    }
+    else if (isFragment)
     {
         UpdateFragmentPriority(fragmentHeader, aRxInfo.mFrameData.GetLength(), aRxInfo.GetSrcAddr().GetShort(),
                                aPriority);

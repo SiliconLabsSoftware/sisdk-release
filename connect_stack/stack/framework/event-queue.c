@@ -28,7 +28,6 @@
 // to the halfway point in the list.  This would cut the lookup time
 // almost in half without adding much complexity.
 
-#include <inttypes.h>
 #include "core/sl-connect-assert.h"
 #include "stack/include/ember.h"
 #include "core/sli-connect-api.h"
@@ -91,7 +90,7 @@ void emberCancelAllEvents(EventQueue *queue)
 static void printEvents(Event *events, bool *firstLoc)
 {
   for (; events != LIST_END; events = events->next) {
-    fprintf(stderr, "%s%s: %" PRIu32,
+    fprintf(stderr, "%s%s: %d",
             *firstLoc ? "[" : " | ",
             (events->actions->name == NULL
              ? "?"

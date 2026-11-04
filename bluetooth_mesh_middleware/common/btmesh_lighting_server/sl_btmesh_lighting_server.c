@@ -54,10 +54,6 @@
 // header file in order to provide the component specific logging macro.
 #include "app_btmesh_util.h"
 
-#ifdef SL_CATALOG_BTMESH_LC_SERVER_PRESENT
-#include "sl_btmesh_lc_server.h"
-#endif
-
 #ifdef SL_CATALOG_BTMESH_SCENE_SERVER_PRESENT
 #define scene_server_reset_register(elem_index) \
   scene_server_reset_register_impl(elem_index)
@@ -2499,7 +2495,7 @@ void sl_btmesh_lighting_server_init(void)
     case MESH_GENERIC_ON_POWER_UP_STATE_RESTORE:
       log_info("On power up state is RESTORE" NL);
 #ifdef SL_CATALOG_BTMESH_LC_SERVER_PRESENT
-      if (sl_btmesh_lc_get_mode() == 0)
+      if (lc_get_mode() == 0)
 #endif
       {
         if (lightbulb_state.transtime_ms == UNKNOWN_REMAINING_TIME) {
@@ -2548,8 +2544,8 @@ void sl_btmesh_lighting_server_init(void)
 
   power_onoff_update_and_publish(BTMESH_LIGHTING_SERVER_MAIN);
 
-#ifdef SL_CATALOG_BTMESH_LC_SERVER_PRESENT
-  if (sl_btmesh_lc_get_mode() == 0)
+#ifdef SL_CATALOG_BTMESH_LC_PRESENT
+  if (lc_get_mode() == 0)
 #endif
   {
     onoff_update_and_publish(BTMESH_LIGHTING_SERVER_MAIN,

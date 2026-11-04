@@ -95,7 +95,6 @@
 #define uartdrv_eusart_get_status(eusart) sl_hal_eusart_get_status(eusart)
 #define uartdrv_eusart_tx(eusart, data) sl_hal_eusart_tx(eusart, data)
 #define uartdrv_eusart_reset(eusart) sl_hal_eusart_reset(eusart)
-#define uartdrv_eusart_clear_rx(eusart) sl_hal_eusart_clear_rx(eusart)
 #define uartdrv_eusart_enable(eusart, enable) do { if (enable == UARTDRV_EUSART_DISABLE)                                                                \
                                                    { sl_hal_eusart_disable(eusart); }                                                                   \
                                                    else if (enable == UARTDRV_EUSART_ENABLE_RX)                                                         \
@@ -120,7 +119,6 @@
 #define uartdrv_eusart_get_status(eusart) EUSART_StatusGet(eusart)
 #define uartdrv_eusart_tx(eusart, data) EUSART_Tx(eusart, data)
 #define uartdrv_eusart_reset(eusart) EUSART_Reset(eusart)
-#define uartdrv_eusart_clear_rx(eusart) do { while ((eusart)->STATUS & EUSART_STATUS_RXFL) { (void)(eusart)->RXDATA; } } while (0)
 #define uartdrv_eusart_enable(eusart, enable) EUSART_Enable(eusart, enable)
 #endif
 //****************************************************************************
@@ -133,14 +131,12 @@ static const bool enableRxWhenSleeping = UARTDRV_RESTRICT_ENERGY_MODE_TO_ALLOW_R
 
 //****************************************************************************
 
-static void ReceiveDmaComplete(sl_dma_channel_handle_t *dma_handle,
-                               void *user_data,
-                               bool error,
-                               bool aborted);
-static void TransmitDmaComplete(sl_dma_channel_handle_t *dma_handle,
-                                void *user_data,
-                                bool error,
-                                bool aborted);
+static bool ReceiveDmaComplete(unsigned int channel,
+                               unsigned int sequenceNo,
+                               void *userParam);
+static bool TransmitDmaComplete(unsigned int channel,
+                                unsigned int sequenceNo,
+                                void *userParam);
 
 /***************************************************************************//**
  * @brief Power management functions for the uartdrv.
@@ -246,15 +242,15 @@ static void HwFcManageClearToSend(uint8_t gpioPinNo, void *context)
     handle->fcSelfState = HwFcGetClearToSendPin(handle);
     // Only manage DMA if not already paused by SW
     if (handle->fcSelfCfg == uartdrvFlowControlAuto && (handle->txDmaPaused == 0)) {
-      sl_dma_channel_status_t dmaStatus;
-      sl_dma_channel_get_status(&handle->txDmaCh, &dmaStatus);
+      bool active = false;
+      Ecode_t status = DMADRV_TransferActive(handle->txDmaCh, &active);
       if ((handle->fcSelfState == uartdrvFlowControlOn) || handle->IgnoreRestrain) {
         handle->IgnoreRestrain = false;
-        sl_dma_channel_resume(&handle->txDmaCh);
+        DMADRV_ResumeTransfer(handle->txDmaCh);
       }
       // Only pause DMA if currently active
-      else if (dmaStatus.enabled) {
-        sl_dma_channel_suspend(&handle->txDmaCh);
+      else if ((status == ECODE_EMDRV_DMADRV_OK) && active) {
+        DMADRV_PauseTransfer(handle->txDmaCh);
       }
     }
   }
@@ -631,13 +627,15 @@ static void StartReceiveDma(UARTDRV_Handle_t handle,
   if (enableRxWhenSleeping) {
     em1RequestAdd(handle);
   }
-
-  sl_dma_channel_submit_transfer_p2m(&handle->rxDmaCh,
-                                     rxPort,
-                                     buffer->data,
-                                     buffer->transferCount,
-                                     SL_DMA_CTRL_SIZE_BYTE,
-                                     NULL);
+  DMADRV_PeripheralMemory(handle->rxDmaCh,
+                          handle->rxDmaSignal,
+                          buffer->data,
+                          rxPort,
+                          true,
+                          buffer->transferCount,
+                          dmadrvDataSize1,
+                          ReceiveDmaComplete,
+                          handle);
 }
 
 /***************************************************************************//**
@@ -682,47 +680,31 @@ static void StartTransmitDma(UARTDRV_Handle_t handle,
 #endif
 
   em1RequestAdd(handle);
-
-  sl_dma_channel_submit_transfer_m2p(&handle->txDmaCh,
-                                     buffer->data,
-                                     txPort,
-                                     buffer->transferCount,
-                                     SL_DMA_CTRL_SIZE_BYTE,
-                                     NULL);
+  DMADRV_MemoryPeripheral(handle->txDmaCh,
+                          handle->txDmaSignal,
+                          txPort,
+                          buffer->data,
+                          true,
+                          buffer->transferCount,
+                          dmadrvDataSize1,
+                          TransmitDmaComplete,
+                          handle);
 }
 
 /***************************************************************************//**
  * @brief DMA transfer completion callback. Called by the DMA interrupt handler.
  ******************************************************************************/
-static void ReceiveDmaComplete(sl_dma_channel_handle_t * dma_handle,
-                               void *user_data,
-                               bool error,
-                               bool aborted)
+static bool ReceiveDmaComplete(unsigned int channel,
+                               unsigned int sequenceNo,
+                               void *userParam)
 {
   CORE_DECLARE_IRQ_STATE;
   UARTDRV_Handle_t handle;
   UARTDRV_Buffer_t *buffer;
   Ecode_t status;
-  (void)dma_handle;
-  (void)error;
-
-  // If the transfer was aborted via sl_dma_channel_abort, return early.
-  if (aborted) {
-    return;
-  }
-
-  handle = (UARTDRV_Handle_t)user_data;
-
-  // When sl_dma_channel_abort walks the descriptor list, a transfer that
-  // completed between the critical section entry and the channel disable is
-  // classified as "completed" rather than "aborted". The abort path clears
-  // rxDmaActive before calling sl_dma_channel_abort, so we can detect this
-  // race and return early -- avoiding a spurious em1RequestRemove and a user
-  // callback with an OK status during teardown.
-  if (!handle->rxDmaActive) {
-    return;
-  }
-
+  (void)channel;
+  (void)sequenceNo;
+  handle = (UARTDRV_Handle_t)userParam;
   status = GetTailBuffer(handle->rxQueue, &buffer);
 
   // If an abort was in progress when DMA completed, the ISR could be deferred
@@ -730,7 +712,7 @@ static void ReceiveDmaComplete(sl_dma_channel_handle_t * dma_handle,
   // AbortRxDmaTransfers() already released the RX EM1 requirement, so this
   // callback must not release it a second time.
   if (status == ECODE_EMDRV_UARTDRV_QUEUE_EMPTY) {
-    return;
+    return true;
   }
 
   // Release the EM1 requirement taken at receive start, now that this
@@ -826,6 +808,7 @@ static void ReceiveDmaComplete(sl_dma_channel_handle_t * dma_handle,
     }
   }
   CORE_EXIT_ATOMIC();
+  return true;
 }
 
 /***************************************************************************//**
@@ -922,43 +905,30 @@ static void TransmitDmaCompleteDelayed(sl_sleeptimer_timer_handle_t *timer_handl
 /***************************************************************************//**
  * @brief DMA transfer completion callback. Called by the DMA interrupt handler.
  ******************************************************************************/
-static void TransmitDmaComplete(sl_dma_channel_handle_t * dma_handle,
-                                void *user_data,
-                                bool error,
-                                bool aborted)
+static bool TransmitDmaComplete(unsigned int channel,
+                                unsigned int sequenceNo,
+                                void *userParam)
 {
   CORE_DECLARE_IRQ_STATE;
   UARTDRV_Handle_t handle;
   UARTDRV_Buffer_t *buffer;
   Ecode_t status;
-  (void)dma_handle;
-  (void)error;
+  (void)channel;
+  (void)sequenceNo;
 
-  // If the transfer was aborted via sl_dma_channel_abort, return early.
-  if (aborted) {
-    return;
-  }
-
-  handle = (UARTDRV_Handle_t)user_data;
-
-  // Same race-condition guard as ReceiveDmaComplete: the abort path clears
-  // txDmaActive before calling sl_dma_channel_abort.
-  if (!handle->txDmaActive) {
-    return;
-  }
-
+  handle = (UARTDRV_Handle_t)userParam;
   status = GetTailBuffer(handle->txQueue, &buffer);
 
   // If an abort was in progress when DMA completed, the buffers no longer exist
   // and AbortTxDmaTransfers() already released the TX EM1 requirement and
   // stopped delayedTxTimer, so do not arm the timer or release again here
   if (status == ECODE_EMDRV_UARTDRV_QUEUE_EMPTY) {
-    return;
+    return true;
   }
 
 #if defined(SL_CATALOG_POWER_MANAGER_PRESENT)
   uint32_t ticks = calculateSleeptimerTicksToFlushTxBuffers(handle);
-  sl_sleeptimer_start_timer(&handle->delayedTxTimer, ticks, TransmitDmaCompleteDelayed, user_data, 0, 0);
+  sl_sleeptimer_start_timer(&handle->delayedTxTimer, ticks, TransmitDmaCompleteDelayed, userParam, 0, 0);
 #else
   em1RequestRemove(handle);
 #endif
@@ -993,6 +963,7 @@ static void TransmitDmaComplete(sl_dma_channel_handle_t * dma_handle,
 #endif
   }
   CORE_EXIT_ATOMIC();
+  return true;
 }
 
 /***************************************************************************//**
@@ -1003,7 +974,7 @@ static Ecode_t CheckParams(UARTDRV_Handle_t handle, void *data, uint32_t count)
   if (handle == NULL) {
     return ECODE_EMDRV_UARTDRV_ILLEGAL_HANDLE;
   }
-  if ((data == NULL) || (count == 0)) {
+  if ((data == NULL) || (count == 0) || (count > DMADRV_MAX_XFER_COUNT)) {
     return ECODE_EMDRV_UARTDRV_PARAM_ERROR;
   }
   return ECODE_EMDRV_UARTDRV_OK;
@@ -1388,33 +1359,22 @@ static void InitializeGpioFlowControl(UARTDRV_Handle_t handle)
  ******************************************************************************/
 static Ecode_t InitializeDma(UARTDRV_Handle_t handle)
 {
-  sl_dma_manager_init(NULL, NULL);
+  // Initialize DMA.
+  DMADRV_Init();
 
-  uint8_t txChNum;
-  uint8_t rxChNum;
-
-  if (sl_dma_manager_allocate_channel(NULL, &txChNum) != SL_STATUS_OK) {
+  if (DMADRV_AllocateChannel(&handle->txDmaCh, NULL) != ECODE_EMDRV_DMADRV_OK) {
     return ECODE_EMDRV_UARTDRV_DMA_ALLOC_ERROR;
   }
 
-  if (sl_dma_manager_allocate_channel(NULL, &rxChNum) != SL_STATUS_OK) {
-    sl_dma_manager_free_channel(NULL, txChNum);
+  if (DMADRV_AllocateChannel(&handle->rxDmaCh, NULL) != ECODE_EMDRV_DMADRV_OK) {
     return ECODE_EMDRV_UARTDRV_DMA_ALLOC_ERROR;
   }
-
-  // Initialize TX DMA channel handle with completion callback
-  sl_dma_channel_init(&handle->txDmaCh, SL_PERIPHERAL_LDMA0, txChNum, TransmitDmaComplete, handle);
-  sl_dma_channel_set_peripheral_signal(&handle->txDmaCh, handle->txDmaSignal);
-
-  // Initialize RX DMA channel handle with completion callback
-  sl_dma_channel_init(&handle->rxDmaCh, SL_PERIPHERAL_LDMA0, rxChNum, ReceiveDmaComplete, handle);
-  sl_dma_channel_set_peripheral_signal(&handle->rxDmaCh, handle->rxDmaSignal);
 
   return ECODE_EMDRV_UARTDRV_OK;
 }
 /// @endcond
 
-#if (defined(UART_COUNT) && (UART_COUNT > 0)) || (defined(USART_COUNT) && (USART_COUNT > 0)) || defined(DOXYGEN)
+#if (defined(UART_COUNT) && (UART_COUNT > 0)) || (defined(USART_COUNT) && (USART_COUNT > 0))
 /***************************************************************************//**
  * @brief
  *    Initialize a U(S)ART driver instance.
@@ -1479,20 +1439,20 @@ Ecode_t UARTDRV_InitUart(UARTDRV_Handle_t handle,
 #if defined(USART0)
   } else if (initData->port == USART0) {
     handle->usartPeripheral = SL_PERIPHERAL_USART0;
-    handle->txDmaSignal = SL_DMA_SIGNAL_USART0_TXBL;
-    handle->rxDmaSignal = SL_DMA_SIGNAL_USART0_RXDATAV;
+    handle->txDmaSignal = dmadrvPeripheralSignal_USART0_TXBL;
+    handle->rxDmaSignal = dmadrvPeripheralSignal_USART0_RXDATAV;
 #endif
 #if defined(USART1)
   } else if (initData->port == USART1) {
     handle->usartPeripheral = SL_PERIPHERAL_USART1;
-    handle->txDmaSignal = SL_DMA_SIGNAL_USART1_TXBL;
-    handle->rxDmaSignal = SL_DMA_SIGNAL_USART1_RXDATAV;
+    handle->txDmaSignal = dmadrvPeripheralSignal_USART1_TXBL;
+    handle->rxDmaSignal = dmadrvPeripheralSignal_USART1_RXDATAV;
 #endif
 #if defined(USART2)
   } else if (initData->port == USART2) {
     handle->usartPeripheral = SL_PERIPHERAL_USART2;
-    handle->txDmaSignal = SL_DMA_SIGNAL_USART2_TXBL;
-    handle->rxDmaSignal = SL_DMA_SIGNAL_USART2_RXDATAV;
+    handle->txDmaSignal = dmadrvPeripheralSignal_USART2_TXBL;
+    handle->rxDmaSignal = dmadrvPeripheralSignal_USART2_RXDATAV;
 #endif
   } else {
     return ECODE_EMDRV_UARTDRV_PARAM_ERROR;
@@ -1686,38 +1646,38 @@ Ecode_t UARTDRV_InitEuart(UARTDRV_Handle_t handle,
 #if defined(EUART0)
   } else if (initData->port == EUART0) {
     handle->usartPeripheral = SL_PERIPHERAL_EUART0;
-    handle->txDmaSignal = SL_DMA_SIGNAL_EUART0_TXFL;
-    handle->rxDmaSignal = SL_DMA_SIGNAL_EUART0_RXFL;
+    handle->txDmaSignal = dmadrvPeripheralSignal_EUART0_TXBL;
+    handle->rxDmaSignal = dmadrvPeripheralSignal_EUART0_RXDATAV;
 #endif
 #if defined(EUSART0)
   } else if (initData->port == EUSART0) {
     handle->usartPeripheral = SL_PERIPHERAL_EUSART0;
-    handle->txDmaSignal = SL_DMA_SIGNAL_EUSART0_TXFL;
-    handle->rxDmaSignal = SL_DMA_SIGNAL_EUSART0_RXFL;
+    handle->txDmaSignal = dmadrvPeripheralSignal_EUSART0_TXBL;
+    handle->rxDmaSignal = dmadrvPeripheralSignal_EUSART0_RXDATAV;
 #endif
 #if defined(EUSART1)
   } else if (initData->port == EUSART1) {
     handle->usartPeripheral = SL_PERIPHERAL_EUSART1;
-    handle->txDmaSignal = SL_DMA_SIGNAL_EUSART1_TXFL;
-    handle->rxDmaSignal = SL_DMA_SIGNAL_EUSART1_RXFL;
+    handle->txDmaSignal = dmadrvPeripheralSignal_EUSART1_TXBL;
+    handle->rxDmaSignal = dmadrvPeripheralSignal_EUSART1_RXDATAV;
 #endif
 #if defined(EUSART2)
   } else if (initData->port == EUSART2) {
     handle->usartPeripheral = SL_PERIPHERAL_EUSART2;
-    handle->txDmaSignal = SL_DMA_SIGNAL_EUSART2_TXFL;
-    handle->rxDmaSignal = SL_DMA_SIGNAL_EUSART2_RXFL;
+    handle->txDmaSignal = dmadrvPeripheralSignal_EUSART2_TXBL;
+    handle->rxDmaSignal = dmadrvPeripheralSignal_EUSART2_RXDATAV;
 #endif
 #if defined(EUSART3)
   } else if (initData->port == EUSART3) {
     handle->usartPeripheral = SL_PERIPHERAL_EUSART3;
-    handle->txDmaSignal = SL_DMA_SIGNAL_EUSART3_TXFL;
-    handle->rxDmaSignal = SL_DMA_SIGNAL_EUSART3_RXFL;
+    handle->txDmaSignal = dmadrvPeripheralSignal_EUSART3_TXBL;
+    handle->rxDmaSignal = dmadrvPeripheralSignal_EUSART3_RXDATAV;
 #endif
 #if defined(EUSART4)
   } else if (initData->port == EUSART4) {
     handle->usartPeripheral = SL_PERIPHERAL_EUSART4;
-    handle->txDmaSignal = SL_DMA_SIGNAL_EUSART4_TXFL;
-    handle->rxDmaSignal = SL_DMA_SIGNAL_EUSART4_RXFL;
+    handle->txDmaSignal = dmadrvPeripheralSignal_EUSART4_TXBL;
+    handle->rxDmaSignal = dmadrvPeripheralSignal_EUSART4_RXDATAV;
 #endif
   } else {
     return ECODE_EMDRV_UARTDRV_PARAM_ERROR;
@@ -1736,10 +1696,9 @@ Ecode_t UARTDRV_InitEuart(UARTDRV_Handle_t handle,
 
 #if !defined(SL_CATALOG_CLOCK_MANAGER_PRESENT)
   if (initData->useLowFrequencyMode) {
-#if defined(_SILICON_LABS_32B_SERIES_2_CONFIG_2)     \
-    || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_7)  \
-    || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_9)  \
-    || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_14) \
+#if defined(_SILICON_LABS_32B_SERIES_2_CONFIG_2)    \
+    || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_7) \
+    || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_9) \
     || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_11)
     CMU_CLOCK_SELECT_SET(EM23GRPACLK, LFRCO);
 #if defined(EUART_PRESENT)
@@ -1759,10 +1718,9 @@ Ecode_t UARTDRV_InitEuart(UARTDRV_Handle_t handle,
   #error "Please assign a LF clock to EUSART instance"
 #endif
   } else {
-#if defined(_SILICON_LABS_32B_SERIES_2_CONFIG_2)     \
-    || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_7)  \
-    || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_9)  \
-    || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_14) \
+#if defined(_SILICON_LABS_32B_SERIES_2_CONFIG_2)    \
+    || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_7) \
+    || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_9) \
     || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_11)
 #if defined(EUART_PRESENT)
     CMU_CLOCK_SELECT_SET(EUART0CLK, EM01GRPACLK);
@@ -1783,17 +1741,6 @@ Ecode_t UARTDRV_InitEuart(UARTDRV_Handle_t handle,
   }
 #endif
 
-  // Store GPIO configuration in handle first
-  if ((retVal = SetupGpioEuart(handle, initData)) != ECODE_EMDRV_UARTDRV_OK) {
-    return retVal;
-  }
-  // Configure GPIO pins BEFORE enabling EUSART routing.
-  // This ensures the TX pin is driven high (idle UART) before the EUSART
-  // output is connected to it, preventing glitches during initialization.
-  if ((retVal = ConfigGpio(handle, true)) != ECODE_EMDRV_UARTDRV_OK) {
-    return retVal;
-  }
-
 #if defined(EUART_COUNT) && (EUART_COUNT > 0)
   GPIO->EUARTROUTE->ROUTEEN = GPIO_EUART_ROUTEEN_TXPEN;
   GPIO->EUARTROUTE->TXROUTE = (initData->txPort
@@ -1811,6 +1758,13 @@ Ecode_t UARTDRV_InitEuart(UARTDRV_Handle_t handle,
                                                   << _GPIO_EUSART_RXROUTE_PORT_SHIFT)
                                                  | (initData->rxPin << _GPIO_EUSART_RXROUTE_PIN_SHIFT);
   #endif
+
+  if ((retVal = SetupGpioEuart(handle, initData)) != ECODE_EMDRV_UARTDRV_OK) {
+    return retVal;
+  }
+  if ((retVal = ConfigGpio(handle, true)) != ECODE_EMDRV_UARTDRV_OK) {
+    return retVal;
+  }
 
 #if defined(UARTDRV_USE_PERIPHERAL)
   // UARTDRV is fixed at 8 bit frames.
@@ -1929,6 +1883,7 @@ Ecode_t UARTDRV_DeInit(UARTDRV_Handle_t handle)
   }
 
   sl_bus_clock_t bus_clock;
+
   // Stop DMA transfers.
   UARTDRV_Abort(handle, uartdrvAbortAll);
 
@@ -1976,25 +1931,9 @@ Ecode_t UARTDRV_DeInit(UARTDRV_Handle_t handle)
   }
 #endif
 
-  // Note: UARTDRV_Abort (called above) invokes sl_dma_channel_abort which handles:
-  // - Disabling channel requests and channels
-  // - Clearing LINK registers and interrupt flags
-  // - Invoking callbacks for pending descriptors (with aborted=true)
-  // - Freeing internally allocated descriptors
-  // - Clearing descriptor list pointers
-
-  // Save channel numbers before deinit (deinit zeroes the handle)
-  uint8_t txChNum = handle->txDmaCh.channel_number;
-  uint8_t rxChNum = handle->rxDmaCh.channel_number;
-
-  // Deinitialize DMA channel handles (disables interrupts, resets peripheral
-  // signal, unregisters IRQ callbacks, clears handle state)
-  EFM_ASSERT(sl_dma_channel_deinit(&handle->txDmaCh) == SL_STATUS_OK);
-  EFM_ASSERT(sl_dma_channel_deinit(&handle->rxDmaCh) == SL_STATUS_OK);
-
-  // Release channel allocations back to the DMA manager
-  EFM_ASSERT(sl_dma_manager_free_channel(NULL, txChNum) == SL_STATUS_OK);
-  EFM_ASSERT(sl_dma_manager_free_channel(NULL, rxChNum) == SL_STATUS_OK);
+  DMADRV_FreeChannel(handle->txDmaCh);
+  DMADRV_FreeChannel(handle->rxDmaCh);
+  DMADRV_DeInit();
 
   handle->rxQueue->head = 0;
   handle->rxQueue->tail = 0;
@@ -2016,23 +1955,15 @@ __STATIC_INLINE void AbortTxDmaTransfers(UARTDRV_Handle_t handle)
 {
   UARTDRV_Buffer_t *txBuffer;
 
-  // Get bytes completed from the DMA channel before aborting
-  sl_dma_channel_status_t dmaStatus;
-  sl_dma_channel_get_status(&handle->txDmaCh, &dmaStatus);
-
-  // Mark DMA as inactive before aborting so that if sl_dma_channel_abort
-  // invokes TransmitDmaComplete for a transfer that completed between the
-  // critical section entry and the channel disable, the callback detects
-  // the abort-in-progress state and returns early.
+  // Stop the current transfer
+  DMADRV_StopTransfer(handle->txDmaCh);
   handle->txDmaActive = false;
-
-  // Abort the DMA channel and clean up its descriptor queue
-  sl_dma_channel_abort(&handle->txDmaCh);
 
   if (handle->txQueue->used > 0) {
     // Update the transfer status of the active transfer
     GetTailBuffer(handle->txQueue, &txBuffer);
-    txBuffer->itemsRemaining = txBuffer->transferCount - dmaStatus.bytes_completed;
+    DMADRV_TransferRemainingCount(handle->txDmaCh,
+                                  (int*)&txBuffer->itemsRemaining);
     txBuffer->transferStatus = ECODE_EMDRV_UARTDRV_ABORTED;
 
     // Dequeue all transfers and call callback
@@ -2084,30 +2015,22 @@ __STATIC_INLINE void AbortRxDmaTransfers(UARTDRV_Handle_t handle)
 {
   UARTDRV_Buffer_t *rxBuffer;
 
-  // Get bytes completed from the DMA channel before aborting
-  sl_dma_channel_status_t dmaStatus;
-  sl_dma_channel_get_status(&handle->rxDmaCh, &dmaStatus);
-
-  // Mark DMA as inactive before aborting so that if sl_dma_channel_abort
-  // invokes ReceiveDmaComplete for a transfer that completed between the
-  // critical section entry and the channel disable, the callback detects
-  // the abort-in-progress state and returns early.
+  // Stop the current transfer
+  DMADRV_StopTransfer(handle->rxDmaCh);
   handle->rxDmaActive = false;
-
-  // Abort the DMA channel and clean up its descriptor queue
-  sl_dma_channel_abort(&handle->rxDmaCh);
 
   if (handle->rxQueue->used > 0) {
     // Update the transfer status of the active transfer
     GetTailBuffer(handle->rxQueue, &rxBuffer);
-    rxBuffer->itemsRemaining = rxBuffer->transferCount - dmaStatus.bytes_completed;
+    DMADRV_TransferRemainingCount(handle->rxDmaCh,
+                                  (int*)&rxBuffer->itemsRemaining);
     rxBuffer->transferStatus = ECODE_EMDRV_UARTDRV_ABORTED;
-
     // Dequeue all transfers and call callback
+
     while (handle->rxQueue->used > 0) {
       DequeueBuffer(handle->rxQueue, &rxBuffer);
-
       // Call the callback with ABORTED error code
+
       if (rxBuffer->callback != NULL) {
         rxBuffer->callback(handle,
                            ECODE_EMDRV_UARTDRV_ABORTED,
@@ -2168,6 +2091,7 @@ Ecode_t UARTDRV_Abort(UARTDRV_Handle_t handle, UARTDRV_AbortType_t type)
   if ((type == uartdrvAbortTransmit) || (type == uartdrvAbortAll)) {
     AbortTxDmaTransfers(handle);
   }
+
   if ((type == uartdrvAbortReceive) || (type == uartdrvAbortAll)) {
     // Stop the current transfer
     AbortRxDmaTransfers(handle);
@@ -2258,18 +2182,17 @@ UARTDRV_Status_t UARTDRV_GetReceiveStatus(UARTDRV_Handle_t handle,
 {
   UARTDRV_Buffer_t *rxBuffer = NULL;
   Ecode_t retVal = ECODE_EMDRV_UARTDRV_OK;
-  uint32_t bytesCompleted = 0;
+  uint32_t remaining = 0;
 
   if (handle->rxQueue->used > 0) {
     retVal = GetTailBuffer(handle->rxQueue, &rxBuffer);
-    sl_dma_channel_status_t dmaStatus;
-    sl_dma_channel_get_status(&handle->rxDmaCh, &dmaStatus);
-    bytesCompleted = dmaStatus.bytes_completed;
+    DMADRV_TransferRemainingCount(handle->rxDmaCh,
+                                  (int*)&remaining);
   }
 
   if (rxBuffer && (retVal == ECODE_EMDRV_UARTDRV_OK)) {
-    *itemsReceived = bytesCompleted;
-    *itemsRemaining = rxBuffer->transferCount - bytesCompleted;
+    *itemsReceived = rxBuffer->transferCount - remaining;
+    *itemsRemaining = remaining;
     *buffer = rxBuffer->data;
   } else {
     *itemsRemaining = 0;
@@ -2331,18 +2254,17 @@ UARTDRV_Status_t UARTDRV_GetTransmitStatus(UARTDRV_Handle_t handle,
 {
   UARTDRV_Buffer_t *txBuffer = NULL;
   Ecode_t retVal = ECODE_EMDRV_UARTDRV_OK;
-  uint32_t bytesCompleted = 0;
+  uint32_t remaining = 0;
 
   if (handle->txQueue->used > 0) {
     retVal = GetTailBuffer(handle->txQueue, &txBuffer);
-    sl_dma_channel_status_t dmaStatus;
-    sl_dma_channel_get_status(&handle->txDmaCh, &dmaStatus);
-    bytesCompleted = dmaStatus.bytes_completed;
+    DMADRV_TransferRemainingCount(handle->txDmaCh,
+                                  (int*)&remaining);
   }
 
   if (txBuffer && (retVal == ECODE_EMDRV_UARTDRV_OK)) {
-    *itemsSent = bytesCompleted;
-    *itemsRemaining = txBuffer->transferCount - bytesCompleted;
+    *itemsSent = txBuffer->transferCount - remaining;
+    *itemsRemaining = remaining;
     *buffer = txBuffer->data;
   } else {
     *itemsRemaining = 0;
@@ -2644,7 +2566,7 @@ Ecode_t UARTDRV_PauseTransmit(UARTDRV_Handle_t handle)
   // Pause the transfer if 1) pause counter is 0
   //                       2) HW flow control hasn't already paused the DMA
   if ( (handle->txDmaPaused == 0) && (HwFcGetClearToSendPin(handle) == uartdrvFlowControlOn) ) {
-    sl_dma_channel_suspend(&handle->txDmaCh);
+    DMADRV_PauseTransfer(handle->txDmaCh);
   }
   // Increment counter to allow nested calls
   handle->txDmaPaused++;
@@ -2787,7 +2709,7 @@ Ecode_t UARTDRV_ResumeTransmit(UARTDRV_Handle_t handle)
     // Resume the transfer if 1) pause counter is 1
     //                        2) HW flow control doesn't need to pause the DMA
     if ( (handle->txDmaPaused == 1) && (HwFcGetClearToSendPin(handle) == uartdrvFlowControlOn) ) {
-      sl_dma_channel_resume(&handle->txDmaCh);
+      DMADRV_ResumeTransfer(handle->txDmaCh);
     }
     handle->txDmaPaused--;
   } else {
@@ -3001,7 +2923,7 @@ sl_power_manager_on_isr_exit_t sl_uartdrv_sleep_on_isr_exit(void)
    The source files for the UART driver library, uartdrv.c and uartdrv.h, are in the
    emdrv/uartdrv folder.
 
-   @section uartdrv_intro Introduction
+   @n @section uartdrv_intro Introduction
    The UART driver supports the UART capabilities of the USART, UART, and LEUART
    peripherals. The driver is fully reentrant and supports multiple driver instances.
    The driver does not buffer or queue data. However, it queues UART transmit
@@ -3019,7 +2941,7 @@ sl_power_manager_on_isr_exit_t sl_uartdrv_sleep_on_isr_exit(void)
    @note Transfer completion callback functions are called from within the DMA
    interrupt handler with interrupts disabled.
 
-   @section uartdrv_conf Configuration Options
+   @n @section uartdrv_conf Configuration Options
 
    Some properties of the UARTDRV driver are compile-time configurable. These
    properties are set in a uartdrv_config.h file. A template for this
@@ -3048,7 +2970,7 @@ sl_power_manager_on_isr_exit_t sl_uartdrv_sleep_on_isr_exit(void)
    data structure input parameter to the @ref UARTDRV_InitLeuart() function for
    LEUART peripherals.
 
-   @section uartdrv_api The API
+   @n @section uartdrv_api The API
 
    This section contains brief descriptions of the functions in the API. For more
    information on input and output parameters and return values,
@@ -3102,7 +3024,7 @@ sl_power_manager_on_isr_exit_t sl_uartdrv_sleep_on_isr_exit(void)
     the UART FIFO. Will not override HW flow control state (if applicable), but
     can be used in conjunction.
 
-   @section uartdrv_fc Flow Control Support
+   @n @section uartdrv_fc Flow Control Support
 
    If UART flow control is not required, make sure that
    EMDRV_UARTDRV_FLOW_CONTROL_ENABLE is set to 0. This reduces the code size
@@ -3112,7 +3034,7 @@ sl_power_manager_on_isr_exit_t sl_uartdrv_sleep_on_isr_exit(void)
    enable either of these, set EMDRV_UARTDRV_FLOW_CONTROL_ENABLE to 1 in
    uartdrv_config.h.
 
-   @subsection uartdrv_fc_hw Hardware Flow Control
+   @n @subsection uartdrv_fc_hw Hardware Flow Control
 
    UART hardware flow control uses two additional pins for flow control
    handshaking, the clear-to-send (CTS) and ready-to-send (RTS) pins.
@@ -3121,7 +3043,7 @@ sl_power_manager_on_isr_exit_t sl_uartdrv_sleep_on_isr_exit(void)
    A receiver should set RTS high when it is no longer capable of
    receiving data.
 
-   @subsubsection uartdrv_fc_hw_peripheral Peripheral Hardware Flow Control
+   @par Peripheral Hardware Flow Control
 
    Newer devices natively support CTS/RTS in
    the USART peripheral hardware. To enable hardware flow control, perform the
@@ -3135,7 +3057,7 @@ sl_power_manager_on_isr_exit_t sl_uartdrv_sleep_on_isr_exit(void)
    - Also define the CTS and RTS locations by setting portLocationCts and
     portLocationRts in the init struct.
 
-   @subsubsection uartdrv_fc_hw_gpio GPIO Hardware Flow Control
+   @par GPIO Hardware Flow Control
 
    To support hardware flow control on devices that don't have UART CTS/RTS
    hardware support, the driver includes the sl_gpio driver to emulate a
@@ -3161,7 +3083,7 @@ sl_power_manager_on_isr_exit_t sl_uartdrv_sleep_on_isr_exit(void)
    transmitter is halted when the CTS pin goes high. The transmitter completes
    the current frame before halting. DMA transfers are also halted.
 
-   @subsection uartdrv_fc_sw Software Flow Control
+   @n @subsection uartdrv_fc_sw Software Flow Control
 
    UART software flow control uses in-band signaling, meaning the receiver sends
    special flow control characters to the transmitter and thereby removes
@@ -3191,31 +3113,24 @@ sl_power_manager_on_isr_exit_t sl_uartdrv_sleep_on_isr_exit(void)
    control logic, EMDRV_UARTDRV_FLOW_CONTROL_ENABLE should be set to 0
    to reduce code space.
 
-   @section uartdrv_example Example
-   The example below initializes the UARTDRV instances generated by the SLC
-   instance configuration and uses the default handle for simple blocking
-   transmit and receive operations.
-
-   @code{.c}
-   #include "sl_uartdrv_instances.h"
-
-   static uint8_t txBuffer[] = "UARTDRV example\r\n";
-   static uint8_t rxBuffer[16];
-
-   void uartdrv_example(void)
-   {
-     UARTDRV_Handle_t handle;
-
-     sl_uartdrv_init_instances();
-     handle = sl_uartdrv_get_default();
-     if (handle == NULL) {
-       return;
-     }
-
-     (void)UARTDRV_TransmitB(handle, txBuffer, sizeof(txBuffer) - 1);
-     (void)UARTDRV_ReceiveB(handle, rxBuffer, sizeof(rxBuffer));
-   }
-   @endcode
+   @n @section uartdrv_example Example
+   @if DOXYDOC_P1_DEVICE
+    @if DOXYDOC_EFM32G
+    @include uartdrv_example_p1_nomvdis.c
+    @endif
+    @if DOXYDOC_EZR32HG
+    @include uartdrv_example_p1_usart0.c
+    @endif
+    @ifnot (DOXYDOC_EFM32G || DOXYDOC_EZR32HG)
+    @include uartdrv_example_p1.c
+    @endif
+   @endif
+   @if DOXYDOC_P2_DEVICE
+   @include uartdrv_example_p2.c
+   @endif
+   @if DOXYDOC_S2_DEVICE
+   @include uartdrv_example_s2.c
+   @endif
 
  * @} end group uartdrv *********************************************************/
 /* *INDENT-ON* */

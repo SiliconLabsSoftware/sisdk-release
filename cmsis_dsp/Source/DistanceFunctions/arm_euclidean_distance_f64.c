@@ -47,7 +47,7 @@
  * @return distance
  *
  */
-ARM_DSP_ATTRIBUTE float64_t arm_euclidean_distance_f64(const float64_t *pA,const float64_t *pB, uint32_t blockSize)
+float64_t arm_euclidean_distance_f64(const float64_t *pA,const float64_t *pB, uint32_t blockSize)
 {
     float64_t accum=0.,tmp;
     uint32_t blkCnt;
@@ -73,7 +73,7 @@ ARM_DSP_ATTRIBUTE float64_t arm_euclidean_distance_f64(const float64_t *pA,const
     while(blkCnt > 0)
     {
         tmp = *pA++ - *pB++;
-        accum += ARM_SQ(tmp);
+        accum += SQ(tmp);
         blkCnt --;
     }
     tmp = sqrt(accum);

@@ -33,7 +33,6 @@
 #include <stdint.h>
 
 #include <openthread/error.h>
-#include <openthread/platform/toolchain.h>
 
 /**
  * @file
@@ -83,7 +82,7 @@ extern "C" {
  *
  * This is a WEAK symbol that can easily be overridden as needed.
  */
-void otPlatDebugUart_printf(const char *fmt, ...) OT_TOOL_PRINTF_STYLE_FORMAT_ARG_CHECK(1, 2);
+void otPlatDebugUart_printf(const char *fmt, ...);
 
 /**
  * Standard vprintf() to the debug uart, with no log decoration.
@@ -101,7 +100,7 @@ void otPlatDebugUart_printf(const char *fmt, ...) OT_TOOL_PRINTF_STYLE_FORMAT_AR
  * symbol because the platform provides a UART_vprintf() like
  * function that can handle an arbitrary length output.
  */
-void otPlatDebugUart_vprintf(const char *fmt, va_list ap) OT_TOOL_PRINTF_STYLE_FORMAT_ARG_CHECK(1, 0);
+void otPlatDebugUart_vprintf(const char *fmt, va_list ap);
 
 /**
  * Platform specific write single byte to Debug Uart

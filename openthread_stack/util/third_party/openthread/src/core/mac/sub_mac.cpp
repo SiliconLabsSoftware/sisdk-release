@@ -258,15 +258,20 @@ Error SubMac::RadioSleep(void)
 {
     Error error = kErrorNone;
 
-    if (ShouldHandleTransitionToSleep())
-    {
-        SuccessOrExit(error = Get<Radio>().Sleep());
-    }
+    VerifyOrExit(ShouldHandleTransitionToSleep());
 
-    SetState(kStateSleep);
+    error = Get<Radio>().Sleep();
 
 exit:
-    LogWarnOnError(error, "RadioSleep()");
+    if (error != kErrorNone)
+    {
+        LogWarn("RadioSleep() failed, error: %s", ErrorToString(error));
+    }
+    else
+    {
+        SetState(kStateSleep);
+    }
+
     return error;
 }
 
@@ -285,12 +290,15 @@ Error SubMac::Receive(uint8_t aChannel)
         error = Get<Radio>().Receive(aChannel);
     }
 
-    SuccessOrExit(error);
+    if (error != kErrorNone)
+    {
+        LogWarn("RadioReceive() failed, error: %s", ErrorToString(error));
+        ExitNow();
+    }
 
     SetState(kStateReceive);
 
 exit:
-    LogWarnOnError(error, "RadioReceive()");
     return error;
 }
 
@@ -1124,36 +1132,46 @@ exit:
 
 const char *SubMac::StateToString(State aState)
 {
-#define StateMapList(_)                 \
-    _(kStateDisabled, "Disabled")       \
-    _(kStateSleep, "Sleep")             \
-    _(kStateReceive, "Receive")         \
-    _(kStateCsmaBackoff, "CsmaBackoff") \
-    _(kStateTransmit, "Transmit")       \
-    _(kStateEnergyScan, "EnergyScan")   \
-    DelayBeforeRetxStateMapList(_) ClsTxStateMapList(_) RadioSampleMapList(_)
-
+    static const char *const kStateStrings[] = {
+        "Disabled",    // (0) kStateDisabled
+        "Sleep",       // (1) kStateSleep
+        "Receive",     // (2) kStateReceive
+        "CsmaBackoff", // (3) kStateCsmaBackoff
+        "Transmit",    // (4) kStateTransmit
+        "EnergyScan",  // (5) kStateEnergyScan
 #if OPENTHREAD_CONFIG_MAC_ADD_DELAY_ON_NO_ACK_ERROR_BEFORE_RETRY
-#define DelayBeforeRetxStateMapList(_) _(kStateDelayBeforeRetx, "DelayBeforeRetx")
-#else
-#define DelayBeforeRetxStateMapList(_)
+        "DelayBeforeRetx", // (6) kStateDelayBeforeRetx
 #endif
-
 #if !OPENTHREAD_MTD && OPENTHREAD_CONFIG_MAC_CSL_TRANSMITTER_ENABLE
-#define ClsTxStateMapList(_) _(kStateCslTransmit, "CslTransmit")
-#else
-#define ClsTxStateMapList(_)
+        "CslTransmit", // (7) kStateCslTransmit
 #endif
-
 #if OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE || OPENTHREAD_CONFIG_WAKEUP_END_DEVICE_ENABLE
-#define RadioSampleMapList(_) _(kStateRadioSample, "RadioSample")
-#else
-#define RadioSampleMapList(_)
+        "RadioSample", // (8) kStateRadioSample
 #endif
+    };
 
-    DefineEnumStringArray(StateMapList);
+    struct StateValueChecker
+    {
+        InitEnumValidatorCounter();
 
-    return kStrings[aState];
+        ValidateNextEnum(kStateDisabled);
+        ValidateNextEnum(kStateSleep);
+        ValidateNextEnum(kStateReceive);
+        ValidateNextEnum(kStateCsmaBackoff);
+        ValidateNextEnum(kStateTransmit);
+        ValidateNextEnum(kStateEnergyScan);
+#if OPENTHREAD_CONFIG_MAC_ADD_DELAY_ON_NO_ACK_ERROR_BEFORE_RETRY
+        ValidateNextEnum(kStateDelayBeforeRetx);
+#endif
+#if !OPENTHREAD_MTD && OPENTHREAD_CONFIG_MAC_CSL_TRANSMITTER_ENABLE
+        ValidateNextEnum(kStateCslTransmit);
+#endif
+#if OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE || OPENTHREAD_CONFIG_WAKEUP_END_DEVICE_ENABLE
+        ValidateNextEnum(kStateRadioSample);
+#endif
+    };
+
+    return kStateStrings[aState];
 }
 
 // LCOV_EXCL_STOP

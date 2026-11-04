@@ -26,8 +26,8 @@
  *  POSSIBILITY OF SUCH DAMAGE.
  */
 
-#ifndef OT_UNIT_TEST_UTIL_HPP_
-#define OT_UNIT_TEST_UTIL_HPP_
+#ifndef TEST_UTIL_HPP
+#define TEST_UTIL_HPP
 
 #include <stdint.h>
 
@@ -42,4 +42,4 @@
  */
 void DumpBuffer(const char *aTextMessage, const uint8_t *aBuffer, uint16_t aBufferLength);
 
-#endif // OT_UNIT_TEST_UTIL_HPP_
+#endif

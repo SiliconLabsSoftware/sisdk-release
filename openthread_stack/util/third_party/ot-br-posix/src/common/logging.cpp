@@ -184,7 +184,7 @@ void otbrLog(otbrLogLevel aLevel, const char *aLogTag, const char *aFormat, ...)
     {
         if (sSyslogDisabled)
         {
-            fprintf(stderr, "%s%s: %s\n", sLevelString[aLevel], GetPrefix(aLogTag), buffer);
+            printf("%s%s: %s\n", sLevelString[aLevel], GetPrefix(aLogTag), buffer);
         }
         else
         {

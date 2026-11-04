@@ -103,7 +103,10 @@ void request_refresh_screen(void)
 }
 
 /*******************************************************************************
- * Application state machine, called infinitely
+ * The function is used for Application logic.
+ * @brief Application state machine, called infinitely
+ *
+ * @param[in] pointer Null pointer to keep style with other sample apps
  ******************************************************************************/
 void app_process_action(void)
 {

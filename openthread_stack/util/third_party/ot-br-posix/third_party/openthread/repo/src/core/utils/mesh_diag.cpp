@@ -88,13 +88,13 @@ Error MeshDiag::DiscoverTopology(const DiscoverConfig &aConfig, DiscoverCallback
         tlvs[tlvsLength++] = ChildTableTlv::kType;
     }
 
-    Get<RouterTable>().GetRouterIdMask(mDiscover.mExpectedRouterIds);
+    Get<RouterTable>().GetRouterIdSet(mDiscover.mExpectedRouterIdSet);
 
     for (uint8_t routerId = 0; routerId <= Mle::kMaxRouterId; routerId++)
     {
         Ip6::Address destination;
 
-        if (!mDiscover.mExpectedRouterIds.IsAllocated(routerId))
+        if (!mDiscover.mExpectedRouterIdSet.Contains(routerId))
         {
             continue;
         }
@@ -113,32 +113,43 @@ exit:
     return error;
 }
 
-void MeshDiag::HandleDiagGetResponse(Coap::Msg *aMsg, Error aResult)
+void MeshDiag::HandleDiagGetResponse(void                *aContext,
+                                     otMessage           *aMessage,
+                                     const otMessageInfo *aMessageInfo,
+                                     otError              aResult)
 {
+    static_cast<MeshDiag *>(aContext)->HandleDiagGetResponse(AsCoapMessagePtr(aMessage), AsCoreTypePtr(aMessageInfo),
+                                                             aResult);
+}
+
+void MeshDiag::HandleDiagGetResponse(Coap::Message *aMessage, const Ip6::MessageInfo *aMessageInfo, Error aResult)
+{
+    OT_UNUSED_VARIABLE(aMessageInfo);
+
     Error           error;
     RouterInfo      routerInfo;
     Ip6AddrIterator ip6AddrIterator;
     ChildIterator   childIterator;
 
     SuccessOrExit(aResult);
-    VerifyOrExit(aMsg != nullptr);
+    VerifyOrExit(aMessage != nullptr);
     VerifyOrExit(mState == kStateDiscoverTopology);
 
-    SuccessOrExit(routerInfo.ParseFrom(aMsg->mMessage));
+    SuccessOrExit(routerInfo.ParseFrom(*aMessage));
 
-    if (ip6AddrIterator.InitFrom(aMsg->mMessage) == kErrorNone)
+    if (ip6AddrIterator.InitFrom(*aMessage) == kErrorNone)
     {
         routerInfo.mIp6AddrIterator = &ip6AddrIterator;
     }
 
-    if (childIterator.InitFrom(aMsg->mMessage, routerInfo.mRloc16) == kErrorNone)
+    if (childIterator.InitFrom(*aMessage, routerInfo.mRloc16) == kErrorNone)
     {
         routerInfo.mChildIterator = &childIterator;
     }
 
-    mDiscover.mExpectedRouterIds.Remove(routerInfo.mRouterId);
+    mDiscover.mExpectedRouterIdSet.Remove(routerInfo.mRouterId);
 
-    if (mDiscover.mExpectedRouterIds.DetermineAllocatedCount() == 0)
+    if (mDiscover.mExpectedRouterIdSet.GetNumberOfAllocatedIds() == 0)
     {
         error  = kErrorNone;
         mState = kStateIdle;
@@ -258,9 +269,9 @@ Error MeshDiag::ProcessMessage(Coap::Message &aMessage, const Ip6::MessageInfo &
     // check whether it is from the intended sender and matches
     // the expected query ID and answer index.
 
-    Error          error = kErrorFailed;
-    AnswerTlvValue answerTlvValue;
-    uint16_t       queryId;
+    Error     error = kErrorFailed;
+    AnswerTlv answerTlv;
+    uint16_t  queryId;
 
     VerifyOrExit(Get<Mle::Mle>().IsRoutingLocator(aMessageInfo.GetPeerAddr()));
     VerifyOrExit(aMessageInfo.GetPeerAddr().GetIid().GetLocator() == aSenderRloc16);
@@ -268,9 +279,9 @@ Error MeshDiag::ProcessMessage(Coap::Message &aMessage, const Ip6::MessageInfo &
     SuccessOrExit(Tlv::Find<QueryIdTlv>(aMessage, queryId));
     VerifyOrExit(queryId == mExpectedQueryId);
 
-    SuccessOrExit(Tlv::Find<AnswerTlv>(aMessage, answerTlvValue));
+    SuccessOrExit(Tlv::FindTlv(aMessage, answerTlv));
 
-    if (answerTlvValue.GetIndex() != mExpectedAnswerIndex)
+    if (answerTlv.GetIndex() != mExpectedAnswerIndex)
     {
         Finalize(kErrorResponseTimeout);
         ExitNow();
@@ -285,20 +296,21 @@ exit:
 
 bool MeshDiag::ProcessChildTableAnswer(Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
-    bool          didProcess = false;
-    Tlv::Info     tlvInfo;
-    ChildTlvValue childTlvValue;
-    ChildEntry    entry;
+    bool       didProcess = false;
+    ChildTlv   childTlv;
+    ChildEntry entry;
+    uint16_t   offset;
 
     SuccessOrExit(ProcessMessage(aMessage, aMessageInfo, mQueryChildTable.mRouterRloc16));
 
     while (true)
     {
-        SuccessOrExit(tlvInfo.FindIn(aMessage, ChildTlv::kType));
+        SuccessOrExit(Tlv::FindTlv(aMessage, childTlv, offset));
+        VerifyOrExit(!childTlv.IsExtended());
 
         didProcess = true;
 
-        if (tlvInfo.GetLength() == 0)
+        if (childTlv.GetLength() == 0)
         {
             // We reached end of the list.
             mState = kStateIdle;
@@ -307,16 +319,17 @@ bool MeshDiag::ProcessChildTableAnswer(Coap::Message &aMessage, const Ip6::Messa
             ExitNow();
         }
 
-        SuccessOrExit(tlvInfo.Read<ChildTlv>(aMessage, childTlvValue));
+        VerifyOrExit(childTlv.GetLength() >= sizeof(ChildTlv) - sizeof(Tlv));
+        IgnoreError(aMessage.Read(offset, childTlv));
 
-        entry.SetFrom(childTlvValue);
+        entry.SetFrom(childTlv);
         mQueryChildTable.mCallback.InvokeIfSet(kErrorPending, &entry);
 
         // Make sure query operation is not canceled from the
         // callback.
         VerifyOrExit(mState == kStateQueryChildTable);
 
-        aMessage.SetOffset(tlvInfo.GetTlvOffsetRange().GetEndOffset());
+        aMessage.SetOffset(static_cast<uint16_t>(offset + childTlv.GetSize()));
     }
 
 exit:
@@ -325,20 +338,21 @@ exit:
 
 bool MeshDiag::ProcessRouterNeighborTableAnswer(Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
-    bool                   didProcess = false;
-    Tlv::Info              tlvInfo;
-    RouterNeighborTlvValue neighborTlvValue;
-    RouterNeighborEntry    entry;
+    bool                didProcess = false;
+    RouterNeighborTlv   neighborTlv;
+    RouterNeighborEntry entry;
+    uint16_t            offset;
 
     SuccessOrExit(ProcessMessage(aMessage, aMessageInfo, mQueryRouterNeighborTable.mRouterRloc16));
 
     while (true)
     {
-        SuccessOrExit(tlvInfo.FindIn(aMessage, RouterNeighborTlv::kType));
+        SuccessOrExit(Tlv::FindTlv(aMessage, neighborTlv, offset));
+        VerifyOrExit(!neighborTlv.IsExtended());
 
         didProcess = true;
 
-        if (tlvInfo.GetLength() == 0)
+        if (neighborTlv.GetLength() == 0)
         {
             // We reached end of the list.
             mState = kStateIdle;
@@ -347,16 +361,16 @@ bool MeshDiag::ProcessRouterNeighborTableAnswer(Coap::Message &aMessage, const I
             ExitNow();
         }
 
-        SuccessOrExit(tlvInfo.Read<RouterNeighborTlv>(aMessage, neighborTlvValue));
+        VerifyOrExit(neighborTlv.GetLength() >= sizeof(RouterNeighborTlv) - sizeof(Tlv));
 
-        entry.SetFrom(neighborTlvValue);
+        entry.SetFrom(neighborTlv);
         mQueryRouterNeighborTable.mCallback.InvokeIfSet(kErrorPending, &entry);
 
         // Make sure query operation is not canceled from the
         // callback.
         VerifyOrExit(mState == kStateQueryRouterNeighborTable);
 
-        aMessage.SetOffset(tlvInfo.GetTlvOffsetRange().GetEndOffset());
+        aMessage.SetOffset(static_cast<uint16_t>(offset + neighborTlv.GetSize()));
     }
 
 exit:
@@ -553,23 +567,20 @@ exit:
 
 Error MeshDiag::ChildIterator::GetNextChildInfo(ChildInfo &aChildInfo)
 {
-    Error                         error = kErrorNotFound;
-    ChildTableTlvEntry            entry;
-    ChildTableTlvEntry::ParseInfo info;
+    Error           error = kErrorNone;
+    ChildTableEntry entry;
 
-    VerifyOrExit(mMessage != nullptr);
+    VerifyOrExit(mMessage != nullptr, error = kErrorNotFound);
 
-    SuccessOrExit(mMessage->Read(mOffsetRange, entry));
-    mOffsetRange.AdvanceOffset(sizeof(ChildTableTlvEntry));
+    VerifyOrExit(mMessage->Read(mOffsetRange, entry) == kErrorNone, error = kErrorNotFound);
+    mOffsetRange.AdvanceOffset(sizeof(ChildTableEntry));
 
-    entry.Parse(info);
+    aChildInfo.mRloc16 = mParentRloc16 + entry.GetChildId();
+    entry.GetMode().Get(aChildInfo.mMode);
+    aChildInfo.mLinkQuality = entry.GetLinkQuality();
 
-    aChildInfo.mRloc16         = mParentRloc16 + info.mChildId;
-    aChildInfo.mMode           = info.mMode;
-    aChildInfo.mLinkQuality    = info.mLinkQuality;
     aChildInfo.mIsThisDevice   = mMessage->Get<Mle::Mle>().HasRloc16(aChildInfo.mRloc16);
     aChildInfo.mIsBorderRouter = mMessage->Get<NetworkData::Leader>().ContainsBorderRouterWithRloc(aChildInfo.mRloc16);
-    error                      = kErrorNone;
 
 exit:
     return error;
@@ -578,46 +589,46 @@ exit:
 //---------------------------------------------------------------------------------------------------------------------
 // MeshDiag::ChildEntry
 
-void MeshDiag::ChildEntry::SetFrom(const ChildTlvValue &aChildTlvValue)
+void MeshDiag::ChildEntry::SetFrom(const ChildTlv &aChildTlv)
 {
-    mRxOnWhenIdle        = (aChildTlvValue.GetFlags() & ChildTlvValue::kFlagsRxOnWhenIdle);
-    mDeviceTypeFtd       = (aChildTlvValue.GetFlags() & ChildTlvValue::kFlagsFtd);
-    mFullNetData         = (aChildTlvValue.GetFlags() & ChildTlvValue::kFlagsFullNetdta);
-    mCslSynchronized     = (aChildTlvValue.GetFlags() & ChildTlvValue::kFlagsCslSync);
-    mSupportsErrRate     = (aChildTlvValue.GetFlags() & ChildTlvValue::kFlagsTrackErrRate);
-    mRloc16              = aChildTlvValue.GetRloc16();
-    mExtAddress          = aChildTlvValue.GetExtAddress();
-    mVersion             = aChildTlvValue.GetVersion();
-    mTimeout             = aChildTlvValue.GetTimeout();
-    mAge                 = aChildTlvValue.GetAge();
-    mConnectionTime      = aChildTlvValue.GetConnectionTime();
-    mSupervisionInterval = aChildTlvValue.GetSupervisionInterval();
-    mLinkMargin          = aChildTlvValue.GetLinkMargin();
-    mAverageRssi         = aChildTlvValue.GetAverageRssi();
-    mLastRssi            = aChildTlvValue.GetLastRssi();
-    mFrameErrorRate      = aChildTlvValue.GetFrameErrorRate();
-    mMessageErrorRate    = aChildTlvValue.GetMessageErrorRate();
-    mQueuedMessageCount  = aChildTlvValue.GetQueuedMessageCount();
-    mCslPeriod           = aChildTlvValue.GetCslPeriod();
-    mCslTimeout          = aChildTlvValue.GetCslTimeout();
-    mCslChannel          = aChildTlvValue.GetCslChannel();
+    mRxOnWhenIdle        = (aChildTlv.GetFlags() & ChildTlv::kFlagsRxOnWhenIdle);
+    mDeviceTypeFtd       = (aChildTlv.GetFlags() & ChildTlv::kFlagsFtd);
+    mFullNetData         = (aChildTlv.GetFlags() & ChildTlv::kFlagsFullNetdta);
+    mCslSynchronized     = (aChildTlv.GetFlags() & ChildTlv::kFlagsCslSync);
+    mSupportsErrRate     = (aChildTlv.GetFlags() & ChildTlv::kFlagsTrackErrRate);
+    mRloc16              = aChildTlv.GetRloc16();
+    mExtAddress          = aChildTlv.GetExtAddress();
+    mVersion             = aChildTlv.GetVersion();
+    mTimeout             = aChildTlv.GetTimeout();
+    mAge                 = aChildTlv.GetAge();
+    mConnectionTime      = aChildTlv.GetConnectionTime();
+    mSupervisionInterval = aChildTlv.GetSupervisionInterval();
+    mLinkMargin          = aChildTlv.GetLinkMargin();
+    mAverageRssi         = aChildTlv.GetAverageRssi();
+    mLastRssi            = aChildTlv.GetLastRssi();
+    mFrameErrorRate      = aChildTlv.GetFrameErrorRate();
+    mMessageErrorRate    = aChildTlv.GetMessageErrorRate();
+    mQueuedMessageCount  = aChildTlv.GetQueuedMessageCount();
+    mCslPeriod           = aChildTlv.GetCslPeriod();
+    mCslTimeout          = aChildTlv.GetCslTimeout();
+    mCslChannel          = aChildTlv.GetCslChannel();
 }
 
 //---------------------------------------------------------------------------------------------------------------------
 // MeshDiag::RouterNeighborEntry
 
-void MeshDiag::RouterNeighborEntry::SetFrom(const RouterNeighborTlvValue &aTlvValue)
+void MeshDiag::RouterNeighborEntry::SetFrom(const RouterNeighborTlv &aTlv)
 {
-    mSupportsErrRate  = (aTlvValue.GetFlags() & RouterNeighborTlvValue::kFlagsTrackErrRate);
-    mRloc16           = aTlvValue.GetRloc16();
-    mExtAddress       = aTlvValue.GetExtAddress();
-    mVersion          = aTlvValue.GetVersion();
-    mConnectionTime   = aTlvValue.GetConnectionTime();
-    mLinkMargin       = aTlvValue.GetLinkMargin();
-    mAverageRssi      = aTlvValue.GetAverageRssi();
-    mLastRssi         = aTlvValue.GetLastRssi();
-    mFrameErrorRate   = aTlvValue.GetFrameErrorRate();
-    mMessageErrorRate = aTlvValue.GetMessageErrorRate();
+    mSupportsErrRate  = (aTlv.GetFlags() & RouterNeighborTlv::kFlagsTrackErrRate);
+    mRloc16           = aTlv.GetRloc16();
+    mExtAddress       = aTlv.GetExtAddress();
+    mVersion          = aTlv.GetVersion();
+    mConnectionTime   = aTlv.GetConnectionTime();
+    mLinkMargin       = aTlv.GetLinkMargin();
+    mAverageRssi      = aTlv.GetAverageRssi();
+    mLastRssi         = aTlv.GetLastRssi();
+    mFrameErrorRate   = aTlv.GetFrameErrorRate();
+    mMessageErrorRate = aTlv.GetMessageErrorRate();
 }
 
 } // namespace Utils

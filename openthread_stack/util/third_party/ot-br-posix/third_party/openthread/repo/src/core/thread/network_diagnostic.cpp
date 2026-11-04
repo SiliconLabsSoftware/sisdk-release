@@ -41,6 +41,11 @@ RegisterLogModule("NetDiag");
 
 namespace NetworkDiagnostic {
 
+const char Server::kVendorName[]      = OPENTHREAD_CONFIG_NET_DIAG_VENDOR_NAME;
+const char Server::kVendorModel[]     = OPENTHREAD_CONFIG_NET_DIAG_VENDOR_MODEL;
+const char Server::kVendorSwVersion[] = OPENTHREAD_CONFIG_NET_DIAG_VENDOR_SW_VERSION;
+const char Server::kVendorAppUrl[]    = OPENTHREAD_CONFIG_NET_DIAG_VENDOR_APP_URL;
+
 //---------------------------------------------------------------------------------------------------------------------
 // Server
 
@@ -48,22 +53,94 @@ Server::Server(Instance &aInstance)
     : InstanceLocator(aInstance)
     , mNonPreferredChannels(0)
 {
+    static_assert(sizeof(kVendorName) <= sizeof(VendorNameTlv::StringType), "VENDOR_NAME is too long");
+    static_assert(sizeof(kVendorModel) <= sizeof(VendorModelTlv::StringType), "VENDOR_MODEL is too long");
+    static_assert(sizeof(kVendorSwVersion) <= sizeof(VendorSwVersionTlv::StringType), "VENDOR_SW_VERSION is too long");
+    static_assert(sizeof(kVendorAppUrl) <= sizeof(VendorAppUrlTlv::StringType), "VENDOR_APP_URL is too long");
+
+#if OPENTHREAD_CONFIG_NET_DIAG_VENDOR_INFO_SET_API_ENABLE
+    memcpy(mVendorName, kVendorName, sizeof(kVendorName));
+    memcpy(mVendorModel, kVendorModel, sizeof(kVendorModel));
+    memcpy(mVendorSwVersion, kVendorSwVersion, sizeof(kVendorSwVersion));
+    memcpy(mVendorAppUrl, kVendorAppUrl, sizeof(kVendorAppUrl));
+#endif
+}
+
+#if OPENTHREAD_CONFIG_NET_DIAG_VENDOR_INFO_SET_API_ENABLE
+
+Error Server::SetVendorName(const char *aVendorName)
+{
+    return StringCopy(mVendorName, aVendorName, kStringCheckUtf8Encoding);
+}
+
+Error Server::SetVendorModel(const char *aVendorModel)
+{
+    return StringCopy(mVendorModel, aVendorModel, kStringCheckUtf8Encoding);
+}
+
+Error Server::SetVendorSwVersion(const char *aVendorSwVersion)
+{
+    return StringCopy(mVendorSwVersion, aVendorSwVersion, kStringCheckUtf8Encoding);
+}
+
+Error Server::SetVendorAppUrl(const char *aVendorAppUrl)
+{
+    return StringCopy(mVendorAppUrl, aVendorAppUrl, kStringCheckUtf8Encoding);
+}
+
+#endif
+
+void Server::PrepareMessageInfoForDest(const Ip6::Address &aDestination, Tmf::MessageInfo &aMessageInfo) const
+{
+    if (aDestination.IsMulticast())
+    {
+        aMessageInfo.SetMulticastLoop(true);
+    }
+
+    if (aDestination.IsLinkLocalUnicastOrMulticast())
+    {
+        aMessageInfo.SetSockAddr(Get<Mle::Mle>().GetLinkLocalAddress());
+    }
+    else
+    {
+        aMessageInfo.SetSockAddrToRloc();
+    }
+
+    aMessageInfo.SetPeerAddr(aDestination);
 }
 
 Error Server::AppendIp6AddressList(Message &aMessage)
 {
-    Error         error;
-    Tlv::Bookmark tlvBookmark;
+    Error    error = kErrorNone;
+    uint16_t count = 0;
 
-    SuccessOrExit(error = Tlv::StartTlv(aMessage, Tlv::kIp6AddressList, tlvBookmark));
+    for (const Ip6::Netif::UnicastAddress &addr : Get<ThreadNetif>().GetUnicastAddresses())
+    {
+        OT_UNUSED_VARIABLE(addr);
+        count++;
+    }
+
+    if (count * Ip6::Address::kSize <= Tlv::kBaseTlvMaxLength)
+    {
+        Tlv tlv;
+
+        tlv.SetType(Tlv::kIp6AddressList);
+        tlv.SetLength(static_cast<uint8_t>(count * Ip6::Address::kSize));
+        SuccessOrExit(error = aMessage.Append(tlv));
+    }
+    else
+    {
+        ExtendedTlv extTlv;
+
+        extTlv.SetType(Tlv::kIp6AddressList);
+        extTlv.SetLength(count * Ip6::Address::kSize);
+        SuccessOrExit(error = aMessage.Append(extTlv));
+    }
 
     for (const Ip6::Netif::UnicastAddress &addr : Get<ThreadNetif>().GetUnicastAddresses())
     {
         SuccessOrExit(error = aMessage.Append(addr.GetAddress()));
-        SuccessOrExit(error = Tlv::AdjustTlv(aMessage, tlvBookmark));
     }
-
-    error = Tlv::EndTlv(aMessage, tlvBookmark);
 
 exit:
     return error;
@@ -72,30 +149,50 @@ exit:
 #if OPENTHREAD_FTD
 Error Server::AppendChildTable(Message &aMessage)
 {
-    Error         error = kErrorNone;
-    uint16_t      count = 0;
-    Tlv::Bookmark tlvBookmark;
+    Error    error = kErrorNone;
+    uint16_t count;
 
     VerifyOrExit(Get<Mle::Mle>().IsRouterOrLeader());
 
-    SuccessOrExit(error = Tlv::StartTlv(aMessage, Tlv::kChildTable, tlvBookmark));
+    count = Min(Get<ChildTable>().GetNumChildren(Child::kInStateValid), kMaxChildEntries);
+
+    if (count * sizeof(ChildTableEntry) <= Tlv::kBaseTlvMaxLength)
+    {
+        Tlv tlv;
+
+        tlv.SetType(Tlv::kChildTable);
+        tlv.SetLength(static_cast<uint8_t>(count * sizeof(ChildTableEntry)));
+        SuccessOrExit(error = aMessage.Append(tlv));
+    }
+    else
+    {
+        ExtendedTlv extTlv;
+
+        extTlv.SetType(Tlv::kChildTable);
+        extTlv.SetLength(count * sizeof(ChildTableEntry));
+        SuccessOrExit(error = aMessage.Append(extTlv));
+    }
 
     for (Child &child : Get<ChildTable>().Iterate(Child::kInStateValid))
     {
-        ChildTableTlvEntry entry;
+        uint8_t         timeout = 0;
+        ChildTableEntry entry;
 
-        if (++count > kMaxChildEntries)
+        VerifyOrExit(count--);
+
+        while (static_cast<uint32_t>(1 << timeout) < child.GetTimeout())
         {
-            break;
+            timeout++;
         }
 
-        entry.InitFrom(child);
+        entry.Clear();
+        entry.SetTimeout(timeout + 4);
+        entry.SetLinkQuality(child.GetLinkQualityIn());
+        entry.SetChildId(Mle::ChildIdFromRloc16(child.GetRloc16()));
+        entry.SetMode(child.GetDeviceMode());
 
         SuccessOrExit(error = aMessage.Append(entry));
-        SuccessOrExit(error = Tlv::AdjustTlv(aMessage, tlvBookmark));
     }
-
-    error = Tlv::EndTlv(aMessage, tlvBookmark);
 
 exit:
     return error;
@@ -104,21 +201,23 @@ exit:
 Error Server::AppendEnhancedRoute(Message &aMessage)
 {
     Error                 error = kErrorNone;
-    Tlv::Bookmark         tlvBookmark;
-    Mle::RouterIdMask     routerIdMask;
+    Tlv                   tlv;
+    Mle::RouterIdSet      routerIdSet;
     EnhancedRouteTlvEntry entry;
 
     VerifyOrExit(Get<Mle::Mle>().IsRouterOrLeader());
 
-    Get<RouterTable>().GetRouterIdMask(routerIdMask);
+    Get<RouterTable>().GetRouterIdSet(routerIdSet);
 
-    SuccessOrExit(error = Tlv::StartTlv(aMessage, Tlv::kEnhancedRoute, tlvBookmark));
+    tlv.SetType(Tlv::kEnhancedRoute);
+    tlv.SetLength(sizeof(Mle::RouterIdSet) + routerIdSet.GetNumberOfAllocatedIds() * sizeof(entry));
 
-    SuccessOrExit(error = routerIdMask.AppendMaskTo(aMessage));
+    SuccessOrExit(error = aMessage.Append(tlv));
+    SuccessOrExit(error = aMessage.Append(routerIdSet));
 
     for (uint8_t routerId = 0; routerId <= Mle::kMaxRouterId; routerId++)
     {
-        if (!routerIdMask.IsAllocated(routerId))
+        if (!routerIdSet.Contains(routerId))
         {
             continue;
         }
@@ -135,8 +234,6 @@ Error Server::AppendEnhancedRoute(Message &aMessage)
         SuccessOrExit(error = aMessage.Append(entry));
     }
 
-    error = Tlv::EndTlv(aMessage, tlvBookmark);
-
 exit:
     return error;
 }
@@ -144,17 +241,20 @@ exit:
 #if OPENTHREAD_CONFIG_BLE_TCAT_ENABLE
 Error Server::AppendChildTableAsChildTlvs(Message &aMessage)
 {
-    Error         error = kErrorNone;
-    ChildTlvValue childTlvValue;
+    Error    error = kErrorNone;
+    ChildTlv childTlv;
 
     for (Child &child : Get<ChildTable>().Iterate(Child::kInStateValid))
     {
-        childTlvValue.InitFrom(child);
+        childTlv.InitFrom(child);
 
-        SuccessOrExit(error = Tlv::Append<ChildTlv>(aMessage, childTlvValue));
+        SuccessOrExit(error = childTlv.AppendTo(aMessage));
     }
 
-    error = Tlv::AppendEmpty<ChildTlv>(aMessage);
+    // Add empty TLV to indicate end of the list
+
+    childTlv.InitAsEmpty();
+    SuccessOrExit(error = childTlv.AppendTo(aMessage));
 
 exit:
     return error;
@@ -162,19 +262,22 @@ exit:
 
 Error Server::AppendRouterNeighborTlvs(Message &aMessage)
 {
-    Error                  error = kErrorNone;
-    RouterNeighborTlvValue neighborTlvValue;
+    Error             error = kErrorNone;
+    RouterNeighborTlv neighborTlv;
 
     for (Router &router : Get<RouterTable>())
     {
         if (router.IsStateValid())
         {
-            neighborTlvValue.InitFrom(router);
-            SuccessOrExit(error = Tlv::Append<RouterNeighborTlv>(aMessage, neighborTlvValue));
+            neighborTlv.InitFrom(router);
+            SuccessOrExit(error = neighborTlv.AppendTo(aMessage));
         }
     }
 
-    error = Tlv::AppendEmpty<RouterNeighborTlv>(aMessage);
+    // Add empty TLV to indicate end of the list
+
+    neighborTlv.InitAsEmpty();
+    SuccessOrExit(error = neighborTlv.AppendTo(aMessage));
 
 exit:
     return error;
@@ -183,13 +286,18 @@ exit:
 Error Server::AppendChildTableIp6AddressList(Message &aMessage)
 {
     Error error = kErrorNone;
+    Tlv   tlv;
 
     for (const Child &child : Get<ChildTable>().Iterate(Child::kInStateValid))
     {
         SuccessOrExit(error = AppendChildIp6AddressListTlv(aMessage, child));
     }
 
-    error = Tlv::AppendEmpty<ChildIp6AddressListTlv>(aMessage);
+    // Add empty TLV to indicate end of the list
+
+    tlv.SetType(Tlv::kChildIp6AddressList);
+    tlv.SetLength(0);
+    SuccessOrExit(error = aMessage.Append(tlv));
 
 exit:
     return error;
@@ -197,26 +305,59 @@ exit:
 #endif // OPENTHREAD_CONFIG_BLE_TCAT_ENABLE
 #endif // OPENTHREAD_FTD
 
+Error Server::AppendMacCounters(Message &aMessage)
+{
+    MacCountersTlv       tlv;
+    const otMacCounters &counters = Get<Mac::Mac>().GetCounters();
+
+    ClearAllBytes(tlv);
+
+    tlv.Init();
+    tlv.SetIfInUnknownProtos(counters.mRxOther);
+    tlv.SetIfInErrors(counters.mRxErrNoFrame + counters.mRxErrUnknownNeighbor + counters.mRxErrInvalidSrcAddr +
+                      counters.mRxErrSec + counters.mRxErrFcs + counters.mRxErrOther);
+    tlv.SetIfOutErrors(counters.mTxErrCca);
+    tlv.SetIfInUcastPkts(counters.mRxUnicast);
+    tlv.SetIfInBroadcastPkts(counters.mRxBroadcast);
+    tlv.SetIfInDiscards(counters.mRxAddressFiltered + counters.mRxDestAddrFiltered + counters.mRxDuplicated);
+    tlv.SetIfOutUcastPkts(counters.mTxUnicast);
+    tlv.SetIfOutBroadcastPkts(counters.mTxBroadcast);
+    tlv.SetIfOutDiscards(counters.mTxErrBusyChannel);
+
+    return tlv.AppendTo(aMessage);
+}
+
 #if OPENTHREAD_CONFIG_BORDER_ROUTING_ENABLE
 
 Error Server::AppendBorderRouterIfAddrs(Message &aMessage)
 {
     Error                             error;
-    Tlv::Bookmark                     tlvBookmark;
+    Tlv                               tlv;
+    uint16_t                          offset;
+    uint16_t                          length = 0;
     BorderRouter::PrefixTableIterator iterator;
     BorderRouter::IfAddrEntry         ifAddr;
 
-    SuccessOrExit(error = Tlv::StartTlv(aMessage, Tlv::kBrIfAddrs, tlvBookmark));
+    tlv.SetType(Tlv::kBrIfAddrs);
+
+    offset = aMessage.GetLength();
+    SuccessOrExit(error = aMessage.Append(tlv));
 
     Get<BorderRouter::RxRaTracker>().InitIterator(iterator);
 
     while (Get<BorderRouter::RxRaTracker>().GetNextIfAddrEntry(iterator, ifAddr) == kErrorNone)
     {
+        if (length + sizeof(Ip6::Address) > Tlv::kBaseTlvMaxLength)
+        {
+            break;
+        }
+
         SuccessOrExit(error = aMessage.Append(ifAddr.mAddress));
-        SuccessOrExit(error = Tlv::AdjustTlv(aMessage, tlvBookmark));
+        length += sizeof(Ip6::Address);
     }
 
-    error = Tlv::EndTlv(aMessage, tlvBookmark);
+    tlv.SetLength(ClampToUint8(length));
+    aMessage.Write(offset, tlv);
 
 exit:
     return error;
@@ -264,14 +405,28 @@ exit:
 
 Error Server::AppendRequestedTlvs(const Message &aRequest, Message &aResponse)
 {
-    Error               error;
-    TlvTypeListIterator iterator;
-    uint8_t             tlvType;
+    Error         error;
+    OffsetRange   offsetRange;
+    TlvTypeBitSet processedTlvs;
 
-    SuccessOrExit(error = iterator.InitForTypeListTlv(aRequest));
+    processedTlvs.Clear();
 
-    while (iterator.ReadNextTlvType(tlvType) == kErrorNone)
+    SuccessOrExit(error = Tlv::FindTlvValueOffsetRange(aRequest, Tlv::kTypeList, offsetRange));
+
+    while (!offsetRange.IsEmpty())
     {
+        uint8_t tlvType;
+
+        SuccessOrExit(error = aRequest.Read(offsetRange, tlvType));
+        offsetRange.AdvanceOffset(sizeof(tlvType));
+
+        if (processedTlvs.Has(tlvType))
+        {
+            continue;
+        }
+
+        processedTlvs.Add(tlvType);
+
         SuccessOrExit(error = AppendDiagTlv(tlvType, aResponse));
     }
 
@@ -282,14 +437,25 @@ exit:
 #if OPENTHREAD_CONFIG_BLE_TCAT_ENABLE
 Error Server::AppendRequestedTlvsForTcat(const Message &aRequest, Message &aResponse, OffsetRange &aOffsetRange)
 {
-    Error               error = kErrorNone;
-    TlvTypeListIterator iterator;
-    uint8_t             tlvType;
+    Error         error = kErrorNone;
+    TlvTypeBitSet processedTlvs;
 
-    iterator.Init(aRequest, aOffsetRange);
+    processedTlvs.Clear();
 
-    while (iterator.ReadNextTlvType(tlvType) == kErrorNone)
+    while (!aOffsetRange.IsEmpty())
     {
+        uint8_t tlvType;
+
+        SuccessOrExit(error = aRequest.Read(aOffsetRange, tlvType));
+        aOffsetRange.AdvanceOffset(sizeof(uint8_t));
+
+        if (processedTlvs.Has(tlvType))
+        {
+            continue;
+        }
+
+        processedTlvs.Add(tlvType);
+
 #if OPENTHREAD_FTD
         switch (tlvType)
         {
@@ -357,8 +523,14 @@ Error Server::AppendDiagTlv(uint8_t aTlvType, Message &aMessage)
         break;
 
     case Tlv::kLeaderData:
-        error = Tlv::Append<LeaderDataTlv>(aMessage, LeaderDataTlvValue(Get<Mle::Mle>().GetLeaderData()));
+    {
+        LeaderDataTlv tlv;
+
+        tlv.Init();
+        tlv.Set(Get<Mle::Mle>().GetLeaderData());
+        error = tlv.AppendTo(aMessage);
         break;
+    }
 
     case Tlv::kNetworkData:
         error = Tlv::Append<NetworkDataTlv>(aMessage, Get<NetworkData::Leader>().GetBytes(),
@@ -370,13 +542,8 @@ Error Server::AppendDiagTlv(uint8_t aTlvType, Message &aMessage)
         break;
 
     case Tlv::kMacCounters:
-    {
-        MacCountersTlv tlv;
-
-        tlv.Init(Get<Mac::Mac>().GetCounters());
-        error = tlv.AppendTo(aMessage);
+        error = AppendMacCounters(aMessage);
         break;
-    }
 
     case Tlv::kMleCounters:
     {
@@ -388,19 +555,19 @@ Error Server::AppendDiagTlv(uint8_t aTlvType, Message &aMessage)
     }
 
     case Tlv::kVendorName:
-        error = Tlv::Append<VendorNameTlv>(aMessage, Get<VendorInfo>().GetName());
+        error = Tlv::Append<VendorNameTlv>(aMessage, GetVendorName());
         break;
 
     case Tlv::kVendorModel:
-        error = Tlv::Append<VendorModelTlv>(aMessage, Get<VendorInfo>().GetModel());
+        error = Tlv::Append<VendorModelTlv>(aMessage, GetVendorModel());
         break;
 
     case Tlv::kVendorSwVersion:
-        error = Tlv::Append<VendorSwVersionTlv>(aMessage, Get<VendorInfo>().GetSwVersion());
+        error = Tlv::Append<VendorSwVersionTlv>(aMessage, GetVendorSwVersion());
         break;
 
     case Tlv::kVendorAppUrl:
-        error = Tlv::Append<VendorAppUrlTlv>(aMessage, Get<VendorInfo>().GetAppUrl());
+        error = Tlv::Append<VendorAppUrlTlv>(aMessage, GetVendorAppUrl());
         break;
 
     case Tlv::kThreadStackVersion:
@@ -408,8 +575,22 @@ Error Server::AppendDiagTlv(uint8_t aTlvType, Message &aMessage)
         break;
 
     case Tlv::kChannelPages:
-        error = Tlv::Append<ChannelPagesTlv>(aMessage, Radio::kSupportedChannelPages, Radio::kNumChannelPages);
+    {
+        ChannelPagesTlv tlv;
+        uint8_t         length = 0;
+
+        tlv.Init();
+
+        for (uint8_t page : Radio::kSupportedChannelPages)
+        {
+            tlv.GetChannelPages()[length++] = page;
+        }
+
+        tlv.SetLength(length);
+        error = tlv.AppendTo(aMessage);
+
         break;
+    }
 
     case Tlv::kNonPreferredChannels:
     {
@@ -424,10 +605,11 @@ Error Server::AppendDiagTlv(uint8_t aTlvType, Message &aMessage)
 
     case Tlv::kConnectivity:
     {
-        ConnectivityTlvValue tlvValue;
+        ConnectivityTlv tlv;
 
-        Get<Mle::Mle>().FillConnectivityTlvValue(tlvValue);
-        error = Tlv::Append<ConnectivityTlv>(aMessage, &tlvValue, sizeof(tlvValue));
+        tlv.Init();
+        Get<Mle::Mle>().FillConnectivityTlv(tlv);
+        error = tlv.AppendTo(aMessage);
         break;
     }
 
@@ -487,34 +669,41 @@ exit:
     return error;
 }
 
-template <> void Server::HandleTmf<kUriDiagnosticGetQuery>(Coap::Msg &aMsg)
+template <>
+void Server::HandleTmf<kUriDiagnosticGetQuery>(Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
+    VerifyOrExit(aMessage.IsPostRequest());
+
     LogInfo("Received %s from %s", UriToString<kUriDiagnosticGetQuery>(),
-            aMsg.mMessageInfo.GetPeerAddr().ToString().AsCString());
+            aMessageInfo.GetPeerAddr().ToString().AsCString());
 
     // DIAG_GET.qry may be sent as a confirmable request.
-    if (aMsg.IsConfirmable())
+    if (aMessage.IsConfirmable())
     {
-        IgnoreError(Get<Tmf::Agent>().SendAckResponse(aMsg));
+        IgnoreError(Get<Tmf::Agent>().SendEmptyAck(aMessage, aMessageInfo));
     }
 
 #if OPENTHREAD_MTD
-    SendAnswer(aMsg.mMessageInfo.GetPeerAddr(), aMsg.mMessage);
+    SendAnswer(aMessageInfo.GetPeerAddr(), aMessage);
 #elif OPENTHREAD_FTD
-    PrepareAndSendAnswers(aMsg.mMessageInfo.GetPeerAddr(), aMsg.mMessage);
+    PrepareAndSendAnswers(aMessageInfo.GetPeerAddr(), aMessage);
 #endif
+
+exit:
+    return;
 }
 
 #if OPENTHREAD_MTD
 
 void Server::SendAnswer(const Ip6::Address &aDestination, const Message &aRequest)
 {
-    Error          error  = kErrorNone;
-    Coap::Message *answer = nullptr;
-    AnswerTlvValue answerTlvValue;
-    uint16_t       queryId;
+    Error            error  = kErrorNone;
+    Coap::Message   *answer = nullptr;
+    Tmf::MessageInfo messageInfo(GetInstance());
+    AnswerTlv        answerTlv;
+    uint16_t         queryId;
 
-    answer = Get<Tmf::Agent>().AllocateAndInitConfirmablePostMessage(kUriDiagnosticGetAnswer);
+    answer = Get<Tmf::Agent>().NewConfirmablePostMessage(kUriDiagnosticGetAnswer);
     VerifyOrExit(answer != nullptr, error = kErrorNoBufs);
 
     IgnoreError(answer->SetPriority(aRequest.GetPriority()));
@@ -526,10 +715,12 @@ void Server::SendAnswer(const Ip6::Address &aDestination, const Message &aReques
 
     SuccessOrExit(error = AppendRequestedTlvs(aRequest, *answer));
 
-    answerTlvValue.Init(0, AnswerTlvValue::kIsLast);
-    SuccessOrExit(error = Tlv::Append<AnswerTlv>(*answer, answerTlvValue));
+    answerTlv.Init(0, AnswerTlv::kIsLast);
+    SuccessOrExit(answer->Append(answerTlv));
 
-    error = Get<Tmf::Agent>().SendMessageAllowMulticastLoop(*answer, aDestination);
+    PrepareMessageInfoForDest(aDestination, messageInfo);
+
+    error = Get<Tmf::Agent>().SendMessage(*answer, messageInfo);
 
 exit:
     FreeMessageOnError(answer, error);
@@ -539,18 +730,46 @@ exit:
 
 #if OPENTHREAD_FTD
 
+Error Server::AllocateAnswer(Coap::Message *&aAnswer, AnswerInfo &aInfo)
+{
+    // Allocate an `Answer` message, adds it in `mAnswerQueue`,
+    // update the `aInfo.mFirstAnswer` if it is the first allocated
+    // messages, and appends `QueryIdTlv` to the message (if needed).
+
+    Error error = kErrorNone;
+
+    aAnswer = Get<Tmf::Agent>().NewConfirmablePostMessage(kUriDiagnosticGetAnswer);
+    VerifyOrExit(aAnswer != nullptr, error = kErrorNoBufs);
+    IgnoreError(aAnswer->SetPriority(aInfo.mPriority));
+
+    mAnswerQueue.Enqueue(*aAnswer);
+
+    if (aInfo.mFirstAnswer == nullptr)
+    {
+        aInfo.mFirstAnswer = aAnswer;
+    }
+
+    if (aInfo.mHasQueryId)
+    {
+        SuccessOrExit(error = Tlv::Append<QueryIdTlv>(*aAnswer, aInfo.mQueryId));
+    }
+
+exit:
+    return error;
+}
+
 bool Server::IsLastAnswer(const Coap::Message &aAnswer) const
 {
     // Indicates whether `aAnswer` is the last one associated with
     // the same query.
 
-    bool           isLast = true;
-    AnswerTlvValue answerTlvValue;
+    bool      isLast = true;
+    AnswerTlv answerTlv;
 
     // If there is no Answer TLV, we assume it is the last answer.
 
-    SuccessOrExit(Tlv::Find<AnswerTlv>(aAnswer, answerTlvValue));
-    isLast = answerTlvValue.IsLast();
+    SuccessOrExit(Tlv::FindTlv(aAnswer, answerTlv));
+    isLast = answerTlv.IsLast();
 
 exit:
     return isLast;
@@ -573,54 +792,80 @@ void Server::FreeAllRelatedAnswers(Coap::Message &aFirstAnswer)
     }
 }
 
-void Server::PrepareAndSendAnswers(const Ip6::Address &aDestination, const Coap::Message &aRequest)
+void Server::PrepareAndSendAnswers(const Ip6::Address &aDestination, const Message &aRequest)
 {
-    AnswerBuilder  answerBuilder(GetInstance());
-    Coap::Message *firstAnswer;
+    Coap::Message *answer;
+    Error          error;
+    AnswerInfo     info;
+    OffsetRange    offsetRange;
+    AnswerTlv      answerTlv;
 
-    SuccessOrExit(PrepareAnswers(aRequest, answerBuilder));
-
-    firstAnswer = answerBuilder.GetAnswers().GetHead();
-    mAnswerQueue.EnqueueAllFrom(answerBuilder.GetAnswers());
-
-    SendNextAnswer(*firstAnswer, aDestination);
-
-exit:
-    return;
-}
-
-Error Server::PrepareAnswers(const Coap::Message &aRequest, AnswerBuilder &aAnswerBuilder)
-{
-    Error               error;
-    uint8_t             tlvType;
-    TlvTypeListIterator iterator;
-
-    SuccessOrExit(error = aAnswerBuilder.Start(aRequest));
-
-    SuccessOrExit(error = iterator.InitForTypeListTlv(aRequest));
-
-    while (iterator.ReadNextTlvType(tlvType) == kErrorNone)
+    if (Tlv::Find<QueryIdTlv>(aRequest, info.mQueryId) == kErrorNone)
     {
+        info.mHasQueryId = true;
+    }
+
+    info.mPriority = aRequest.GetPriority();
+
+    SuccessOrExit(error = AllocateAnswer(answer, info));
+
+    SuccessOrExit(error = Tlv::FindTlvValueOffsetRange(aRequest, Tlv::kTypeList, offsetRange));
+
+    while (!offsetRange.IsEmpty())
+    {
+        uint8_t tlvType;
+
+        SuccessOrExit(error = aRequest.Read(offsetRange, tlvType));
+        offsetRange.AdvanceOffset(sizeof(tlvType));
+
         switch (tlvType)
         {
         case ChildTlv::kType:
-            SuccessOrExit(error = AppendChildTableAsChildTlvs(aAnswerBuilder));
+            SuccessOrExit(error = AppendChildTableAsChildTlvs(answer, info));
             break;
         case ChildIp6AddressListTlv::kType:
-            SuccessOrExit(error = AppendChildTableIp6AddressList(aAnswerBuilder));
+            SuccessOrExit(error = AppendChildTableIp6AddressList(answer, info));
             break;
         case RouterNeighborTlv::kType:
-            SuccessOrExit(error = AppendRouterNeighborTlvs(aAnswerBuilder));
+            SuccessOrExit(error = AppendRouterNeighborTlvs(answer, info));
             break;
         default:
-            SuccessOrExit(error = AppendDiagTlv(tlvType, aAnswerBuilder.GetAnswer()));
+            SuccessOrExit(error = AppendDiagTlv(tlvType, *answer));
             break;
         }
 
-        SuccessOrExit(error = aAnswerBuilder.CheckAnswerLength());
+        SuccessOrExit(error = CheckAnswerLength(answer, info));
     }
 
-    SuccessOrExit(error = aAnswerBuilder.Finish());
+    answerTlv.Init(info.mAnswerIndex, AnswerTlv::kIsLast);
+    SuccessOrExit(error = answer->Append(answerTlv));
+
+    SendNextAnswer(*info.mFirstAnswer, aDestination);
+
+exit:
+    if ((error != kErrorNone) && (info.mFirstAnswer != nullptr))
+    {
+        FreeAllRelatedAnswers(*info.mFirstAnswer);
+    }
+}
+
+Error Server::CheckAnswerLength(Coap::Message *&aAnswer, AnswerInfo &aInfo)
+{
+    // This method checks the length of the `aAnswer` message and if it
+    // is above the threshold, it enqueues the message for transmission
+    // after appending an Answer TLV with the current index to the
+    // message. In this case, it will also allocate a new answer
+    // message.
+
+    Error     error = kErrorNone;
+    AnswerTlv answerTlv;
+
+    VerifyOrExit(aAnswer->GetLength() >= kAnswerMessageLengthThreshold);
+
+    answerTlv.Init(aInfo.mAnswerIndex++, AnswerTlv::kMoreToFollow);
+    SuccessOrExit(error = aAnswer->Append(answerTlv));
+
+    error = AllocateAnswer(aAnswer, aInfo);
 
 exit:
     return error;
@@ -631,15 +876,18 @@ void Server::SendNextAnswer(Coap::Message &aAnswer, const Ip6::Address &aDestina
     // This method send the given next `aAnswer` associated with
     // a query to the  `aDestination`.
 
-    Error          error      = kErrorNone;
-    Coap::Message *nextAnswer = IsLastAnswer(aAnswer) ? nullptr : aAnswer.GetNextCoapMessage();
+    Error            error      = kErrorNone;
+    Coap::Message   *nextAnswer = IsLastAnswer(aAnswer) ? nullptr : aAnswer.GetNextCoapMessage();
+    Tmf::MessageInfo messageInfo(GetInstance());
 
     mAnswerQueue.Dequeue(aAnswer);
+
+    PrepareMessageInfoForDest(aDestination, messageInfo);
 
     // When sending the message, we pass `nextAnswer` as `aContext`
     // to be used when invoking callback `HandleAnswerResponse()`.
 
-    error = Get<Tmf::Agent>().SendMessageAllowMulticastLoop(aAnswer, aDestination, HandleAnswerResponse, nextAnswer);
+    error = Get<Tmf::Agent>().SendMessage(aAnswer, messageInfo, HandleAnswerResponse, nextAnswer);
 
     if (error != kErrorNone)
     {
@@ -655,27 +903,34 @@ void Server::SendNextAnswer(Coap::Message &aAnswer, const Ip6::Address &aDestina
     }
 }
 
-void Server::HandleAnswerResponse(void *aContext, Coap::Msg *aMsg, Error aResult)
+void Server::HandleAnswerResponse(void                *aContext,
+                                  otMessage           *aMessage,
+                                  const otMessageInfo *aMessageInfo,
+                                  otError              aResult)
 {
     Coap::Message *nextAnswer = static_cast<Coap::Message *>(aContext);
 
     VerifyOrExit(nextAnswer != nullptr);
 
-    nextAnswer->Get<Server>().HandleAnswerResponse(*nextAnswer, aMsg, aResult);
+    nextAnswer->Get<Server>().HandleAnswerResponse(*nextAnswer, AsCoapMessagePtr(aMessage), AsCoreTypePtr(aMessageInfo),
+                                                   aResult);
 
 exit:
     return;
 }
 
-void Server::HandleAnswerResponse(Coap::Message &aNextAnswer, Coap::Msg *aResponse, Error aResult)
+void Server::HandleAnswerResponse(Coap::Message          &aNextAnswer,
+                                  Coap::Message          *aResponse,
+                                  const Ip6::MessageInfo *aMessageInfo,
+                                  Error                   aResult)
 {
     Error error = aResult;
 
     SuccessOrExit(error);
-    VerifyOrExit(aResponse != nullptr, error = kErrorDrop);
+    VerifyOrExit(aResponse != nullptr && aMessageInfo != nullptr, error = kErrorDrop);
     VerifyOrExit(aResponse->GetCode() == Coap::kCodeChanged, error = kErrorDrop);
 
-    SendNextAnswer(aNextAnswer, aResponse->mMessageInfo.GetPeerAddr());
+    SendNextAnswer(aNextAnswer, aMessageInfo->GetPeerAddr());
 
 exit:
     if (error != kErrorNone)
@@ -684,29 +939,32 @@ exit:
     }
 }
 
-Error Server::AppendChildTableAsChildTlvs(AnswerBuilder &aAnswerBuilder)
+Error Server::AppendChildTableAsChildTlvs(Coap::Message *&aAnswer, AnswerInfo &aInfo)
 {
-    Error         error = kErrorNone;
-    ChildTlvValue childTlvValue;
+    Error    error = kErrorNone;
+    ChildTlv childTlv;
 
     for (Child &child : Get<ChildTable>().Iterate(Child::kInStateValid))
     {
-        childTlvValue.InitFrom(child);
+        childTlv.InitFrom(child);
 
-        SuccessOrExit(error = Tlv::Append<ChildTlv>(aAnswerBuilder.GetAnswer(), childTlvValue));
-        SuccessOrExit(error = aAnswerBuilder.CheckAnswerLength());
+        SuccessOrExit(error = childTlv.AppendTo(*aAnswer));
+        SuccessOrExit(error = CheckAnswerLength(aAnswer, aInfo));
     }
 
-    error = Tlv::AppendEmpty<ChildTlv>(aAnswerBuilder.GetAnswer());
+    // Add empty TLV to indicate end of the list
+
+    childTlv.InitAsEmpty();
+    SuccessOrExit(error = childTlv.AppendTo(*aAnswer));
 
 exit:
     return error;
 }
 
-Error Server::AppendRouterNeighborTlvs(AnswerBuilder &aAnswerBuilder)
+Error Server::AppendRouterNeighborTlvs(Coap::Message *&aAnswer, AnswerInfo &aInfo)
 {
-    Error                  error = kErrorNone;
-    RouterNeighborTlvValue neighborTlvValue;
+    Error             error = kErrorNone;
+    RouterNeighborTlv neighborTlv;
 
     for (Router &router : Get<RouterTable>())
     {
@@ -715,29 +973,37 @@ Error Server::AppendRouterNeighborTlvs(AnswerBuilder &aAnswerBuilder)
             continue;
         }
 
-        neighborTlvValue.InitFrom(router);
+        neighborTlv.InitFrom(router);
 
-        SuccessOrExit(error = Tlv::Append<RouterNeighborTlv>(aAnswerBuilder.GetAnswer(), neighborTlvValue));
-        SuccessOrExit(error = aAnswerBuilder.CheckAnswerLength());
+        SuccessOrExit(error = neighborTlv.AppendTo(*aAnswer));
+        SuccessOrExit(error = CheckAnswerLength(aAnswer, aInfo));
     }
 
-    error = Tlv::AppendEmpty<RouterNeighborTlv>(aAnswerBuilder.GetAnswer());
+    // Add empty TLV to indicate end of the list
+
+    neighborTlv.InitAsEmpty();
+    SuccessOrExit(error = neighborTlv.AppendTo(*aAnswer));
 
 exit:
     return error;
 }
 
-Error Server::AppendChildTableIp6AddressList(AnswerBuilder &aAnswerBuilder)
+Error Server::AppendChildTableIp6AddressList(Coap::Message *&aAnswer, AnswerInfo &aInfo)
 {
     Error error = kErrorNone;
+    Tlv   tlv;
 
     for (const Child &child : Get<ChildTable>().Iterate(Child::kInStateValid))
     {
-        SuccessOrExit(error = AppendChildIp6AddressListTlv(aAnswerBuilder.GetAnswer(), child));
-        SuccessOrExit(error = aAnswerBuilder.CheckAnswerLength());
+        SuccessOrExit(error = AppendChildIp6AddressListTlv(*aAnswer, child));
+        SuccessOrExit(error = CheckAnswerLength(aAnswer, aInfo));
     }
 
-    error = Tlv::AppendEmpty<ChildIp6AddressListTlv>(aAnswerBuilder.GetAnswer());
+    // Add empty TLV to indicate end of the list
+
+    tlv.SetType(Tlv::kChildIp6AddressList);
+    tlv.SetLength(0);
+    SuccessOrExit(error = aAnswer->Append(tlv));
 
 exit:
     return error;
@@ -745,18 +1011,38 @@ exit:
 
 Error Server::AppendChildIp6AddressListTlv(Message &aAnswer, const Child &aChild)
 {
-    Error                       error = kErrorNone;
-    Tlv::Bookmark               tlvBookmark;
+    Error                       error      = kErrorNone;
+    uint16_t                    numIp6Addr = aChild.GetIp6Addresses().GetLength();
     ChildIp6AddressListTlvValue tlvValue;
     Ip6::Address                mlEid;
 
-    if (aChild.GetMeshLocalIp6Address(mlEid) != kErrorNone)
+    if (aChild.GetMeshLocalIp6Address(mlEid) == kErrorNone)
+    {
+        numIp6Addr++;
+    }
+    else
     {
         mlEid.Clear();
-        VerifyOrExit(!aChild.GetIp6Addresses().IsEmpty());
     }
 
-    SuccessOrExit(error = Tlv::StartTlv(aAnswer, Tlv::kChildIp6AddressList, tlvBookmark));
+    VerifyOrExit(numIp6Addr > 0);
+
+    if ((numIp6Addr * sizeof(Ip6::Address) + sizeof(ChildIp6AddressListTlvValue)) <= Tlv::kBaseTlvMaxLength)
+    {
+        Tlv tlv;
+
+        tlv.SetType(Tlv::kChildIp6AddressList);
+        tlv.SetLength(static_cast<uint8_t>(numIp6Addr * sizeof(Ip6::Address) + sizeof(ChildIp6AddressListTlvValue)));
+        SuccessOrExit(error = aAnswer.Append(tlv));
+    }
+    else
+    {
+        ExtendedTlv extTlv;
+
+        extTlv.SetType(Tlv::kChildIp6AddressList);
+        extTlv.SetLength(numIp6Addr * sizeof(Ip6::Address) + sizeof(ChildIp6AddressListTlvValue));
+        SuccessOrExit(error = aAnswer.Append(extTlv));
+    }
 
     tlvValue.SetRloc16(aChild.GetRloc16());
 
@@ -770,10 +1056,7 @@ Error Server::AppendChildIp6AddressListTlv(Message &aAnswer, const Child &aChild
     for (const Ip6::Address &address : aChild.GetIp6Addresses())
     {
         SuccessOrExit(error = aAnswer.Append(address));
-        SuccessOrExit(error = Tlv::AdjustTlv(aAnswer, tlvBookmark));
     }
-
-    error = Tlv::EndTlv(aAnswer, tlvBookmark);
 
 exit:
     return error;
@@ -781,42 +1064,50 @@ exit:
 
 #endif // OPENTHREAD_FTD
 
-template <> void Server::HandleTmf<kUriDiagnosticGetRequest>(Coap::Msg &aMsg)
+template <>
+void Server::HandleTmf<kUriDiagnosticGetRequest>(Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
     Error          error    = kErrorNone;
     Coap::Message *response = nullptr;
 
-    VerifyOrExit(aMsg.IsConfirmable(), error = kErrorDrop);
+    VerifyOrExit(aMessage.IsConfirmablePostRequest(), error = kErrorDrop);
 
     LogInfo("Received %s from %s", UriToString<kUriDiagnosticGetRequest>(),
-            aMsg.mMessageInfo.GetPeerAddr().ToString().AsCString());
+            aMessageInfo.GetPeerAddr().ToString().AsCString());
 
-    response = Get<Tmf::Agent>().AllocateAndInitResponseFor(aMsg.mMessage);
+    response = Get<Tmf::Agent>().NewResponseMessage(aMessage);
     VerifyOrExit(response != nullptr, error = kErrorNoBufs);
 
-    IgnoreError(response->SetPriority(aMsg.mMessage.GetPriority()));
-    SuccessOrExit(error = AppendRequestedTlvs(aMsg.mMessage, *response));
-    SuccessOrExit(error = Get<Tmf::Agent>().SendMessage(*response, aMsg.mMessageInfo));
+    IgnoreError(response->SetPriority(aMessage.GetPriority()));
+    SuccessOrExit(error = AppendRequestedTlvs(aMessage, *response));
+    SuccessOrExit(error = Get<Tmf::Agent>().SendMessage(*response, aMessageInfo));
 
 exit:
     FreeMessageOnError(response, error);
 }
 
-template <> void Server::HandleTmf<kUriDiagnosticReset>(Coap::Msg &aMsg)
+template <> void Server::HandleTmf<kUriDiagnosticReset>(Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
-    TlvTypeListIterator iterator;
-    uint8_t             tlvType;
+    uint16_t offset = 0;
+    uint8_t  type;
+    Tlv      tlv;
 
-    VerifyOrExit(aMsg.IsConfirmable());
+    VerifyOrExit(aMessage.IsConfirmablePostRequest());
 
     LogInfo("Received %s from %s", UriToString<kUriDiagnosticReset>(),
-            aMsg.mMessageInfo.GetPeerAddr().ToString().AsCString());
+            aMessageInfo.GetPeerAddr().ToString().AsCString());
 
-    SuccessOrExit(iterator.InitForTypeListTlv(aMsg.mMessage));
+    SuccessOrExit(aMessage.Read(aMessage.GetOffset(), tlv));
 
-    while (iterator.ReadNextTlvType(tlvType) == kErrorNone)
+    VerifyOrExit(tlv.GetType() == Tlv::kTypeList);
+
+    offset = aMessage.GetOffset() + sizeof(Tlv);
+
+    for (uint8_t i = 0; i < tlv.GetLength(); i++)
     {
-        switch (tlvType)
+        SuccessOrExit(aMessage.Read(offset + i, type));
+
+        switch (type)
         {
         case Tlv::kMacCounters:
             Get<Mac::Mac>().ResetCounters();
@@ -835,55 +1126,10 @@ template <> void Server::HandleTmf<kUriDiagnosticReset>(Coap::Msg &aMsg)
         }
     }
 
-    IgnoreError(Get<Tmf::Agent>().SendAckResponse(aMsg));
+    IgnoreError(Get<Tmf::Agent>().SendEmptyAck(aMessage, aMessageInfo));
 
 exit:
     return;
-}
-
-//---------------------------------------------------------------------------------------------------------------------
-// Server::TlvTypeListIterator
-
-void Server::TlvTypeListIterator::Init(const Message &aMessage, const OffsetRange &aOffsetRange)
-{
-    mMessage     = &aMessage;
-    mOffsetRange = aOffsetRange;
-    mProcessedTlvs.Clear();
-}
-
-Error Server::TlvTypeListIterator::InitForTypeListTlv(const Message &aMessage)
-{
-    Error error;
-
-    SuccessOrExit(error = Tlv::FindTlvValueOffsetRange(aMessage, Tlv::kTypeList, mOffsetRange));
-    mMessage = &aMessage;
-    mProcessedTlvs.Clear();
-
-exit:
-    return error;
-}
-
-Error Server::TlvTypeListIterator::ReadNextTlvType(uint8_t &aTlvType)
-{
-    Error error;
-
-    while (!mOffsetRange.IsEmpty())
-    {
-        SuccessOrExit(error = mMessage->Read(mOffsetRange, aTlvType));
-        mOffsetRange.AdvanceOffset(sizeof(uint8_t));
-
-        if (!mProcessedTlvs.Has(aTlvType))
-        {
-            mProcessedTlvs.Add(aTlvType);
-            error = kErrorNone;
-            ExitNow();
-        }
-    }
-
-    error = kErrorNotFound;
-
-exit:
-    return error;
 }
 
 #if OPENTHREAD_CONFIG_TMF_NETDIAG_CLIENT_ENABLE
@@ -912,7 +1158,7 @@ Error Client::SendDiagnosticGet(const Ip6::Address &aDestination,
     else
     {
         error = SendCommand(kUriDiagnosticGetRequest, Message::kPriorityNormal, aDestination, aTlvTypes, aCount,
-                            HandleGetResponse, this);
+                            &HandleGetResponse, this);
     }
 
     SuccessOrExit(error);
@@ -923,15 +1169,6 @@ exit:
     return error;
 }
 
-Error Client::SendCommand(Uri                 aUri,
-                          Message::Priority   aPriority,
-                          const Ip6::Address &aDestination,
-                          const uint8_t       aTlvTypes[],
-                          uint8_t             aCount)
-{
-    return SendCommand(aUri, aPriority, aDestination, aTlvTypes, aCount, nullptr, nullptr);
-}
-
 Error Client::SendCommand(Uri                   aUri,
                           Message::Priority     aPriority,
                           const Ip6::Address   &aDestination,
@@ -940,18 +1177,19 @@ Error Client::SendCommand(Uri                   aUri,
                           Coap::ResponseHandler aHandler,
                           void                 *aContext)
 {
-    Error          error;
-    Coap::Message *message = nullptr;
+    Error            error;
+    Coap::Message   *message = nullptr;
+    Tmf::MessageInfo messageInfo(GetInstance());
 
     switch (aUri)
     {
     case kUriDiagnosticGetQuery:
-        message = Get<Tmf::Agent>().AllocateAndInitNonConfirmablePostMessage(aUri);
+        message = Get<Tmf::Agent>().NewNonConfirmablePostMessage(aUri);
         break;
 
     case kUriDiagnosticGetRequest:
     case kUriDiagnosticReset:
-        message = Get<Tmf::Agent>().AllocateAndInitConfirmablePostMessage(aUri);
+        message = Get<Tmf::Agent>().NewConfirmablePostMessage(aUri);
         break;
 
     default:
@@ -971,7 +1209,9 @@ Error Client::SendCommand(Uri                   aUri,
         SuccessOrExit(error = Tlv::Append<QueryIdTlv>(*message, ++mQueryId));
     }
 
-    SuccessOrExit(error = Get<Tmf::Agent>().SendMessageAllowMulticastLoop(*message, aDestination, aHandler, aContext));
+    Get<Server>().PrepareMessageInfoForDest(aDestination, messageInfo);
+
+    SuccessOrExit(error = Get<Tmf::Agent>().SendMessage(*message, messageInfo, aHandler, aContext));
 
     LogInfo("Sent %s to %s", UriToString(aUri), aDestination.ToString().AsCString());
 
@@ -980,32 +1220,38 @@ exit:
     return error;
 }
 
-void Client::HandleGetResponse(Coap::Msg *aMsg, Error aResult)
+void Client::HandleGetResponse(void *aContext, otMessage *aMessage, const otMessageInfo *aMessageInfo, otError aResult)
 {
-    SuccessOrExit(aResult);
-    VerifyOrExit(aMsg->GetCode() == Coap::kCodeChanged, aResult = kErrorFailed);
-
-exit:
-    mGetCallback.InvokeIfSet(aResult, (aMsg == nullptr) ? nullptr : &aMsg->mMessage,
-                             (aMsg == nullptr) ? nullptr : &aMsg->mMessageInfo);
+    static_cast<Client *>(aContext)->HandleGetResponse(AsCoapMessagePtr(aMessage), AsCoreTypePtr(aMessageInfo),
+                                                       aResult);
 }
 
-template <> void Client::HandleTmf<kUriDiagnosticGetAnswer>(Coap::Msg &aMsg)
+void Client::HandleGetResponse(Coap::Message *aMessage, const Ip6::MessageInfo *aMessageInfo, Error aResult)
 {
-    VerifyOrExit(aMsg.IsConfirmable());
+    SuccessOrExit(aResult);
+    VerifyOrExit(aMessage->GetCode() == Coap::kCodeChanged, aResult = kErrorFailed);
+
+exit:
+    mGetCallback.InvokeIfSet(aResult, aMessage, aMessageInfo);
+}
+
+template <>
+void Client::HandleTmf<kUriDiagnosticGetAnswer>(Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
+{
+    VerifyOrExit(aMessage.IsConfirmablePostRequest());
 
     LogInfo("Received %s from %s", ot::UriToString<kUriDiagnosticGetAnswer>(),
-            aMsg.mMessageInfo.GetPeerAddr().ToString().AsCString());
+            aMessageInfo.GetPeerAddr().ToString().AsCString());
 
 #if OPENTHREAD_CONFIG_MESH_DIAG_ENABLE && OPENTHREAD_FTD
     // Let the `MeshDiag` process the message first.
-    if (!Get<Utils::MeshDiag>().HandleDiagnosticGetAnswer(aMsg.mMessage, aMsg.mMessageInfo))
+    if (!Get<Utils::MeshDiag>().HandleDiagnosticGetAnswer(aMessage, aMessageInfo))
 #endif
     {
-        mGetCallback.InvokeIfSet(kErrorNone, &aMsg.mMessage, &aMsg.mMessageInfo);
+        mGetCallback.InvokeIfSet(kErrorNone, &aMessage, &aMessageInfo);
     }
 
-    IgnoreError(Get<Tmf::Agent>().SendAckResponse(aMsg));
+    IgnoreError(Get<Tmf::Agent>().SendEmptyAck(aMessage, aMessageInfo));
 
 exit:
     return;
@@ -1038,11 +1284,11 @@ static void ParseRoute(const RouteTlv &aRouteTlv, otNetworkDiagRoute &aNetworkDi
 
 static Error ParseEnhancedRoute(const Message &aMessage, uint16_t aOffset, otNetworkDiagEnhRoute &aNetworkDiagEnhRoute)
 {
-    Error             error;
-    OffsetRange       offsetRange;
-    Tlv               tlv;
-    Mle::RouterIdMask routerIdMask;
-    uint8_t           index;
+    Error            error;
+    OffsetRange      offsetRange;
+    Tlv              tlv;
+    Mle::RouterIdSet routerIdSet;
+    uint8_t          index;
 
     SuccessOrExit(error = aMessage.Read(aOffset, tlv));
 
@@ -1052,8 +1298,8 @@ static Error ParseEnhancedRoute(const Message &aMessage, uint16_t aOffset, otNet
     aOffset += sizeof(tlv);
     offsetRange.Init(aOffset, tlv.GetLength());
 
-    SuccessOrExit(error = routerIdMask.ReadMaskFrom(aMessage, offsetRange));
-    offsetRange.AdvanceOffset(Mle::RouterIdMask::kMaskSize);
+    SuccessOrExit(error = aMessage.Read(offsetRange, routerIdSet));
+    offsetRange.AdvanceOffset(sizeof(routerIdSet));
 
     index = 0;
 
@@ -1061,7 +1307,7 @@ static Error ParseEnhancedRoute(const Message &aMessage, uint16_t aOffset, otNet
     {
         EnhancedRouteTlvEntry entry;
 
-        if (!routerIdMask.IsAllocated(routerId))
+        if (!routerIdSet.Contains(routerId))
         {
             continue;
         }
@@ -1081,37 +1327,17 @@ exit:
     return error;
 }
 
-void Client::ReadDiagData(DiagData &aDiagData, const Message &aMessage, const Tlv::Info &aTlvInfo)
+void Client::ParseMacCounters(const MacCountersTlv &aMacCountersTlv, otNetworkDiagMacCounters &aMacCounters)
 {
-    OffsetRange offsetRange = aTlvInfo.GetValueOffsetRange();
-
-    offsetRange.ShrinkLength(GetArrayLength(aDiagData.m8));
-    aDiagData.mCount = static_cast<uint8_t>(aMessage.ReadBytes(offsetRange, aDiagData.m8));
-}
-
-Error Client::ParseChildTable(ChildTable &aChildTable, const Message &aMessage, OffsetRange aOffsetRange)
-{
-    Error error = kErrorNone;
-
-    // `ChildTable` has a fixed array of Child Table entries. If there
-    // are more entries in the message, we read and return as many as
-    // can fit in array and ignore the rest.
-
-    aChildTable.mCount = 0;
-
-    while (!aOffsetRange.IsEmpty() && (aChildTable.mCount < GetArrayLength(aChildTable.mTable)))
-    {
-        ChildTableTlvEntry entry;
-
-        SuccessOrExit(error = aMessage.Read(aOffsetRange, entry));
-        aOffsetRange.AdvanceOffset(sizeof(ChildTableTlvEntry));
-
-        entry.Parse(aChildTable.mTable[aChildTable.mCount]);
-        aChildTable.mCount++;
-    }
-
-exit:
-    return error;
+    aMacCounters.mIfInUnknownProtos  = aMacCountersTlv.GetIfInUnknownProtos();
+    aMacCounters.mIfInErrors         = aMacCountersTlv.GetIfInErrors();
+    aMacCounters.mIfOutErrors        = aMacCountersTlv.GetIfOutErrors();
+    aMacCounters.mIfInUcastPkts      = aMacCountersTlv.GetIfInUcastPkts();
+    aMacCounters.mIfInBroadcastPkts  = aMacCountersTlv.GetIfInBroadcastPkts();
+    aMacCounters.mIfInDiscards       = aMacCountersTlv.GetIfInDiscards();
+    aMacCounters.mIfOutUcastPkts     = aMacCountersTlv.GetIfOutUcastPkts();
+    aMacCounters.mIfOutBroadcastPkts = aMacCountersTlv.GetIfOutBroadcastPkts();
+    aMacCounters.mIfOutDiscards      = aMacCountersTlv.GetIfOutDiscards();
 }
 
 void Client::ParseIp6AddrList(Ip6AddrList &aIp6Addrs, const Message &aMessage, OffsetRange aOffsetRange)
@@ -1127,85 +1353,108 @@ void Client::ParseIp6AddrList(Ip6AddrList &aIp6Addrs, const Message &aMessage, O
     }
 }
 
-Error Client::GetNextDiagTlv(const Coap::Message &aMessage, Iterator &aIterator, DiagTlv &aDiagTlv)
+Error Client::GetNextDiagTlv(const Coap::Message &aMessage, Iterator &aIterator, TlvInfo &aTlvInfo)
 {
-    Error     error;
-    uint16_t  offset = (aIterator == 0) ? aMessage.GetOffset() : aIterator;
-    Tlv::Info tlvInfo;
+    Error    error;
+    uint16_t offset = (aIterator == 0) ? aMessage.GetOffset() : aIterator;
 
     while (offset < aMessage.GetLength())
     {
-        bool skipTlv = false;
+        bool        skipTlv = false;
+        OffsetRange valueOffsetRange;
+        union
+        {
+            Tlv         tlv;
+            ExtendedTlv extTlv;
+        };
 
-        SuccessOrExit(error = tlvInfo.ParseFrom(aMessage, offset));
+        SuccessOrExit(error = aMessage.Read(offset, tlv));
 
-        switch (tlvInfo.GetType())
+        if (tlv.IsExtended())
+        {
+            SuccessOrExit(error = aMessage.Read(offset, extTlv));
+            valueOffsetRange.Init(offset + sizeof(ExtendedTlv), extTlv.GetLength());
+        }
+        else
+        {
+            valueOffsetRange.Init(offset + sizeof(Tlv), tlv.GetLength());
+        }
+
+        VerifyOrExit(offset + tlv.GetSize() <= aMessage.GetLength(), error = kErrorParse);
+
+        switch (tlv.GetType())
         {
         case Tlv::kExtMacAddress:
-            SuccessOrExit(error = tlvInfo.Read<ExtMacAddressTlv>(aMessage, AsCoreType(&aDiagTlv.mData.mExtAddress)));
+            SuccessOrExit(error =
+                              Tlv::Read<ExtMacAddressTlv>(aMessage, offset, AsCoreType(&aTlvInfo.mData.mExtAddress)));
             break;
 
         case Tlv::kAddress16:
-            SuccessOrExit(error = tlvInfo.Read<Address16Tlv>(aMessage, aDiagTlv.mData.mAddr16));
+            SuccessOrExit(error = Tlv::Read<Address16Tlv>(aMessage, offset, aTlvInfo.mData.mAddr16));
             break;
 
         case Tlv::kMode:
         {
             uint8_t mode;
 
-            SuccessOrExit(error = tlvInfo.Read<ModeTlv>(aMessage, mode));
-            Mle::DeviceMode(mode).Get(aDiagTlv.mData.mMode);
+            SuccessOrExit(error = Tlv::Read<ModeTlv>(aMessage, offset, mode));
+            Mle::DeviceMode(mode).Get(aTlvInfo.mData.mMode);
             break;
         }
 
         case Tlv::kTimeout:
-            SuccessOrExit(error = tlvInfo.Read<TimeoutTlv>(aMessage, aDiagTlv.mData.mTimeout));
+            SuccessOrExit(error = Tlv::Read<TimeoutTlv>(aMessage, offset, aTlvInfo.mData.mTimeout));
             break;
 
         case Tlv::kConnectivity:
         {
-            ConnectivityTlvValue tlvValue;
+            ConnectivityTlv connectivityTlv;
 
-            SuccessOrExit(error = tlvValue.ParseFrom(aMessage, tlvInfo.GetValueOffsetRange()));
-            tlvValue.GetConnectivity(AsCoreType(&aDiagTlv.mData.mConnectivity));
+            VerifyOrExit(!tlv.IsExtended(), error = kErrorParse);
+            SuccessOrExit(error = aMessage.Read(offset, connectivityTlv));
+            VerifyOrExit(connectivityTlv.IsValid(), error = kErrorParse);
+            connectivityTlv.GetConnectivity(aTlvInfo.mData.mConnectivity);
             break;
         }
 
         case Tlv::kRoute:
         {
             RouteTlv routeTlv;
-            uint16_t bytesToRead = Min<uint16_t>(tlvInfo.GetSize(), sizeof(routeTlv));
+            uint16_t bytesToRead = static_cast<uint16_t>(Min(tlv.GetSize(), static_cast<uint32_t>(sizeof(routeTlv))));
 
-            VerifyOrExit(!tlvInfo.IsExtended(), error = kErrorParse);
+            VerifyOrExit(!tlv.IsExtended(), error = kErrorParse);
             SuccessOrExit(error = aMessage.Read(offset, &routeTlv, bytesToRead));
             VerifyOrExit(routeTlv.IsValid(), error = kErrorParse);
-            ParseRoute(routeTlv, aDiagTlv.mData.mRoute);
+            ParseRoute(routeTlv, aTlvInfo.mData.mRoute);
             break;
         }
 
         case Tlv::kEnhancedRoute:
-            SuccessOrExit(error = ParseEnhancedRoute(aMessage, offset, aDiagTlv.mData.mEnhRoute));
+            SuccessOrExit(error = ParseEnhancedRoute(aMessage, offset, aTlvInfo.mData.mEnhRoute));
             break;
 
         case Tlv::kLeaderData:
         {
-            LeaderDataTlvValue tlvValue;
+            LeaderDataTlv leaderDataTlv;
 
-            SuccessOrExit(error = tlvInfo.Read<LeaderDataTlv>(aMessage, tlvValue));
-            tlvValue.Get(AsCoreType(&aDiagTlv.mData.mLeaderData));
+            VerifyOrExit(!tlv.IsExtended(), error = kErrorParse);
+            SuccessOrExit(error = aMessage.Read(offset, leaderDataTlv));
+            VerifyOrExit(leaderDataTlv.IsValid(), error = kErrorParse);
+            leaderDataTlv.Get(AsCoreType(&aTlvInfo.mData.mLeaderData));
             break;
         }
 
         case Tlv::kNetworkData:
-            static_assert(sizeof(aDiagTlv.mData.mNetworkData.m8) >= NetworkData::NetworkData::kMaxSize,
+            static_assert(sizeof(aTlvInfo.mData.mNetworkData.m8) >= NetworkData::NetworkData::kMaxSize,
                           "NetworkData array in `otNetworkDiagTlv` is too small");
 
-            VerifyOrExit(tlvInfo.GetLength() <= NetworkData::NetworkData::kMaxSize, error = kErrorParse);
-            ReadDiagData(aDiagTlv.mData.mNetworkData, aMessage, tlvInfo);
+            VerifyOrExit(valueOffsetRange.GetLength() <= NetworkData::NetworkData::kMaxSize, error = kErrorParse);
+            aTlvInfo.mData.mNetworkData.mCount = static_cast<uint8_t>(valueOffsetRange.GetLength());
+            aMessage.ReadBytes(valueOffsetRange, aTlvInfo.mData.mNetworkData.m8);
             break;
 
         case Tlv::kIp6AddressList:
-            ParseIp6AddrList(aDiagTlv.mData.mIp6AddrList, aMessage, tlvInfo.GetValueOffsetRange());
+            ParseIp6AddrList(aTlvInfo.mData.mIp6AddrList, aMessage, valueOffsetRange);
             break;
 
         case Tlv::kMacCounters:
@@ -1214,7 +1463,7 @@ Error Client::GetNextDiagTlv(const Coap::Message &aMessage, Iterator &aIterator,
 
             SuccessOrExit(error = aMessage.Read(offset, macCountersTlv));
             VerifyOrExit(macCountersTlv.IsValid(), error = kErrorParse);
-            macCountersTlv.Read(aDiagTlv.mData.mMacCounters);
+            ParseMacCounters(macCountersTlv, aTlvInfo.mData.mMacCounters);
             break;
         }
 
@@ -1224,81 +1473,114 @@ Error Client::GetNextDiagTlv(const Coap::Message &aMessage, Iterator &aIterator,
 
             SuccessOrExit(error = aMessage.Read(offset, mleCoutersTlv));
             VerifyOrExit(mleCoutersTlv.IsValid(), error = kErrorParse);
-            mleCoutersTlv.Read(aDiagTlv.mData.mMleCounters);
+            mleCoutersTlv.Read(aTlvInfo.mData.mMleCounters);
             break;
         }
 
         case Tlv::kBatteryLevel:
-            SuccessOrExit(error = tlvInfo.Read<BatteryLevelTlv>(aMessage, aDiagTlv.mData.mBatteryLevel));
+            SuccessOrExit(error = Tlv::Read<BatteryLevelTlv>(aMessage, offset, aTlvInfo.mData.mBatteryLevel));
             break;
 
         case Tlv::kSupplyVoltage:
-            SuccessOrExit(error = tlvInfo.Read<SupplyVoltageTlv>(aMessage, aDiagTlv.mData.mSupplyVoltage));
+            SuccessOrExit(error = Tlv::Read<SupplyVoltageTlv>(aMessage, offset, aTlvInfo.mData.mSupplyVoltage));
             break;
 
         case Tlv::kChildTable:
-            SuccessOrExit(error = ParseChildTable(aDiagTlv.mData.mChildTable, aMessage, tlvInfo.GetValueOffsetRange()));
+        {
+            uint16_t   childInfoLength = GetArrayLength(aTlvInfo.mData.mChildTable.mTable);
+            ChildInfo *childInfo       = &aTlvInfo.mData.mChildTable.mTable[0];
+            uint8_t   &childCount      = aTlvInfo.mData.mChildTable.mCount;
+
+            VerifyOrExit((valueOffsetRange.GetLength() % sizeof(ChildTableEntry)) == 0, error = kErrorParse);
+
+            // `TlvInfo` has a fixed array Child Table entries. If there
+            // are more entries in the message, we read and return as
+            // many as can fit in array and ignore the rest.
+
+            childCount = 0;
+
+            while (!valueOffsetRange.IsEmpty() && (childCount < childInfoLength))
+            {
+                ChildTableEntry entry;
+
+                SuccessOrExit(error = aMessage.Read(valueOffsetRange, entry));
+
+                childInfo->mTimeout     = entry.GetTimeout();
+                childInfo->mLinkQuality = entry.GetLinkQuality();
+                childInfo->mChildId     = entry.GetChildId();
+                entry.GetMode().Get(childInfo->mMode);
+
+                childCount++;
+                childInfo++;
+                valueOffsetRange.AdvanceOffset(sizeof(ChildTableEntry));
+            }
+
             break;
+        }
 
         case Tlv::kChannelPages:
-            ReadDiagData(aDiagTlv.mData.mChannelPages, aMessage, tlvInfo);
+            aTlvInfo.mData.mChannelPages.mCount = static_cast<uint8_t>(
+                Min(valueOffsetRange.GetLength(), GetArrayLength(aTlvInfo.mData.mChannelPages.m8)));
+            aMessage.ReadBytes(valueOffsetRange.GetOffset(), aTlvInfo.mData.mChannelPages.m8,
+                               aTlvInfo.mData.mChannelPages.mCount);
             break;
 
         case Tlv::kMaxChildTimeout:
-            SuccessOrExit(error = tlvInfo.Read<MaxChildTimeoutTlv>(aMessage, aDiagTlv.mData.mMaxChildTimeout));
+            SuccessOrExit(error = Tlv::Read<MaxChildTimeoutTlv>(aMessage, offset, aTlvInfo.mData.mMaxChildTimeout));
             break;
 
         case Tlv::kEui64:
-            SuccessOrExit(error = tlvInfo.Read<Eui64Tlv>(aMessage, AsCoreType(&aDiagTlv.mData.mEui64)));
+            SuccessOrExit(error = Tlv::Read<Eui64Tlv>(aMessage, offset, AsCoreType(&aTlvInfo.mData.mEui64)));
             break;
 
         case Tlv::kVersion:
-            SuccessOrExit(error = tlvInfo.Read<VersionTlv>(aMessage, aDiagTlv.mData.mVersion));
+            SuccessOrExit(error = Tlv::Read<VersionTlv>(aMessage, offset, aTlvInfo.mData.mVersion));
             break;
 
         case Tlv::kVendorName:
-            SuccessOrExit(error = tlvInfo.Read<VendorNameTlv>(aMessage, aDiagTlv.mData.mVendorName));
+            SuccessOrExit(error = Tlv::Read<VendorNameTlv>(aMessage, offset, aTlvInfo.mData.mVendorName));
             break;
 
         case Tlv::kVendorModel:
-            SuccessOrExit(error = tlvInfo.Read<VendorModelTlv>(aMessage, aDiagTlv.mData.mVendorModel));
+            SuccessOrExit(error = Tlv::Read<VendorModelTlv>(aMessage, offset, aTlvInfo.mData.mVendorModel));
             break;
 
         case Tlv::kVendorSwVersion:
-            SuccessOrExit(error = tlvInfo.Read<VendorSwVersionTlv>(aMessage, aDiagTlv.mData.mVendorSwVersion));
+            SuccessOrExit(error = Tlv::Read<VendorSwVersionTlv>(aMessage, offset, aTlvInfo.mData.mVendorSwVersion));
             break;
 
         case Tlv::kVendorAppUrl:
-            SuccessOrExit(error = tlvInfo.Read<VendorAppUrlTlv>(aMessage, aDiagTlv.mData.mVendorAppUrl));
+            SuccessOrExit(error = Tlv::Read<VendorAppUrlTlv>(aMessage, offset, aTlvInfo.mData.mVendorAppUrl));
             break;
 
         case Tlv::kThreadStackVersion:
-            SuccessOrExit(error = tlvInfo.Read<ThreadStackVersionTlv>(aMessage, aDiagTlv.mData.mThreadStackVersion));
+            SuccessOrExit(error =
+                              Tlv::Read<ThreadStackVersionTlv>(aMessage, offset, aTlvInfo.mData.mThreadStackVersion));
             break;
 
         case Tlv::kNonPreferredChannels:
-            SuccessOrExit(error = MeshCoP::ChannelMaskTlv::ParseValue(aMessage, tlvInfo.GetValueOffsetRange(),
-                                                                      aDiagTlv.mData.mNonPreferredChannels));
+            SuccessOrExit(error = MeshCoP::ChannelMaskTlv::ParseValue(aMessage, valueOffsetRange,
+                                                                      aTlvInfo.mData.mNonPreferredChannels));
             break;
 
         case Tlv::kBrState:
         {
             uint8_t state;
 
-            SuccessOrExit(error = tlvInfo.Read<BrStateTlv>(aMessage, state));
-            aDiagTlv.mData.mBrState = static_cast<BrState>(state);
+            SuccessOrExit(error = Tlv::Read<BrStateTlv>(aMessage, offset, state));
+            aTlvInfo.mData.mBrState = static_cast<BrState>(state);
             break;
         }
 
         case Tlv::kBrIfAddrs:
-            ParseIp6AddrList(aDiagTlv.mData.mBrIfAddrList, aMessage, tlvInfo.GetValueOffsetRange());
+            ParseIp6AddrList(aTlvInfo.mData.mBrIfAddrList, aMessage, valueOffsetRange);
             break;
 
         case Tlv::kBrLocalOmrPrefix:
         case Tlv::kBrLocalOnlinkPrefix:
         case Tlv::kBrFavoredOnLinkPrefix:
         case Tlv::kBrDhcp6PdOmrPrefix:
-            SuccessOrExit(error = aMessage.Read(tlvInfo.GetValueOffsetRange(), aDiagTlv.mData.mBrPrefix));
+            SuccessOrExit(error = aMessage.Read(valueOffsetRange, aTlvInfo.mData.mBrPrefix));
             break;
 
         default:
@@ -1307,12 +1589,12 @@ Error Client::GetNextDiagTlv(const Coap::Message &aMessage, Iterator &aIterator,
             break;
         }
 
-        offset += tlvInfo.GetSize();
+        offset += tlv.GetSize();
 
         if (!skipTlv)
         {
             // Exit if a TLV is recognized and parsed successfully.
-            aDiagTlv.mType = tlvInfo.GetType();
+            aTlvInfo.mType = tlv.GetType();
             aIterator      = offset;
             error          = kErrorNone;
             ExitNow();

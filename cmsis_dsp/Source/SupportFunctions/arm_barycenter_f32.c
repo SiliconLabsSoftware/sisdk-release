@@ -46,11 +46,12 @@
  * @param[out]   *out        Barycenter
  * @param[in]    nbVectors   Number of vectors
  * @param[in]    vecDim      Dimension of space (vector dimension)
+ * @return       None
  *
  */
 
 #if defined(ARM_MATH_MVEF) && !defined(ARM_MATH_AUTOVECTORIZE)
-ARM_DSP_ATTRIBUTE void arm_barycenter_f32(const float32_t *in, 
+void arm_barycenter_f32(const float32_t *in, 
   const float32_t *weights, 
   float32_t *out, 
   uint32_t nbVectors,
@@ -196,7 +197,7 @@ ARM_DSP_ATTRIBUTE void arm_barycenter_f32(const float32_t *in,
 #if defined(ARM_MATH_NEON)
 
 #include "NEMath.h"
-ARM_DSP_ATTRIBUTE void arm_barycenter_f32(const float32_t *in, const float32_t *weights, float32_t *out, uint32_t nbVectors,uint32_t vecDim)
+void arm_barycenter_f32(const float32_t *in, const float32_t *weights, float32_t *out, uint32_t nbVectors,uint32_t vecDim)
 {
 
    const float32_t *pIn,*pW, *pIn1, *pIn2, *pIn3, *pIn4;
@@ -349,7 +350,7 @@ ARM_DSP_ATTRIBUTE void arm_barycenter_f32(const float32_t *in, const float32_t *
 
 }
 #else
-ARM_DSP_ATTRIBUTE void arm_barycenter_f32(const float32_t *in, const float32_t *weights, float32_t *out, uint32_t nbVectors,uint32_t vecDim)
+void arm_barycenter_f32(const float32_t *in, const float32_t *weights, float32_t *out, uint32_t nbVectors,uint32_t vecDim)
 {
 
    const float32_t *pIn,*pW;

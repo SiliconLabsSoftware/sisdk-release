@@ -1,7 +1,8 @@
-id=com.silabs.sdk.connect_sdk_sample_app
-version=1.1.2.0
+# Properties file for Simplicity Studio metadata.
+id=com.silabs.sdk.eval.connect_sdk_sample_app
+version=1.0.4
 label=Connect SDK Sample Applications
-description=Connect Software Development Kit
+description=Connect SDK Applications
 
 prop.file.templatesFile=connect_sdk_sample_app_templates.xml
 prop.file.docsFile=documentation/slConnect_docContent.xml

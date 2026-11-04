@@ -81,9 +81,10 @@ Error BleSecure::Start(ConnectCallback aConnectHandler, ReceiveCallback aReceive
     VerifyOrExit(advertisementData != nullptr, error = kErrorFailed);
     SuccessOrExit(error = otPlatBleGapAdvSetData(&GetInstance(), advertisementData, advertisementLen));
 
-    SuccessOrExit(error = mTls.Open(HandleTransport, this));
+    SuccessOrExit(error = mTls.Open());
     mTls.SetReceiveCallback(HandleTlsReceive, this);
     mTls.SetConnectCallback(HandleTlsConnectEvent, this);
+    SuccessOrExit(error = mTls.Bind(HandleTransport, this));
 
     // attempt to start BLE advertising only if everything else succeeded.
     mBleState             = kNotAdvertising;
@@ -283,10 +284,9 @@ Error BleSecure::SendApplicationTlv(MeshCoP::TcatAgent::TcatApplicationProtocol 
 {
     Error error = kErrorNone;
 
-    VerifyOrExit(aTcatApplicationProtocol != MeshCoP::TcatAgent::kApplicationProtocolNone &&
-                     ((aTcatApplicationProtocol != MeshCoP::TcatAgent::kApplicationProtocolStatus &&
-                       aTcatApplicationProtocol != MeshCoP::TcatAgent::kApplicationProtocolResponse) ||
-                      Get<MeshCoP::TcatAgent>().GetApplicationResponsePending()),
+    VerifyOrExit((aTcatApplicationProtocol != MeshCoP::TcatAgent::kApplicationProtocolStatus &&
+                  aTcatApplicationProtocol != MeshCoP::TcatAgent::kApplicationProtocolResponse) ||
+                     Get<MeshCoP::TcatAgent>().GetApplicationResponsePending(),
                  error = kErrorRejected);
 
     if (aLength > Tlv::kBaseTlvMaxLength)
@@ -339,7 +339,7 @@ Error BleSecure::Flush(void)
         length -= kTlsDataMaxSize;
 
         // Should never fail since we are decreasing the length of the message
-        IgnoreError(mSendMessage->SetLength(length));
+        SuccessOrAssert(error = mSendMessage->SetLength(length));
         mTransmitQueue.Enqueue(*message);
         mTransmitTask.Post();
         message = nullptr;
@@ -362,7 +362,7 @@ exit:
     return error;
 }
 
-void BleSecure::HandleBleReceive(uint8_t *aBuf, uint16_t aLength)
+Error BleSecure::HandleBleReceive(uint8_t *aBuf, uint16_t aLength)
 {
     ot::Message     *message = nullptr;
     Ip6::MessageInfo messageInfo;
@@ -370,7 +370,8 @@ void BleSecure::HandleBleReceive(uint8_t *aBuf, uint16_t aLength)
 
     if ((message = Get<MessagePool>().Allocate(Message::kTypeBle, 0)) == nullptr)
     {
-        ExitNow(error = kErrorNoBufs);
+        error = kErrorNoBufs;
+        ExitNow();
     }
     SuccessOrExit(error = message->AppendBytes(aBuf, aLength));
 
@@ -378,19 +379,18 @@ void BleSecure::HandleBleReceive(uint8_t *aBuf, uint16_t aLength)
     mTls.HandleReceive(*message, messageInfo);
 
 exit:
-    // if BLE packets go missing, the TLS layer will catch the damaged records - so we just warn here.
-    LogWarnOnError(error, "HandleBleReceive");
     FreeMessage(message);
+    return error;
 }
 
 void BleSecure::HandleBleConnected(uint16_t aConnectionId)
 {
     OT_UNUSED_VARIABLE(aConnectionId);
 
-    // if getting ATT MTU size fails, it stays at the default
-    mMtuSize = kInitialMtuSize;
-    IgnoreError(otPlatBleGattMtuGet(&GetInstance(), &mMtuSize));
     mBleState = kConnected;
+
+    IgnoreError(otPlatBleGattMtuGet(&GetInstance(), &mMtuSize));
+
     mConnectCallback.InvokeIfSet(&GetInstance(), IsConnected(), true);
 }
 
@@ -402,22 +402,28 @@ void BleSecure::HandleBleDisconnected(uint16_t aConnectionId)
     mBleState = kAdvertising;
     mMtuSize  = kInitialMtuSize;
 
-    Disconnect(); // Stop TLS connection and update advertisement data
+    Disconnect(); // Stop TLS connection
 
     // if a different BLE advertising state was requested earlier while a BLE client was connected,
     // then now's the time to fulfill the request.
     IgnoreError(SetRequestedBleAdvertisementsState());
 }
 
-void BleSecure::HandleBleMtuUpdate(uint16_t aMtu)
+Error BleSecure::HandleBleMtuUpdate(uint16_t aMtu)
 {
-    OT_ASSERT(aMtu >= kMinMtuSize);
-    // if higher MTU is available than configured, we still obey our configured maximum.
-    if (aMtu > kMaxMtuSize)
+    Error error = kErrorNone;
+
+    if (aMtu <= OT_BLE_ATT_MTU_MAX)
     {
-        aMtu = kMaxMtuSize;
+        mMtuSize = aMtu;
     }
-    mMtuSize = aMtu;
+    else
+    {
+        mMtuSize = OT_BLE_ATT_MTU_MAX;
+        error    = kErrorInvalidArgs;
+    }
+
+    return error;
 }
 
 void BleSecure::HandleTlsConnectEvent(MeshCoP::Tls::ConnectEvent aEvent, void *aContext)
@@ -473,14 +479,12 @@ void BleSecure::HandleTlsReceive(void *aContext, uint8_t *aBuf, uint16_t aLength
 
 void BleSecure::HandleTlsReceive(uint8_t *aBuf, uint16_t aLength)
 {
-    otError error = kErrorNone;
-
     VerifyOrExit(mReceivedMessage != nullptr);
     DumpDebg("Rx", aBuf, aLength);
 
     if (!mTlvMode)
     {
-        SuccessOrExit(error = mReceivedMessage->AppendBytes(aBuf, aLength));
+        SuccessOrExit(mReceivedMessage->AppendBytes(aBuf, aLength));
         mReceiveCallback.InvokeIfSet(&GetInstance(), mReceivedMessage, 0, OT_TCAT_APPLICATION_PROTOCOL_NONE);
         IgnoreError(mReceivedMessage->SetLength(0));
     }
@@ -498,12 +502,12 @@ void BleSecure::HandleTlsReceive(uint8_t *aBuf, uint16_t aLength)
 
                 if (missingBytes > aLength)
                 {
-                    SuccessOrExit(error = mReceivedMessage->AppendBytes(aBuf, aLength));
+                    SuccessOrExit(mReceivedMessage->AppendBytes(aBuf, aLength));
                     break;
                 }
                 else
                 {
-                    SuccessOrExit(error = mReceivedMessage->AppendBytes(aBuf, static_cast<uint16_t>(missingBytes)));
+                    SuccessOrExit(mReceivedMessage->AppendBytes(aBuf, static_cast<uint16_t>(missingBytes)));
                     aLength -= missingBytes;
                     aBuf += missingBytes;
                 }
@@ -539,7 +543,7 @@ void BleSecure::HandleTlsReceive(uint8_t *aBuf, uint16_t aLength)
             // TLV fully loaded - let TCAT agent handle it, if connected
             if (Get<MeshCoP::TcatAgent>().IsConnected())
             {
-                Error errorTcatAgent = kErrorNone;
+                Error error = kErrorNone;
 
                 IgnoreError(Flush());
 
@@ -549,50 +553,33 @@ void BleSecure::HandleTlsReceive(uint8_t *aBuf, uint16_t aLength)
                     VerifyOrExit(mSendMessage != nullptr, error = kErrorNoBufs);
                 }
 
-                errorTcatAgent = Get<MeshCoP::TcatAgent>().HandleSingleTlv(*mReceivedMessage, *mSendMessage);
+                error = Get<MeshCoP::TcatAgent>().HandleSingleTlv(*mReceivedMessage, *mSendMessage);
+                IgnoreError(Flush());
 
-                if (errorTcatAgent != kErrorNone)
+                if (error == kErrorAbort)
                 {
+                    LogInfo("Disconnecting TCAT client.");
                     // kErrorAbort indicates that a Disconnect command TLV has been received.
-                    if (errorTcatAgent == kErrorAbort)
-                    {
-                        LogInfo("Disconnecting TCAT client.");
-                    }
-                    else
-                    {
-                        // fatal error: TLV integrity and order can't be guaranteed anymore for this connection.
-                        LogWarnOnError(errorTcatAgent, "HandleSingleTlv");
-                    }
                     Disconnect();
                     // BleSecure is not stopped here, it must remain active in advertising state and
                     // must be ready to receive a next TCAT commissioner.
                     ExitNow();
                 }
-                SuccessOrExit(error = Flush()); // send out the response generated by the TcatAgent
             }
             else
             {
-                // if the TCAT agent is not connected - do callback using the TLV's value as the message
                 mReceivedMessage->SetOffset(static_cast<uint16_t>(offset));
                 mReceiveCallback.InvokeIfSet(&GetInstance(), mReceivedMessage, static_cast<int32_t>(offset),
                                              OT_TCAT_APPLICATION_PROTOCOL_NONE);
             }
 
-            IgnoreError(mReceivedMessage->SetLength(0)); // also sets the offset to 0
-            requiredBytes = sizeof(Tlv);                 // set for the next TLV
-        } // while (aLength > 0)
+            SuccessOrExit(mReceivedMessage->SetLength(0)); // also sets the offset to 0
+            requiredBytes = sizeof(Tlv);
+        }
     }
 
 exit:
-    if (error != kErrorNone)
-    {
-        // in this very rare case, a partial TLV is received, or a TLV has been fully dropped, or Flush() failed.
-        // mSendMessage is most likely not initialized; so appending a GeneralError status TLV to mSendMessage would
-        // fail also. In this case it's not possible to recover TLV integrity and client/server sync.
-        // It's handled by logging the error and (necessarily) closing the secure connection.
-        LogCritOnError(error, "HandleTlsReceive");
-        Disconnect();
-    }
+    return;
 }
 
 void BleSecure::HandleTransmit(void)
@@ -677,7 +664,7 @@ void otPlatBleGattServerOnWriteRequest(otInstance *aInstance, uint16_t aHandle, 
     OT_UNUSED_VARIABLE(aHandle); // Only a single handle is expected for RX
 
     VerifyOrExit(aPacket != nullptr);
-    AsCoreType(aInstance).Get<Ble::BleSecure>().HandleBleReceive(aPacket->mValue, aPacket->mLength);
+    IgnoreError(AsCoreType(aInstance).Get<Ble::BleSecure>().HandleBleReceive(aPacket->mValue, aPacket->mLength));
 exit:
     return;
 }
@@ -694,7 +681,7 @@ void otPlatBleGapOnDisconnected(otInstance *aInstance, uint16_t aConnectionId)
 
 void otPlatBleGattOnMtuUpdate(otInstance *aInstance, uint16_t aMtu)
 {
-    AsCoreType(aInstance).Get<Ble::BleSecure>().HandleBleMtuUpdate(aMtu);
+    IgnoreError(AsCoreType(aInstance).Get<Ble::BleSecure>().HandleBleMtuUpdate(aMtu));
 }
 
 #endif // OPENTHREAD_CONFIG_BLE_TCAT_ENABLE

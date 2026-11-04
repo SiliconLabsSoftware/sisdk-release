@@ -44,7 +44,7 @@ extern "C" {
 
 #include "sl_status.h"
 #include "sl_wisun_coap_notify.h"
-#include "netinet/in.h"
+#include "socket.h"
 #include "sl_common.h"
 
 /**************************************************************************//**

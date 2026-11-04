@@ -31,8 +31,8 @@
  *   This file contains definitions for a simple CLI to control SRP Client.
  */
 
-#ifndef OT_CLI_CLI_SRP_CLIENT_HPP_
-#define OT_CLI_CLI_SRP_CLIENT_HPP_
+#ifndef CLI_SRP_CLIENT_HPP_
+#define CLI_SRP_CLIENT_HPP_
 
 #include "openthread-core-config.h"
 
@@ -106,4 +106,4 @@ private:
 
 #endif // OPENTHREAD_CONFIG_SRP_CLIENT_ENABLE
 
-#endif // OT_CLI_CLI_SRP_CLIENT_HPP_
+#endif // CLI_SRP_CLIENT_HPP_

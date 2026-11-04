@@ -42,7 +42,6 @@
 #include <openthread/error.h>
 #include <openthread/instance.h>
 #include <openthread/platform/radio.h>
-#include <openthread/platform/toolchain.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -73,8 +72,7 @@ typedef enum
  * @param[in]  aArguments  The format string arguments.
  * @param[out] aContext    A pointer to the user context.
  */
-typedef void (*otPlatDiagOutputCallback)(const char *aFormat, va_list aArguments, void *aContext)
-    OT_TOOL_PRINTF_STYLE_FORMAT_ARG_CHECK(1, 0);
+typedef void (*otPlatDiagOutputCallback)(const char *aFormat, va_list aArguments, void *aContext);
 
 /**
  * Sets the platform diag output callback.

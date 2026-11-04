@@ -31,8 +31,8 @@
  *   This file includes definition for AnnounceSender.
  */
 
-#ifndef OT_CORE_THREAD_ANNOUNCE_SENDER_HPP_
-#define OT_CORE_THREAD_ANNOUNCE_SENDER_HPP_
+#ifndef ANNOUNCE_SENDER_HPP_
+#define ANNOUNCE_SENDER_HPP_
 
 #include "openthread-core-config.h"
 
@@ -253,4 +253,4 @@ private:
 
 } // namespace ot
 
-#endif // OT_CORE_THREAD_ANNOUNCE_SENDER_HPP_
+#endif // ANNOUNCE_SENDER_HPP_

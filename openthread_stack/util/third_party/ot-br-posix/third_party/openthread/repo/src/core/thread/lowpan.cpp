@@ -261,7 +261,7 @@ Error Lowpan::Compress(Message              &aMessage,
     uint8_t     headerDepth    = 0;
     uint8_t     headerMaxDepth = aHeaderDepth;
 
-    SuccessOrExit(error = aMessage.ReadAtAndAdvanceOffset(ip6Header));
+    SuccessOrExit(error = aMessage.Read(aMessage.GetOffset(), ip6Header));
 
     FindContextToCompressAddress(ip6Header.GetSource(), srcContext);
     FindContextToCompressAddress(ip6Header.GetDestination(), dstContext);
@@ -395,6 +395,8 @@ Error Lowpan::Compress(Message              &aMessage,
 
     headerDepth++;
 
+    aMessage.MoveOffset(sizeof(ip6Header));
+
     nextHeader = static_cast<uint8_t>(ip6Header.GetNextHeader());
 
     while (headerDepth < headerMaxDepth)
@@ -448,7 +450,8 @@ Error Lowpan::CompressExtensionHeader(Message &aMessage, FrameBuilder &aFrameBui
     uint16_t             padLength = 0;
     uint8_t              tmpByte;
 
-    SuccessOrExit(error = aMessage.ReadAtAndAdvanceOffset(extHeader));
+    SuccessOrExit(error = aMessage.Read(aMessage.GetOffset(), extHeader));
+    aMessage.MoveOffset(sizeof(extHeader));
 
     tmpByte = kExtHdrDispatch | kExtHdrEidHbh;
 
@@ -498,7 +501,7 @@ Error Lowpan::CompressExtensionHeader(Message &aMessage, FrameBuilder &aFrameBui
         }
     }
 
-    VerifyOrExit(len + padLength <= aMessage.DetermineLengthAfterOffset(), error = kErrorParse);
+    VerifyOrExit(aMessage.GetOffset() + len + padLength <= aMessage.GetLength(), error = kErrorParse);
 
     aNextHeader = static_cast<uint8_t>(extHeader.GetNextHeader());
 
@@ -523,7 +526,7 @@ Error Lowpan::CompressUdp(Message &aMessage, FrameBuilder &aFrameBuilder)
     uint16_t         source;
     uint16_t         destination;
 
-    SuccessOrExit(error = aMessage.ReadAtAndAdvanceOffset(udpHeader));
+    SuccessOrExit(error = aMessage.Read(aMessage.GetOffset(), udpHeader));
 
     source      = udpHeader.GetSourcePort();
     destination = udpHeader.GetDestinationPort();
@@ -552,6 +555,8 @@ Error Lowpan::CompressUdp(Message &aMessage, FrameBuilder &aFrameBuilder)
     }
 
     SuccessOrExit(error = aFrameBuilder.AppendBigEndianUint16(udpHeader.GetChecksum()));
+
+    aMessage.MoveOffset(sizeof(udpHeader));
 
 exit:
     if (error != kErrorNone)
@@ -977,16 +982,13 @@ exit:
 Error Lowpan::Decompress(Message              &aMessage,
                          const Mac::Addresses &aMacAddrs,
                          FrameData            &aFrameData,
-                         uint16_t              aDatagramLength,
-                         uint8_t               aRecursionDepth)
+                         uint16_t              aDatagramLength)
 {
     Error       error = kErrorParse;
     Ip6::Header ip6Header;
     bool        compressed;
     uint16_t    ip6PayloadLength;
     uint16_t    currentOffset = aMessage.GetOffset();
-
-    VerifyOrExit(aRecursionDepth <= kMaxRecursionDepth);
 
     SuccessOrExit(DecompressBaseHeader(ip6Header, compressed, aMacAddrs, aFrameData));
 
@@ -1008,7 +1010,7 @@ Error Lowpan::Decompress(Message              &aMessage,
 
                 aFrameData.SkipOver(sizeof(uint8_t));
 
-                SuccessOrExit(Decompress(aMessage, aMacAddrs, aFrameData, aDatagramLength, aRecursionDepth + 1));
+                SuccessOrExit(Decompress(aMessage, aMacAddrs, aFrameData, aDatagramLength));
             }
             else
             {

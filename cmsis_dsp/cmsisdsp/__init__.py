@@ -20,15 +20,15 @@ from cmsisdsp_window import *
 __version__ = cmsisdsp.version.__version__
 
 # CMSIS-DSP Version used to build the wrapper
-cmsis_dsp_version="1.15.0"
+cmsis_dsp_version="1.14.4"
 
 
 # CMSIS-DSP Commit hash used to build the wrapper
-commit_hash="04c0b534edf16bd2898ecc66c1c660c27158f286"
+commit_hash="d760b356172ae04528ba567a51188561ebf72eb0"
 
 # True if development version of CMSIS-DSP used
 # (So several CMSIS-DSP versions may have same version number hence the commit hash)
-developmentVersion=True
+developmentVersion=False
 
 __all__ = ["datatype", "fixedpoint", "mfcc"]
 

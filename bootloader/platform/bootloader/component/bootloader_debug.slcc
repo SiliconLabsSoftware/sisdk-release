@@ -24,11 +24,7 @@ include:
 - path: platform/bootloader
   file_list:
   - path: config/btl_config.h
-requires:
-- name: bootloader_interface_common
-  condition: [trustzone_unaware]
-- name: bootloader_interface_common
-  condition: [trustzone_nonsecure]
+  - path: core/btl_util.h
 provides:
 - name: bootloader_debug
 - name: bootloader_nonsecure_incompatible

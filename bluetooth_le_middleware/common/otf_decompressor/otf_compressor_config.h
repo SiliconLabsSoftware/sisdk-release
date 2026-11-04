@@ -1,6 +1,6 @@
 /***************************************************************************//**
  * @file
- * @brief On-the-fly LZRW1-derivative stream compressor configuration
+ * @brief On-the-fly LZRW1-derivative stream compressor configuretion
  *******************************************************************************
  * # License
  * <b>Copyright 2024 Silicon Laboratories Inc. www.silabs.com</b>

@@ -598,8 +598,6 @@ void stackStatusHandler(sl_status_t status)
 
 void keyEstablishmentHandler(sl_802154_long_addr_t partner, sl_zigbee_key_status_t status)
 {
-  (void)partner;
-
   const char *msg;
   switch (status) {
     case SL_ZIGBEE_APP_LINK_KEY_ESTABLISHED:

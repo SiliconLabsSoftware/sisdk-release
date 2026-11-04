@@ -231,7 +231,7 @@ void RdnssAddress::CopyInfoTo(RdnssAddrEntry &aEntry, TimeMilli aNow) const
 //---------------------------------------------------------------------------------------------------------------------
 // IfAddress
 
-void IfAddress::SetFrom(const Ip6::Address &aAddress, UptimeSec aUptimeNow)
+void IfAddress::SetFrom(const Ip6::Address &aAddress, uint32_t aUptimeNow)
 {
     mAddress       = aAddress;
     mLastUseUptime = aUptimeNow;
@@ -239,7 +239,7 @@ void IfAddress::SetFrom(const Ip6::Address &aAddress, UptimeSec aUptimeNow)
 
 bool IfAddress::Matches(const InvalidChecker &aChecker) const { return !aChecker.Get<InfraIf>().HasAddress(mAddress); }
 
-void IfAddress::CopyInfoTo(IfAddrEntry &aEntry, UptimeSec aUptimeNow) const
+void IfAddress::CopyInfoTo(IfAddrEntry &aEntry, uint32_t aUptimeNow) const
 {
     aEntry.mAddress         = mAddress;
     aEntry.mSecSinceLastUse = aUptimeNow - mLastUseUptime;
@@ -253,11 +253,6 @@ void OmrPrefix::SetPrefix(const Ip6::Prefix &aPrefix, RoutePreference aPreferenc
     Clear();
     mPrefix     = aPrefix;
     mPreference = aPreference;
-}
-
-bool OmrPrefix::Matches(const Ip6::Prefix &aPrefix, RoutePreference aPreference) const
-{
-    return (mPreference == aPreference) && (mPrefix == aPrefix);
 }
 
 //---------------------------------------------------------------------------------------------------------------------

@@ -8,9 +8,6 @@ description: >
   The API of this component is marked as internal.
 category: Compute
 quality: production
-documentation:
-  docset: compute
-  document: compute-reference-guide
 root_path: compute/driver/mvp
 metadata:
   sbom:
@@ -29,6 +26,4 @@ requires:
 - name: component_catalog
 - name: status
 - name: emlib_common
-- name: emlib_ldma
-- name: dma_manager
-- name: dma_channel
+- name: dmadrv

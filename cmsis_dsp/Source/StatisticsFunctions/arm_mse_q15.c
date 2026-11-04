@@ -44,9 +44,10 @@
   @param[in]     pSrcB       points to the second input vector
   @param[in]     blockSize   number of samples in input vector
   @param[out]    pResult     mean square error
+  @return        none
  */
 #if defined(ARM_MATH_MVEI) && !defined(ARM_MATH_AUTOVECTORIZE)
-ARM_DSP_ATTRIBUTE void arm_mse_q15(
+void arm_mse_q15(
   const q15_t * pSrcA,
   const q15_t * pSrcB,
         uint32_t blockSize,
@@ -99,7 +100,7 @@ ARM_DSP_ATTRIBUTE void arm_mse_q15(
     *pResult = (q15_t) __SSAT((q31_t) (sum / blockSize)>>13, 16);
 }
 #else
-ARM_DSP_ATTRIBUTE void arm_mse_q15(
+void arm_mse_q15(
   const q15_t * pSrcA,
   const q15_t * pSrcB,
         uint32_t blockSize,

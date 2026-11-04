@@ -80,7 +80,9 @@ extern volatile bool periodic_rx_ended;
 //                          Public Function Declarations
 // -----------------------------------------------------------------------------
 /*******************************************************************************
- * Application state machine, called infinitely
+ * Application state machine, called infinitely, manages radio settings
+ *
+ * @param[in] rail_handle: which rail instance to use
  ******************************************************************************/
 void app_process_action(void);
 

@@ -44,9 +44,10 @@
   @param[in]     pSrcB      points to the second input sequence
   @param[in]     srcBLen    length of the second input sequence
   @param[out]    pDst       points to the location where the output result is written.  Length 2 * max(srcALen, srcBLen) - 1.
+  @return        none
  */
 
-ARM_DSP_ATTRIBUTE void arm_correlate_f64(
+void arm_correlate_f64(
     const float64_t * pSrcA,
     uint32_t srcALen,
     const float64_t * pSrcB,

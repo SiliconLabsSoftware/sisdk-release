@@ -44,7 +44,7 @@ void Neighbor::SetState(State aState)
 
     if (mState == kStateValid)
     {
-        mConnectionStart = Get<UptimeTracker>().GetUptimeInSeconds();
+        mConnectionStart = Get<Uptime>().GetUptimeInSeconds();
     }
 
 exit:
@@ -53,7 +53,7 @@ exit:
 
 uint32_t Neighbor::GetConnectionTime(void) const
 {
-    return IsStateValid() ? Get<UptimeTracker>().GetUptimeInSeconds() - mConnectionStart : 0;
+    return IsStateValid() ? Get<Uptime>().GetUptimeInSeconds() - mConnectionStart : 0;
 }
 
 bool Neighbor::AddressMatcher::Matches(const Neighbor &aNeighbor) const
@@ -228,19 +228,31 @@ void Neighbor::RemoveAllForwardTrackingSeriesInfo(void)
 
 const char *Neighbor::StateToString(State aState)
 {
-#define StateMapList(_)                           \
-    _(kStateInvalid, "Invalid")                   \
-    _(kStateRestored, "Restored")                 \
-    _(kStateParentRequest, "ParentReq")           \
-    _(kStateParentResponse, "ParentRes")          \
-    _(kStateChildIdRequest, "ChildIdReq")         \
-    _(kStateLinkRequest, "LinkReq")               \
-    _(kStateChildUpdateRequest, "ChildUpdateReq") \
-    _(kStateValid, "Valid")
+    static const char *const kStateStrings[] = {
+        "Invalid",        // (0) kStateInvalid
+        "Restored",       // (1) kStateRestored
+        "ParentReq",      // (2) kStateParentRequest
+        "ParentRes",      // (3) kStateParentResponse
+        "ChildIdReq",     // (4) kStateChildIdRequest
+        "LinkReq",        // (5) kStateLinkRequest
+        "ChildUpdateReq", // (6) kStateChildUpdateRequest
+        "Valid",          // (7) kStateValid
+    };
 
-    DefineEnumStringArray(StateMapList);
+    struct EnumCheck
+    {
+        InitEnumValidatorCounter();
+        ValidateNextEnum(kStateInvalid);
+        ValidateNextEnum(kStateRestored);
+        ValidateNextEnum(kStateParentRequest);
+        ValidateNextEnum(kStateParentResponse);
+        ValidateNextEnum(kStateChildIdRequest);
+        ValidateNextEnum(kStateLinkRequest);
+        ValidateNextEnum(kStateChildUpdateRequest);
+        ValidateNextEnum(kStateValid);
+    };
 
-    return kStrings[aState];
+    return kStateStrings[aState];
 }
 
 } // namespace ot

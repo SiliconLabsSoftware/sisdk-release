@@ -31,8 +31,8 @@
  *   This file includes definitions for generating and processing MeshCoP TLVs.
  */
 
-#ifndef OT_CORE_MESHCOP_MESHCOP_TLVS_HPP_
-#define OT_CORE_MESHCOP_MESHCOP_TLVS_HPP_
+#ifndef MESHCOP_TLVS_HPP_
+#define MESHCOP_TLVS_HPP_
 
 #include "openthread-core-config.h"
 
@@ -50,7 +50,6 @@
 #include "mac/mac_types.hpp"
 #include "meshcop/extended_panid.hpp"
 #include "meshcop/network_name.hpp"
-#include "meshcop/steering_data.hpp"
 #include "meshcop/timestamp.hpp"
 #include "net/ip6_address.hpp"
 #include "radio/radio.hpp"
@@ -113,9 +112,6 @@ public:
         kEnergyList              = OT_MESHCOP_TLV_ENERGY_LIST,              ///< Energy List TLV
         kThreadDomainName        = OT_MESHCOP_TLV_THREAD_DOMAIN_NAME,       ///< Thread Domain Name TLV
         kWakeupChannel           = OT_MESHCOP_TLV_WAKEUP_CHANNEL,           ///< Wakeup Channel TLV
-        kAdmitterState           = OT_MESHCOP_TLV_ADMITTER_STATE,           ///< Admitter State TLV
-        kEnrollerId              = OT_MESHCOP_TLV_ENROLLER_ID,              ///< Enroller ID TLV
-        kEnrollerMode            = OT_MESHCOP_TLV_ENROLLER_MODE,            ///< Enroller Mode TLV
         kDiscoveryRequest        = OT_MESHCOP_TLV_DISCOVERYREQUEST,         ///< Discovery Request TLV
         kDiscoveryResponse       = OT_MESHCOP_TLV_DISCOVERYRESPONSE,        ///< Discovery Response TLV
         kJoinerAdvertisement     = OT_MESHCOP_TLV_JOINERADVERTISEMENT,      ///< Joiner Advertisement TLV
@@ -127,7 +123,6 @@ public:
     static constexpr uint8_t kMaxProvisioningUrlLength = OT_PROVISIONING_URL_MAX_SIZE;
 
     static constexpr uint8_t kMaxCommissionerIdLength   = 64; ///< Max length of Commissioner ID TLV.
-    static constexpr uint8_t kMaxEnrollerIdLength       = 64; ///< Max length of Enroller ID TLV.
     static constexpr uint8_t kMaxVendorNameLength       = 32; ///< Max length of Vendor Name TLV.
     static constexpr uint8_t kMaxVendorModelLength      = 32; ///< Max length of Vendor Model TLV.
     static constexpr uint8_t kMaxVendorSwVersionLength  = 16; ///< Max length of Vendor SW Version TLV.
@@ -323,6 +318,8 @@ typedef UintTlvInfo<Tlv::kNetworkKeySequence, uint32_t> NetworkKeySequenceTlv;
  */
 typedef SimpleTlvInfo<Tlv::kMeshLocalPrefix, Ip6::NetworkPrefix> MeshLocalPrefixTlv;
 
+class SteeringData;
+
 /**
  * Implements Steering Data TLV generation and parsing.
  */
@@ -353,53 +350,25 @@ public:
      *
      * @returns The Steering Data length.
      */
-    uint8_t GetSteeringDataLength(void) const { return Min<uint8_t>(GetLength(), SteeringData::kMaxLength); }
+    uint8_t GetSteeringDataLength(void) const
+    {
+        return GetLength() <= sizeof(mSteeringData) ? GetLength() : sizeof(mSteeringData);
+    }
 
     /**
      * Sets all bits in the Bloom Filter to zero.
      */
-    void Clear(void) { ClearAllBytes(mSteeringData); }
+    void Clear(void) { memset(mSteeringData, 0, GetSteeringDataLength()); }
 
     /**
      * Copies the Steering Data from the TLV into a given `SteeringData` variable.
      *
      * @param[out]  aSteeringData   A reference to a `SteeringData` to copy into.
-     *
-     * @retval kErrorNone         Successfully copied the steering data into @p aSteeringData.
-     * @retval kErrorInvalidArgs  The Steering Data TLV length is invalid.
      */
-    Error CopyTo(SteeringData &aSteeringData) const;
-
-    /**
-     * Searches within a given message for Steering Data TLV, parses and validates the TLV value and returns the
-     * read Steering Data.
-     *
-     * @param[in]  aMessage       The message to search in.
-     * @param[out] aSteeringData  A reference to return the read Steering Data.
-     *
-     * @retval kErrorNone         Found the TLV, successfully parsed its value, @p aSteeringData is updated.
-     * @retval kErrorNotFound     No Steering Data TLV found in the @p aMessage.
-     * @retval kErrorParse        Found the TLV, but failed to parse it (e.g. not enough bytes in message).
-     * @retval kErrorInvalidArgs  Found the TLV, but TLV length is not valid for Steering Data (e.g., larger than max).
-     */
-    static Error FindIn(const Message &aMessage, SteeringData &aSteeringData);
-
-    /**
-     * Append a Steering Data TLV to a given message.
-     *
-     * @param[in] aMessage        The message to append to.
-     * @param[in] aSteeringData   The Steering Data value.
-     *
-     * @retval kErrorNone          Successfully appended the TLV to @p aMessage.
-     * @retval kErrorNoBufs        Insufficient available buffers to grow the message.
-     */
-    static Error AppendTo(Message &aMessage, const SteeringData &aSteeringData)
-    {
-        return Tlv::Append<SteeringDataTlv>(aMessage, aSteeringData.GetData(), aSteeringData.GetLength());
-    }
+    void CopyTo(SteeringData &aSteeringData) const;
 
 private:
-    uint8_t mSteeringData[SteeringData::kMaxLength];
+    uint8_t mSteeringData[OT_STEERING_DATA_MAX_LENGTH];
 } OT_TOOL_PACKED_END;
 
 /**
@@ -752,9 +721,48 @@ private:
 } OT_TOOL_PACKED_BEGIN;
 
 /**
- * Defines Energy List TLV constants and types.
+ * Implements Energy List TLV generation and parsing.
  */
-typedef TlvInfo<Tlv::kEnergyList> EnergyListTlv;
+OT_TOOL_PACKED_BEGIN
+class EnergyListTlv : public Tlv, public TlvInfo<Tlv::kEnergyList>
+{
+public:
+    /**
+     * Initializes the TLV.
+     */
+    void Init(void)
+    {
+        SetType(kEnergyList);
+        SetLength(sizeof(*this) - sizeof(Tlv));
+    }
+
+    /**
+     * Indicates whether or not the TLV appears to be well-formed.
+     *
+     * @retval TRUE   If the TLV appears to be well-formed.
+     * @retval FALSE  If the TLV does not appear to be well-formed.
+     */
+    bool IsValid(void) const { return true; }
+
+    /**
+     * Returns a pointer to the start of energy measurement list.
+     *
+     * @returns A pointer to the start start of energy energy measurement list.
+     */
+    const uint8_t *GetEnergyList(void) const { return mEnergyList; }
+
+    /**
+     * Returns the length of energy measurement list.
+     *
+     * @returns The length of energy measurement list.
+     */
+    uint8_t GetEnergyListLength(void) const { return Min(kMaxListLength, GetLength()); }
+
+private:
+    static constexpr uint8_t kMaxListLength = OPENTHREAD_CONFIG_TMF_ENERGY_SCAN_MAX_RESULTS;
+
+    uint8_t mEnergyList[kMaxListLength];
+} OT_TOOL_PACKED_END;
 
 /**
  * Defines Provisioning TLV constants and types.
@@ -963,25 +971,44 @@ private:
 typedef StringTlvInfo<Tlv::kThreadDomainName, Tlv::kMaxThreadDomainNameLength> ThreadDomainNameTlv;
 
 /**
- * Implements Discovery Request TLV value format.
+ * Implements Discovery Request TLV generation and parsing.
  */
 OT_TOOL_PACKED_BEGIN
-class DiscoveryRequestTlvValue : public Clearable<DiscoveryRequestTlvValue>
+class DiscoveryRequestTlv : public Tlv, public TlvInfo<Tlv::kDiscoveryRequest>
 {
 public:
+    /**
+     * Initializes the TLV.
+     */
+    void Init(void)
+    {
+        SetType(kDiscoveryRequest);
+        SetLength(sizeof(*this) - sizeof(Tlv));
+        mFlags    = 0;
+        mReserved = 0;
+    }
+
+    /**
+     * Indicates whether or not the TLV appears to be well-formed.
+     *
+     * @retval TRUE   If the TLV appears to be well-formed.
+     * @retval FALSE  If the TLV does not appear to be well-formed.
+     */
+    bool IsValid(void) const { return GetLength() >= sizeof(*this) - sizeof(Tlv); }
+
     /**
      * Returns the Version value.
      *
      * @returns The Version value.
      */
-    uint8_t GetVersion(void) const { return ReadBits<uint8_t, kVersionMask>(mFlags[0]); }
+    uint8_t GetVersion(void) const { return mFlags >> kVersionOffset; }
 
     /**
      * Sets the Version value.
      *
      * @param[in]  aVersion  The Version value.
      */
-    void SetVersion(uint8_t aVersion) { WriteBits<uint8_t, kVersionMask>(mFlags[0], aVersion); }
+    void SetVersion(uint8_t aVersion) { WriteBits<uint8_t, kVersionMask>(mFlags, aVersion); }
 
     /**
      * Indicates whether or not the Joiner flag is set.
@@ -989,46 +1016,64 @@ public:
      * @retval TRUE   If the Joiner flag is set.
      * @retval FALSE  If the Joiner flag is not set.
      */
-    bool GetJoinerFlag(void) const { return GetBit<uint8_t>(mFlags[0], kJoinerFlagOffset); }
+    bool IsJoiner(void) const { return (mFlags & kJoinerMask) != 0; }
 
     /**
      * Sets the Joiner flag.
+     *
+     * @param[in]  aJoiner  TRUE if set, FALSE otherwise.
      */
-    void SetJoinerFlag(void) { SetBit<uint8_t>(mFlags[0], kJoinerFlagOffset); }
+    void SetJoiner(bool aJoiner) { WriteBit<uint8_t>(mFlags, kJoinerOffset, aJoiner); }
 
 private:
-    static constexpr uint8_t kVersionOffset    = 4;
-    static constexpr uint8_t kVersionMask      = 0xf << kVersionOffset;
-    static constexpr uint8_t kJoinerFlagOffset = 3;
+    static constexpr uint8_t kVersionOffset = 4;
+    static constexpr uint8_t kVersionMask   = 0xf << kVersionOffset;
+    static constexpr uint8_t kJoinerOffset  = 3;
+    static constexpr uint8_t kJoinerMask    = 1 << kJoinerOffset;
 
-    uint8_t mFlags[2];
+    uint8_t mFlags;
+    uint8_t mReserved;
 } OT_TOOL_PACKED_END;
 
 /**
- * Defines Discovery Request TLV constants and types.
- */
-typedef SimpleTlvInfo<Tlv::kDiscoveryRequest, DiscoveryRequestTlvValue> DiscoveryRequestTlv;
-
-/**
- * Implements Discovery Response TLV value format.
+ * Implements Discovery Response TLV generation and parsing.
  */
 OT_TOOL_PACKED_BEGIN
-class DiscoveryResponseTlvValue : public Clearable<DiscoveryResponseTlvValue>
+class DiscoveryResponseTlv : public Tlv, public TlvInfo<Tlv::kDiscoveryResponse>
 {
 public:
+    /**
+     * Initializes the TLV.
+     */
+    void Init(void)
+    {
+        SetType(kDiscoveryResponse);
+        SetLength(sizeof(*this) - sizeof(Tlv));
+        mFlags    = 0;
+        mReserved = 0;
+    }
+
+    /**
+     * Indicates whether or not the TLV appears to be well-formed.
+     *
+     * @retval TRUE   If the TLV appears to be well-formed.
+     * @retval FALSE  If the TLV does not appear to be well-formed.
+     */
+    bool IsValid(void) const { return GetLength() >= sizeof(*this) - sizeof(Tlv); }
+
     /**
      * Returns the Version value.
      *
      * @returns The Version value.
      */
-    uint8_t GetVersion(void) const { return ReadBits<uint8_t, kVersionMask>(mFlags[0]); }
+    uint8_t GetVersion(void) const { return ReadBits<uint8_t, kVersionMask>(mFlags); }
 
     /**
      * Sets the Version value.
      *
      * @param[in]  aVersion  The Version value.
      */
-    void SetVersion(uint8_t aVersion) { WriteBits<uint8_t, kVersionMask>(mFlags[0], aVersion); }
+    void SetVersion(uint8_t aVersion) { WriteBits<uint8_t, kVersionMask>(mFlags, aVersion); }
 
     /**
      * Indicates whether or not the Native Commissioner flag is set.
@@ -1036,12 +1081,17 @@ public:
      * @retval TRUE   If the Native Commissioner flag is set.
      * @retval FALSE  If the Native Commissioner flag is not set.
      */
-    bool GetNativeCommissionerFlag(void) const { return GetBit<uint8_t>(mFlags[0], kNativeFlagOffset); }
+    bool IsNativeCommissioner(void) const { return GetBit<uint8_t>(mFlags, kNativeOffset); }
 
     /**
      * Sets the Native Commissioner flag.
+     *
+     * @param[in]  aNativeCommissioner  TRUE if set, FALSE otherwise.
      */
-    void SetNativeCommissionerFlag(void) { SetBit<uint8_t>(mFlags[0], kNativeFlagOffset); }
+    void SetNativeCommissioner(bool aNativeCommissioner)
+    {
+        WriteBit<uint8_t>(mFlags, kNativeOffset, aNativeCommissioner);
+    }
 
     /**
      * Indicates whether or not the Commercial Commissioning Mode flag is set.
@@ -1049,28 +1099,24 @@ public:
      * @retval TRUE   If the Commercial Commissioning Mode flag is set.
      * @retval FALSE  If the Commercial Commissioning Mode flag is not set.
      */
-    bool GetCcmFlag(void) const { return GetBit<uint8_t>(mFlags[0], kCcmFlagOffset); }
+    bool IsCommercialCommissioningMode(void) const { return GetBit<uint8_t>(mFlags, kCcmOffset); }
 
     /**
      * Sets the Commercial Commissioning Mode flag.
+     *
+     * @param[in]  aCcm  TRUE if set, FALSE otherwise.
      */
-    void SetCcmFlag(void) { SetBit<uint8_t>(mFlags[0], kCcmFlagOffset); }
+    void SetCommercialCommissioningMode(bool aCcm) { WriteBit<uint8_t>(mFlags, kCcmOffset, aCcm); }
 
 private:
-    static constexpr uint8_t kVersionOffset    = 4;
-    static constexpr uint8_t kVersionMask      = 0xf << kVersionOffset;
-    static constexpr uint8_t kNativeFlagOffset = 3;
-    static constexpr uint8_t kCcmFlagOffset    = 2;
+    static constexpr uint8_t kVersionOffset = 4;
+    static constexpr uint8_t kVersionMask   = 0xf << kVersionOffset;
+    static constexpr uint8_t kNativeOffset  = 3;
+    static constexpr uint8_t kCcmOffset     = 2;
 
-    uint8_t mFlags[2];
+    uint8_t mFlags;
+    uint8_t mReserved;
 } OT_TOOL_PACKED_END;
-
-/**
- * Defines Discovery Response TLV constants and types.
- */
-typedef SimpleTlvInfo<Tlv::kDiscoveryResponse, DiscoveryResponseTlvValue> DiscoveryResponseTlv;
-
-#if OPENTHREAD_CONFIG_JOINER_ADV_EXPERIMENTAL_ENABLE
 
 /**
  * Implements Joiner Advertisement TLV generation and parsing.
@@ -1145,34 +1191,8 @@ private:
     uint8_t mAdvData[kAdvDataMaxLength];
 } OT_TOOL_PACKED_END;
 
-#endif // OPENTHREAD_CONFIG_JOINER_ADV_EXPERIMENTAL_ENABLE
-
-/**
- * Defines Enroller ID TLV constants and types.
- */
-typedef StringTlvInfo<Tlv::kEnrollerId, Tlv::kMaxEnrollerIdLength> EnrollerIdTlv;
-
-/**
- * Defines Admitter State TLV constants and types.
- *
- *State values are defined in `BorderAgent::Admitter`
- */
-typedef UintTlvInfo<Tlv::kAdmitterState, uint8_t> AdmitterStateTlv;
-
-/**
- * Implements Enroller Mode TLV generation and parsing.
- */
-class EnrollerModeTlv : public UintTlvInfo<Tlv::kEnrollerMode, uint8_t>
-{
-public:
-    EnrollerModeTlv(void) = delete;
-
-    static constexpr uint8_t kForwardJoinerRelayRx = 1 << 7; ///< Forward RelayRx (from Joiners) to Enroller.
-    static constexpr uint8_t kForwardUdpProxyRx    = 1 << 6; ///< Forward UDP ProxyRx to Enroller.
-};
-
 } // namespace MeshCoP
 
 } // namespace ot
 
-#endif // OT_CORE_MESHCOP_MESHCOP_TLVS_HPP_
+#endif // MESHCOP_TLVS_HPP_

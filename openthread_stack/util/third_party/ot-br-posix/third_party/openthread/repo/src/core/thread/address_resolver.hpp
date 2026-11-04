@@ -31,8 +31,8 @@
  *   This file includes definitions for Thread EID-to-RLOC mapping and caching.
  */
 
-#ifndef OT_CORE_THREAD_ADDRESS_RESOLVER_HPP_
-#define OT_CORE_THREAD_ADDRESS_RESOLVER_HPP_
+#ifndef ADDRESS_RESOLVER_HPP_
+#define ADDRESS_RESOLVER_HPP_
 
 #include "openthread-core-config.h"
 
@@ -228,7 +228,7 @@ public:
      */
     void SendAddressError(const Ip6::Address             &aTarget,
                           const Ip6::InterfaceIdentifier &aMeshLocalIid,
-                          const Ip6::Address             &aDestination);
+                          const Ip6::Address             *aDestination);
 
 private:
     static constexpr uint16_t kCacheEntries = OPENTHREAD_CONFIG_TMF_ADDRESS_CACHE_ENTRIES;
@@ -358,7 +358,7 @@ private:
 
 #endif // OPENTHREAD_FTD
 
-    template <Uri kUri> void HandleTmf(Coap::Msg &aMsg);
+    template <Uri kUri> void HandleTmf(Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo);
 
 #if OPENTHREAD_FTD
 
@@ -378,11 +378,6 @@ private:
     const char *ListToString(const CacheEntryList *aList) const;
 
     static AddressResolver::CacheEntry *GetEntryAfter(CacheEntry *aPrev, CacheEntryList &aList);
-
-#if OT_SHOULD_LOG_AT(OT_LOG_LEVEL_INFO)
-    static const char *EntryChangeToString(EntryChange aChange);
-    static const char *ReasonToString(Reason aReason);
-#endif
 
     CacheEntryPool     mCacheEntryPool;
     CacheEntryList     mCachedList;
@@ -410,4 +405,4 @@ DefineMapEnum(otCacheEntryState, AddressResolver::EntryInfo::State);
 
 } // namespace ot
 
-#endif // OT_CORE_THREAD_ADDRESS_RESOLVER_HPP_
+#endif // ADDRESS_RESOLVER_HPP_

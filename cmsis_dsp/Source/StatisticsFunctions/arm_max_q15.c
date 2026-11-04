@@ -43,12 +43,13 @@
   @param[in]     blockSize  number of samples in input vector
   @param[out]    pResult    maximum value returned here
   @param[out]    pIndex     index of maximum value returned here
+  @return        none
  */
 #if defined(ARM_MATH_MVEI) && !defined(ARM_MATH_AUTOVECTORIZE)
 
 #include "arm_helium_utils.h"
 
-ARM_DSP_ATTRIBUTE void arm_max_q15(
+void arm_max_q15(
   const q15_t * pSrc,
         uint32_t blockSize,
         q15_t * pResult,
@@ -98,7 +99,7 @@ ARM_DSP_ATTRIBUTE void arm_max_q15(
 }
 
 #else
-ARM_DSP_ATTRIBUTE void arm_max_q15(
+void arm_max_q15(
   const q15_t * pSrc,
         uint32_t blockSize,
         q15_t * pResult,

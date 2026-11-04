@@ -26,7 +26,6 @@ component:
   - id: sl_main
   - id: device_init
   - id: clock_manager
-  - id: power_manager
   - id: board_control
   - id: memlcd_usart
   - id: dmd_memlcd
@@ -37,7 +36,6 @@ component:
       - btn0
       - btn1
   - id: hal_timer
-  - id: hal_emu
   - id: app_em4h_reset
 requires:
   - name: hal_sysrtc
@@ -51,9 +49,6 @@ requires:
       - "device_has_burtc"
 define:
   - name: DEBUG_EFM
-configuration:
-  - name: "SL_POWER_MANAGER_INIT_EMU_EM4_PIN_RETENTION_MODE"
-    value: "EMU_EM4CTRL_EM4IORETMODE_SWUNLATCH"
 readme:
   - path: readme.md
 ui_hints:
@@ -61,8 +56,3 @@ ui_hints:
 tag:
   - hardware:component:display
   - hardware:component:button:2+
-  - hwfilter:board:hardware_board_supports_wstk_lcd
-  - hwfilter:board:simple_button:btn0
-  - hwfilter:board:simple_button:btn1
-  - hwfilter:device:device_has_uart
-  - hwfilter:device:device_series_2

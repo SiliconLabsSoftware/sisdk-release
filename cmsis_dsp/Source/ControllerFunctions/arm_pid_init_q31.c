@@ -39,6 +39,7 @@
   @param[in]     resetStateFlag
                    - value = 0: no change in state
                    - value = 1: reset state
+  @return        none
 
   @par           Details
                    The <code>resetStateFlag</code> specifies whether to set state to zero or not. \n
@@ -47,7 +48,7 @@
                    also sets the state variables to all zeros.
  */
 
-ARM_DSP_ATTRIBUTE void arm_pid_init_q31(
+void arm_pid_init_q31(
   arm_pid_instance_q31 * S,
   int32_t resetStateFlag)
 {

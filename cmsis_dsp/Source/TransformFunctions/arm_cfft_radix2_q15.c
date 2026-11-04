@@ -28,19 +28,19 @@
 
 #include "dsp/transform_functions.h"
 
-ARM_DSP_ATTRIBUTE void arm_radix2_butterfly_q15(
+void arm_radix2_butterfly_q15(
         q15_t * pSrc,
         uint32_t fftLen,
   const q15_t * pCoef,
         uint16_t twidCoefModifier);
 
-ARM_DSP_ATTRIBUTE void arm_radix2_butterfly_inverse_q15(
+void arm_radix2_butterfly_inverse_q15(
         q15_t * pSrc,
         uint32_t fftLen,
   const q15_t * pCoef,
         uint16_t twidCoefModifier);
 
-ARM_DSP_ATTRIBUTE void arm_bitreversal_q15(
+void arm_bitreversal_q15(
         q15_t * pSrc,
         uint32_t fftLen,
         uint16_t bitRevFactor,
@@ -57,9 +57,10 @@ ARM_DSP_ATTRIBUTE void arm_bitreversal_q15(
   @deprecated    Do not use this function. It has been superseded by \ref arm_cfft_q15 and will be removed in the future.
   @param[in]     S    points to an instance of the fixed-point CFFT/CIFFT structure
   @param[in,out] pSrc points to the complex data buffer of size <code>2*fftLen</code>. Processing occurs in-place
+  @return        none
  */
 
-ARM_DSP_ATTRIBUTE void arm_cfft_radix2_q15(
+void arm_cfft_radix2_q15(
   const arm_cfft_radix2_instance_q15 * S,
         q15_t * pSrc)
 {
@@ -80,7 +81,7 @@ ARM_DSP_ATTRIBUTE void arm_cfft_radix2_q15(
   @} end of ComplexFFTDeprecated group
  */
 
-ARM_DSP_ATTRIBUTE void arm_radix2_butterfly_q15(
+void arm_radix2_butterfly_q15(
         q15_t * pSrc,
         uint32_t fftLen,
   const q15_t * pCoef,
@@ -390,7 +391,7 @@ ARM_DSP_ATTRIBUTE void arm_radix2_butterfly_q15(
 }
 
 
-ARM_DSP_ATTRIBUTE void arm_radix2_butterfly_inverse_q15(
+void arm_radix2_butterfly_inverse_q15(
         q15_t * pSrc,
         uint32_t fftLen,
   const q15_t * pCoef,

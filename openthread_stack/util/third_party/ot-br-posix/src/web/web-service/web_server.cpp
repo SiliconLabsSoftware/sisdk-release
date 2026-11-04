@@ -35,9 +35,6 @@
 
 #include "web/web-service/web_server.hpp"
 
-#include <errno.h>
-#include <string.h>
-
 #include "common/code_utils.hpp"
 #include "common/logging.hpp"
 
@@ -85,7 +82,7 @@ void WebServer::Init()
     }
 }
 
-otbrError WebServer::StartWebServer(const char *aIfName, const char *aListenAddr, uint16_t aPort)
+void WebServer::StartWebServer(const char *aIfName, const char *aListenAddr, uint16_t aPort)
 {
     mWpanService.SetInterfaceName(aIfName);
     Init();
@@ -99,14 +96,7 @@ otbrError WebServer::StartWebServer(const char *aIfName, const char *aListenAddr
     ResponseCommission();
     mServer.set_mount_point("/", WEB_FILE_PATH);
 
-    if (!mServer.listen(aListenAddr, aPort))
-    {
-        otbrLogCrit("Failed to start web server on %s:%d: %s (errno %d)", aListenAddr != nullptr ? aListenAddr : "*",
-                    aPort, strerror(errno), errno);
-        return OTBR_ERROR_ERRNO;
-    }
-
-    return OTBR_ERROR_NONE;
+    mServer.listen(aListenAddr, aPort);
 }
 
 void WebServer::StopWebServer(void)

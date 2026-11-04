@@ -141,10 +141,6 @@ Error Core::SetEnabled(bool aEnable, uint32_t aInfraIfIndex, Requester aRequeste
     {
         LogInfo("%snabling on infra-if-index %lu", (aRequester == kRequesterAuto) ? "Auto-e" : "E",
                 ToUlong(mInfraIfIndex));
-
-#if OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
-        SuccessOrAssert(GetInstance().SetDnsNameCompressionEnabled(true));
-#endif
     }
     else
     {
@@ -1355,15 +1351,9 @@ void Core::Entry::SetStateToConflict(void)
     switch (GetState())
     {
     case kProbing:
-        SetState(kConflict);
-        break;
-
     case kRegistered:
-#if !OPENTHREAD_CONFIG_MULTICAST_DNS_PERSIST_STATE_ON_POST_PROBE_CONFLICT
         SetState(kConflict);
-#endif
         break;
-
     case kConflict:
     case kRemoving:
         break;
@@ -4105,16 +4095,25 @@ bool Core::TxMessage::ShouldClearAppendStateOnReinit(const Entry &aEntry) const
 
 const char *Core::TxMessage::TypeToString(Type aType)
 {
-#define TypeMapList(_)                          \
-    _(kMulticastProbe, "multicast probe")       \
-    _(kMulticastQuery, "multicast query")       \
-    _(kMulticastResponse, "multicast response") \
-    _(kUnicastResponse, "unicast response")     \
-    _(kLegacyUnicastResponse, "legacy-unicast response")
+    static const char *const kTypeStrings[] = {
+        "multicast probe",         // kMulticastProbe
+        "multicast query",         // kMulticastQuery
+        "multicast response",      // kMulticastResponse
+        "unicast response",        // kUnicastResponse
+        "legacy-unicast response", // kLegacyUnicastResponse
+    };
 
-    DefineEnumStringArray(TypeMapList);
+    struct EnumCheck
+    {
+        InitEnumValidatorCounter();
+        ValidateNextEnum(kMulticastProbe);
+        ValidateNextEnum(kMulticastQuery);
+        ValidateNextEnum(kMulticastResponse);
+        ValidateNextEnum(kUnicastResponse);
+        ValidateNextEnum(kLegacyUnicastResponse);
+    };
 
-    return kStrings[aType];
+    return kTypeStrings[aType];
 }
 
 //----------------------------------------------------------------------------------------------------------------------
@@ -4224,7 +4223,7 @@ Error Core::RxMessage::Init(Instance          &aInstance,
 
     mStartOffset[kQuestionSection] = offset;
 
-    SuccessOrExit(error = mQuestions.ReserveCapacity(mRecordCounts.GetFor(kQuestionSection)));
+    SuccessOrAssert(mQuestions.ReserveCapacity(mRecordCounts.GetFor(kQuestionSection)));
 
     for (numRecords = mRecordCounts.GetFor(kQuestionSection); numRecords > 0; numRecords--)
     {
@@ -4275,7 +4274,12 @@ Error Core::RxMessage::Init(Instance          &aInstance,
     mMessagePtr = aMessagePtr.PassOwnership();
 
 exit:
-    LogInfoOnError(error, "parse message from %s", aSenderAddress.GetAddress().ToString().AsCString());
+    if (error != kErrorNone)
+    {
+        LogInfo("Failed to parse message from %s, error:%s", aSenderAddress.GetAddress().ToString().AsCString(),
+                ErrorToString(error));
+    }
+
     return error;
 }
 
@@ -5137,7 +5141,6 @@ Error Core::Start(const BrowserResolverType &aBrowserOrResolver)
 
     VerifyOrExit(mIsEnabled, error = kErrorInvalidState);
     VerifyOrExit(aBrowserOrResolver.mCallback != nullptr, error = kErrorInvalidArgs);
-    SuccessOrExit(error = ValidateNamesIn(aBrowserOrResolver));
 
     cacheEntry = GetCacheList<CacheType>().FindMatching(aBrowserOrResolver);
 
@@ -5163,7 +5166,6 @@ Error Core::Stop(const BrowserResolverType &aBrowserOrResolver)
 
     VerifyOrExit(mIsEnabled, error = kErrorInvalidState);
     VerifyOrExit(aBrowserOrResolver.mCallback != nullptr, error = kErrorInvalidArgs);
-    SuccessOrExit(error = ValidateNamesIn(aBrowserOrResolver));
 
     cacheEntry = GetCacheList<CacheType>().FindMatching(aBrowserOrResolver);
     VerifyOrExit(cacheEntry != nullptr);
@@ -5213,8 +5215,6 @@ Error Core::StartRecordQuerier(const RecordQuerier &aQuerier)
     return error;
 }
 
-Error Core::StopRecordQuerier(const RecordQuerier &aQuerier) { return Stop<RecordCache, RecordQuerier>(aQuerier); }
-
 Error Core::StopIp6AddressResolver(const AddressResolver &aResolver)
 {
     return Stop<Ip6AddrCache, AddressResolver>(aResolver);
@@ -5230,62 +5230,7 @@ Error Core::StopIp4AddressResolver(const AddressResolver &aResolver)
     return Stop<Ip4AddrCache, AddressResolver>(aResolver);
 }
 
-Error Core::ValidateNamesIn(const Browser &aBrowser) const
-{
-    Error error;
-
-    SuccessOrExit(error = Name::ValidateName(aBrowser.mServiceType));
-
-    if (aBrowser.mSubTypeLabel != nullptr)
-    {
-        error = Name::ValidateLabel(aBrowser.mSubTypeLabel);
-    }
-
-exit:
-    return error;
-}
-
-Error Core::ValidateNamesIn(const SrvResolver &aSrvResolver) const
-{
-    Error error;
-
-    SuccessOrExit(error = Name::ValidateLabel(aSrvResolver.mServiceInstance));
-    error = Name::ValidateName(aSrvResolver.mServiceType);
-
-exit:
-    return error;
-}
-
-Error Core::ValidateNamesIn(const TxtResolver &aTxtResolver) const
-{
-    Error error;
-
-    SuccessOrExit(error = Name::ValidateLabel(aTxtResolver.mServiceInstance));
-    error = Name::ValidateName(aTxtResolver.mServiceType);
-
-exit:
-    return error;
-}
-
-Error Core::ValidateNamesIn(const AddressResolver &aAddressResolver) const
-{
-    return Name::ValidateName(aAddressResolver.mHostName);
-}
-
-Error Core::ValidateNamesIn(const RecordQuerier &aRecordQuerier) const
-{
-    Error error;
-
-    SuccessOrExit(error = Name::ValidateLabel(aRecordQuerier.mFirstLabel));
-
-    if (aRecordQuerier.mNextLabels != nullptr)
-    {
-        error = Name::ValidateName(aRecordQuerier.mNextLabels);
-    }
-
-exit:
-    return error;
-}
+Error Core::StopRecordQuerier(const RecordQuerier &aQuerier) { return Stop<RecordCache, RecordQuerier>(aQuerier); }
 
 void Core::AddPassiveSrvTxtCache(const char *aServiceInstance, const char *aServiceType)
 {
@@ -5624,14 +5569,12 @@ void Core::CacheEntry::Init(Instance &aInstance, Type aType)
 {
     InstanceLocatorInit::Init(aInstance);
 
-    mType                  = aType;
-    mContinuousRetry       = false;
-    mQueryPending          = false;
-    mLastQueryTimeValid    = false;
-    mIsActive              = false;
-    mDeleteTime            = TimerMilli::GetNow() + kNonActiveDeleteTimeout;
-    mRetryInterval         = 0;
-    mJitteredRetryInterval = 0;
+    mType               = aType;
+    mInitalQueries      = 0;
+    mQueryPending       = false;
+    mLastQueryTimeValid = false;
+    mIsActive           = false;
+    mDeleteTime         = TimerMilli::GetNow() + kNonActiveDeleteTimeout;
 }
 
 void Core::CacheEntry::SetIsActive(bool aIsActive)
@@ -5669,11 +5612,9 @@ bool Core::CacheEntry::ShouldDelete(TimeMilli aNow) const { return !mIsActive &&
 
 void Core::CacheEntry::StartInitialQueries(void)
 {
-    mContinuousRetry       = true;
-    mRetryInterval         = 0;
-    mJitteredRetryInterval = 0;
-    mLastQueryTimeValid    = false;
-    mLastQueryTime         = Get<Core>().RandomizeInitialQueryTxTime();
+    mInitalQueries      = 0;
+    mLastQueryTimeValid = false;
+    mLastQueryTime      = Get<Core>().RandomizeInitialQueryTxTime();
 
     ScheduleQuery(mLastQueryTime);
 }
@@ -5909,9 +5850,11 @@ void Core::CacheEntry::DetermineNextFireTime(void)
 {
     mQueryPending = false;
 
-    if (mContinuousRetry)
+    if (mInitalQueries < kNumberOfInitalQueries)
     {
-        ScheduleQuery(mLastQueryTime + mJitteredRetryInterval);
+        uint32_t interval = (mInitalQueries == 0) ? 0 : (1U << (mInitalQueries - 1)) * kInitialQueryInterval;
+
+        ScheduleQuery(mLastQueryTime + interval);
     }
 
     if (!mIsActive)
@@ -5940,26 +5883,6 @@ void Core::CacheEntry::DetermineNextFireTime(void)
         As<RecordCache>().DetermineRecordFireTime();
         break;
     }
-}
-
-void Core::CacheEntry::UpdateQueryRetryInterval(void)
-{
-    uint16_t maxJitter;
-
-    VerifyOrExit(mContinuousRetry);
-
-    mRetryInterval *= kQueryRetryGrowthFactor;
-    mRetryInterval = Clamp(mRetryInterval, kMinQueryRetryInterval, kMaxQueryRetryInterval);
-
-    // We pre-calculate the jittered retry interval to ensure
-    // `DetermineNextFireTime()` uses a consistent value.
-
-    maxJitter = ClampToUint16(mRetryInterval / kQueryRetryJitterDivisor);
-
-    mJitteredRetryInterval = Random::NonCrypto::AddJitter(mRetryInterval, maxJitter);
-
-exit:
-    return;
 }
 
 void Core::CacheEntry::ScheduleTimer(void) { ScheduleFireTimeOn(Get<Core>().mCacheTimer); }
@@ -6003,7 +5926,10 @@ void Core::CacheEntry::PrepareQuery(CacheContext &aContext)
     mLastQueryTimeValid = true;
     mLastQueryTime      = aContext.GetNow();
 
-    UpdateQueryRetryInterval();
+    if (mInitalQueries < kNumberOfInitalQueries)
+    {
+        mInitalQueries++;
+    }
 
     // Let the cache entry super-classes update their state
     // after query was sent.
@@ -6551,7 +6477,7 @@ void Core::SrvCache::ProcessResponseRecord(const Message &aMessage, uint16_t aRe
 
     if (mRecord.IsPresent())
     {
-        StopQueryRetries();
+        StopInitialQueries();
 
         // If not present already, we add a passive `TxtCache` for the
         // same service name, and an `Ip6AddrCache` for the host name.
@@ -6727,7 +6653,7 @@ void Core::TxtCache::ProcessResponseRecord(const Message &aMessage, uint16_t aRe
 
     if (mRecord.IsPresent())
     {
-        StopQueryRetries();
+        StopInitialQueries();
     }
 
     ConvertTo(result);
@@ -7140,7 +7066,7 @@ void Core::AddrCache::CommitNewResponseEntries(void)
         }
     }
 
-    StopQueryRetries();
+    StopInitialQueries();
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
     // Invoke callbacks if there is any change.
@@ -7512,7 +7438,7 @@ void Core::RecordCache::CommitNewEntriesForType(uint16_t aRecordType)
 
         if (mRecordType != ResourceRecord::kTypeAny)
         {
-            StopQueryRetries();
+            StopInitialQueries();
         }
     }
 

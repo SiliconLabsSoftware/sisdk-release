@@ -46,6 +46,7 @@
   @param[in]     pSrc       points to the Q7 input vector
   @param[out]    pDst       points to the floating-point output vector
   @param[in]     blockSize  number of samples in each vector
+  @return        none
 
  @par            Details
                    The equation used for the conversion process is:
@@ -54,7 +55,7 @@
   </pre>
  */
 #if defined(ARM_MATH_MVEF) && !defined(ARM_MATH_AUTOVECTORIZE)
-ARM_DSP_ATTRIBUTE void arm_q7_to_float(
+void arm_q7_to_float(
   const q7_t * pSrc,
   float32_t * pDst,
   uint32_t blockSize)
@@ -93,7 +94,7 @@ ARM_DSP_ATTRIBUTE void arm_q7_to_float(
 }
 #else
 #if defined(ARM_MATH_NEON)
-ARM_DSP_ATTRIBUTE void arm_q7_to_float(
+void arm_q7_to_float(
   const q7_t * pSrc,
   float32_t * pDst,
   uint32_t blockSize)
@@ -160,7 +161,7 @@ ARM_DSP_ATTRIBUTE void arm_q7_to_float(
   }
 }
 #else
-ARM_DSP_ATTRIBUTE void arm_q7_to_float(
+void arm_q7_to_float(
   const q7_t * pSrc,
         float32_t * pDst,
         uint32_t blockSize)

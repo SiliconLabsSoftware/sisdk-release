@@ -3,7 +3,7 @@ package: platform
 quality: production
 label: Platform Security - SoC TrustZone PSA Crypto ECDH (Secure application)
 description: >
-  Demonstrates how to implement the Secure part of a TrustZone-split PSA Crypto ECDH app, in a TrustZone Secure-world PSA Crypto ECDH example providing PSA Crypto services via NSC veneers.
+  The Secure part of the application provides the PSA Crypto and Attestation functionalities in the Secure world. The Secure application needs to build with the Non-secure application on a workspace (tz_psa_crypto_ecdh_ws).
 category: Example|Platform
 filter:
   - name: "Device Type"
@@ -16,9 +16,7 @@ filter:
 readme:
   - path: readme.md
 ui_hints:
-  highlight:
-    - path: readme.md
-      focus: true
+  highlight: readme.md
 
 component:
   - id: trustzone_secure

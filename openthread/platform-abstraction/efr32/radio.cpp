@@ -699,7 +699,7 @@ void sli_ot_radio_events_update_config(sl_rail_events_t mask, sl_rail_events_t v
 
             if (status != SL_RAIL_STATUS_NO_ERROR)
             {
-                otLogWarnPlat("Failed to configure radio events: %lu", static_cast<unsigned long>(status));
+                otLogWarnPlat("Failed to configure radio events: %lu", status);
             }
             sCurrentEventConfig = newEventConfig;
         }
@@ -1994,8 +1994,6 @@ static bool writeIeee802154EnhancedAck(sl_rail_handle_t          aRailHandle,
 
     sAckIeDataLength = generateAckIeData(instance, dataPtr, linkMetricsDataLen, &receivedFrame);
 
-    // Set the radioType to 0 to let mac know that this frame is intended for a 802.15.4 radio
-    enhAckFrame.mRadioType = 0;
     otEXPECT(otMacFrameGenerateEnhAck(&receivedFrame, setFramePending, sAckIeData, sAckIeDataLength, &enhAckFrame)
              == OT_ERROR_NONE);
 
@@ -2605,12 +2603,10 @@ static rxBuffer *prepareNextRxPacketforCb(void)
     return rxPacketBuf;
 }
 
-#if OPENTHREAD_CONFIG_MULTIPLE_INSTANCE_ENABLE
 static inline bool isRxPacketBroadcast(void)
 {
     return (sReceive.instance == nullptr);
 }
-#endif // OPENTHREAD_CONFIG_MULTIPLE_INSTANCE_ENABLE
 
 static void deliverRxPacketToInstance(otInstance *aInstance)
 {

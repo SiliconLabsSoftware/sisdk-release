@@ -51,9 +51,10 @@
   @param[in]     pSrcB      points to input vector B
   @param[out]    pDst       points to output vector
   @param[in]     blockSize  number of samples in each vector
+  @return        none
  */
 
-ARM_DSP_ATTRIBUTE void arm_and_u16(
+void arm_and_u16(
     const uint16_t * pSrcA,
     const uint16_t * pSrcB,
           uint16_t * pDst,

@@ -107,9 +107,10 @@
   @param[out]    pDst        points to the block of output data
   @param[in]     pScratchIn  points to a temporary buffer of size blockSize
   @param[in]     blockSize   number of input samples to process
+  @return        none
  */
 
-ARM_DSP_ATTRIBUTE void arm_fir_sparse_f32(
+void arm_fir_sparse_f32(
         arm_fir_sparse_instance_f32 * S,
   const float32_t * pSrc,
         float32_t * pDst,

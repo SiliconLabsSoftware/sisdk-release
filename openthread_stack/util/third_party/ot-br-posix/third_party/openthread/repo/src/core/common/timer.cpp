@@ -208,10 +208,11 @@ void Timer::Scheduler::SetAlarm(const AlarmApi &aAlarmApi)
     }
     else
     {
+        Timer   *timer = mTimerList.GetHead();
         Time     now(aAlarmApi.AlarmGetNow());
         uint32_t remaining;
 
-        remaining = mTimerList.GetHead()->mFireTime.DetermineRemainingDurationFrom(now);
+        remaining = (now < timer->mFireTime) ? (timer->mFireTime - now) : 0;
 
         aAlarmApi.AlarmStartAt(&GetInstance(), now.GetValue(), remaining);
     }

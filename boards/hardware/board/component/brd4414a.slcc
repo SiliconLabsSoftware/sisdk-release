@@ -4,7 +4,7 @@
 - package: boards
 - description: Board support for BRD4414A.
 - category: Platform|Board|Radio Board
-- quality: production
+- quality: evaluation
 - metadata:
     sbom:
       license: Zlib

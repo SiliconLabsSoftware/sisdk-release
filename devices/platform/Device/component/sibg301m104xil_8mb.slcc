@@ -1,0 +1,20 @@
+!!omap
+- id: SIBG301M104XIL_8MB
+- package: devices
+- description: Silicon Labs CMSIS-Device part headers for SIBG301M104XIL with 8 MB external flash.
+- category: Platform|Device|SIBG301
+- quality: production
+- provides:
+  - name: sibg301m104xil_8mb
+- requires:
+  - name: sibg301m104xil
+  - name: external_flash_8mb_s3
+- tag:
+  - device:opn:sibg301m104xil_8mb
+  - device:flash:8000k
+- ui_hints:
+    visibility: never
+- metadata:
+    sbom:
+      license: Zlib
+- root_path: devices

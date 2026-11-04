@@ -1,7 +1,7 @@
 project_name: bt_aod_ncp_receiver
 package: bluetooth_le_app
 label: Bluetooth AoD - NCP Receiver
-description: >-
+description: >
   Network Co-Processor (NCP) target application extended with CTE Receiver
   support. It enables Angle of Departure (AoD) calculation. Use this application
   with Direction Finding Studio tools.
@@ -36,11 +36,9 @@ component:
   - id: bluetooth_feature_system
   - id: bluetooth_feature_aod_receiver
   - id: ncp
-  - id: iostream_eusart
+  - id: uartdrv_usart
     instance:
       - vcom
-    condition:
-      - device_has_euart
   - id: mpu
   - id: sl_main
   - id: clock_manager
@@ -57,10 +55,8 @@ configuration:
     value: 4
   - name: SL_BOARD_ENABLE_VCOM
     value: 1
-  - name: SL_IOSTREAM_EUSART_VCOM_FLOW_CONTROL_TYPE
-    value: SL_IOSTREAM_EUSART_UART_FLOW_CTRL_CTS_RTS
-  - name: SL_IOSTREAM_USART_VCOM_FLOW_CONTROL_TYPE
-    value: usartHwFlowControlCtsAndRts
+  - name: SL_UARTDRV_USART_VCOM_FLOW_CONTROL_TYPE
+    value: uartdrvFlowControlHw
   - name: SL_BT_CONFIG_MAX_PERIODIC_ADVERTISING_SYNC
     value: 8
   - name: SL_PSA_KEY_USER_SLOT_COUNT

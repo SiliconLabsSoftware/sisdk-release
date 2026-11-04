@@ -57,7 +57,7 @@
   to the saturated negative or positive value.
  */
 
-ARM_DSP_ATTRIBUTE arm_status arm_divide_q15(q15_t numerator,
+arm_status arm_divide_q15(q15_t numerator,
   q15_t denominator,
   q15_t *quotient,
   int16_t *shift)
@@ -68,17 +68,17 @@ ARM_DSP_ATTRIBUTE arm_status arm_divide_q15(q15_t numerator,
 
   *shift = 0;
 
-  sign = (numerator<0) ^ (denominator<0);
+  sign = (numerator>>15) ^ (denominator>>15);
 
   if (denominator == 0)
   {
      if (sign)
      {
-        *quotient = -32768;
+        *quotient = 0x8000;
      }
      else
      {
-        *quotient = 32767;
+        *quotient = 0x7FFF;
      }
      return(ARM_MATH_NANINF);
   }

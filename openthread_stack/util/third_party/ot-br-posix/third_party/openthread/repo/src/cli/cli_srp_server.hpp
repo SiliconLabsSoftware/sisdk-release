@@ -31,8 +31,8 @@
  *   This file contains definitions for a simple CLI to control the SRP server.
  */
 
-#ifndef OT_CLI_CLI_SRP_SERVER_HPP_
-#define OT_CLI_CLI_SRP_SERVER_HPP_
+#ifndef CLI_SRP_SERVER_HPP_
+#define CLI_SRP_SERVER_HPP_
 
 #include "openthread-core-config.h"
 
@@ -83,7 +83,6 @@ private:
     template <CommandId kCommandId> otError Process(Arg aArgs[]);
 
     void OutputHostAddresses(const otSrpServerHost *aHost);
-    void OutputLeaseInfo(const otSrpServerLeaseInfo &aLeaseInfo, bool aIsDeleted);
 };
 
 } // namespace Cli
@@ -91,4 +90,4 @@ private:
 
 #endif // OPENTHREAD_CONFIG_SRP_SERVER_ENABLE
 
-#endif // OT_CLI_CLI_SRP_SERVER_HPP_
+#endif // CLI_SRP_SERVER_HPP_

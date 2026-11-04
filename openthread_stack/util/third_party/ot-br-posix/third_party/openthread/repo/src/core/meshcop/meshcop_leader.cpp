@@ -45,12 +45,15 @@ RegisterLogModule("MeshCoPLeader");
 Leader::Leader(Instance &aInstance)
     : InstanceLocator(aInstance)
     , mTimer(aInstance)
+    , mDelayTimerMinimal(DelayTimerTlv::kMinDelay)
     , mSessionId(Random::NonCrypto::GetUint16())
 {
 }
 
-template <> void Leader::HandleTmf<kUriLeaderPetition>(Coap::Msg &aMsg)
+template <> void Leader::HandleTmf<kUriLeaderPetition>(Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
+    OT_UNUSED_VARIABLE(aMessageInfo);
+
     CommissioningData             data;
     CommissionerIdTlv::StringType commissionerId;
     StateTlv::State               state = StateTlv::kReject;
@@ -59,9 +62,9 @@ template <> void Leader::HandleTmf<kUriLeaderPetition>(Coap::Msg &aMsg)
 
     VerifyOrExit(Get<Mle::Mle>().IsLeader());
 
-    VerifyOrExit(Get<Mle::Mle>().IsRoutingLocator(aMsg.mMessageInfo.GetPeerAddr()));
+    VerifyOrExit(Get<Mle::Mle>().IsRoutingLocator(aMessageInfo.GetPeerAddr()));
 
-    SuccessOrExit(Tlv::Find<CommissionerIdTlv>(aMsg.mMessage, commissionerId));
+    SuccessOrExit(Tlv::Find<CommissionerIdTlv>(aMessage, commissionerId));
 
     if (mTimer.IsRunning())
     {
@@ -69,24 +72,26 @@ template <> void Leader::HandleTmf<kUriLeaderPetition>(Coap::Msg &aMsg)
         ResignCommissioner();
     }
 
-    data.Init(aMsg.mMessageInfo.GetPeerAddr().GetIid().GetLocator(), ++mSessionId);
+    data.Init(aMessageInfo.GetPeerAddr().GetIid().GetLocator(), ++mSessionId);
     SuccessOrExit(Get<NetworkData::Leader>().SetCommissioningData(&data, data.GetLength()));
 
     IgnoreError(StringCopy(mCommissionerId, commissionerId));
 
     state = StateTlv::kAccept;
-    mTimer.Start(kLeaderPetitionTimeout);
+    mTimer.Start(Time::SecToMsec(kTimeoutLeaderPetition));
 
 exit:
-    SendPetitionResponse(aMsg, state);
+    SendPetitionResponse(aMessage, aMessageInfo, state);
 }
 
-void Leader::SendPetitionResponse(const Coap::Msg &aMsg, StateTlv::State aState)
+void Leader::SendPetitionResponse(const Coap::Message    &aRequest,
+                                  const Ip6::MessageInfo &aMessageInfo,
+                                  StateTlv::State         aState)
 {
     Error          error = kErrorNone;
     Coap::Message *message;
 
-    message = Get<Tmf::Agent>().AllocateAndInitPriorityResponseFor(aMsg.mMessage);
+    message = Get<Tmf::Agent>().NewPriorityResponseMessage(aRequest);
     VerifyOrExit(message != nullptr, error = kErrorNoBufs);
 
     SuccessOrExit(error = Tlv::Append<StateTlv>(*message, aState));
@@ -101,7 +106,7 @@ void Leader::SendPetitionResponse(const Coap::Msg &aMsg, StateTlv::State aState)
         SuccessOrExit(error = Tlv::Append<CommissionerSessionIdTlv>(*message, mSessionId));
     }
 
-    SuccessOrExit(error = Get<Tmf::Agent>().SendMessage(*message, aMsg.mMessageInfo));
+    SuccessOrExit(error = Get<Tmf::Agent>().SendMessage(*message, aMessageInfo));
 
     LogInfo("Sent %s response", UriToString<kUriLeaderPetition>());
 
@@ -110,7 +115,7 @@ exit:
     LogWarnOnError(error, "send petition response");
 }
 
-template <> void Leader::HandleTmf<kUriLeaderKeepAlive>(Coap::Msg &aMsg)
+template <> void Leader::HandleTmf<kUriLeaderKeepAlive>(Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
     uint8_t                state;
     uint16_t               sessionId;
@@ -121,9 +126,9 @@ template <> void Leader::HandleTmf<kUriLeaderKeepAlive>(Coap::Msg &aMsg)
 
     VerifyOrExit(Get<Mle::Mle>().IsLeader());
 
-    SuccessOrExit(Tlv::Find<StateTlv>(aMsg.mMessage, state));
+    SuccessOrExit(Tlv::Find<StateTlv>(aMessage, state));
 
-    SuccessOrExit(Tlv::Find<CommissionerSessionIdTlv>(aMsg.mMessage, sessionId));
+    SuccessOrExit(Tlv::Find<CommissionerSessionIdTlv>(aMessage, sessionId));
 
     borderAgentLocator = Get<NetworkData::Leader>().FindInCommissioningData<BorderAgentLocatorTlv>();
 
@@ -138,7 +143,7 @@ template <> void Leader::HandleTmf<kUriLeaderKeepAlive>(Coap::Msg &aMsg)
     }
     else
     {
-        uint16_t rloc = aMsg.mMessageInfo.GetPeerAddr().GetIid().GetLocator();
+        uint16_t rloc = aMessageInfo.GetPeerAddr().GetIid().GetLocator();
 
         if (borderAgentLocator->GetBorderAgentLocator() != rloc)
         {
@@ -147,26 +152,28 @@ template <> void Leader::HandleTmf<kUriLeaderKeepAlive>(Coap::Msg &aMsg)
         }
 
         responseState = StateTlv::kAccept;
-        mTimer.Start(kLeaderPetitionTimeout);
+        mTimer.Start(Time::SecToMsec(kTimeoutLeaderPetition));
     }
 
-    SendKeepAliveResponse(aMsg, responseState);
+    SendKeepAliveResponse(aMessage, aMessageInfo, responseState);
 
 exit:
     return;
 }
 
-void Leader::SendKeepAliveResponse(const Coap::Msg &aMsg, StateTlv::State aState)
+void Leader::SendKeepAliveResponse(const Coap::Message    &aRequest,
+                                   const Ip6::MessageInfo &aMessageInfo,
+                                   StateTlv::State         aState)
 {
     Error          error = kErrorNone;
     Coap::Message *message;
 
-    message = Get<Tmf::Agent>().AllocateAndInitPriorityResponseFor(aMsg.mMessage);
+    message = Get<Tmf::Agent>().NewPriorityResponseMessage(aRequest);
     VerifyOrExit(message != nullptr, error = kErrorNoBufs);
 
     SuccessOrExit(error = Tlv::Append<StateTlv>(*message, aState));
 
-    SuccessOrExit(error = Get<Tmf::Agent>().SendMessage(*message, aMsg.mMessageInfo));
+    SuccessOrExit(error = Get<Tmf::Agent>().SendMessage(*message, aMessageInfo));
 
     LogInfo("Sent %s response", UriToString<kUriLeaderKeepAlive>());
 
@@ -177,19 +184,32 @@ exit:
 
 void Leader::SendDatasetChanged(const Ip6::Address &aAddress)
 {
-    Error          error = kErrorNone;
-    Coap::Message *message;
+    Error            error = kErrorNone;
+    Tmf::MessageInfo messageInfo(GetInstance());
+    Coap::Message   *message;
 
-    message = Get<Tmf::Agent>().AllocateAndInitPriorityConfirmablePostMessage(kUriDatasetChanged);
+    message = Get<Tmf::Agent>().NewPriorityConfirmablePostMessage(kUriDatasetChanged);
     VerifyOrExit(message != nullptr, error = kErrorNoBufs);
 
-    SuccessOrExit(error = Get<Tmf::Agent>().SendMessageTo(*message, aAddress));
+    messageInfo.SetSockAddrToRlocPeerAddrTo(aAddress);
+    SuccessOrExit(error = Get<Tmf::Agent>().SendMessage(*message, messageInfo));
 
     LogInfo("Sent %s", UriToString<kUriDatasetChanged>());
 
 exit:
     FreeMessageOnError(message, error);
     LogWarnOnError(error, "send dataset changed");
+}
+
+Error Leader::SetDelayTimerMinimal(uint32_t aDelayTimerMinimal)
+{
+    Error error = kErrorNone;
+
+    VerifyOrExit((aDelayTimerMinimal != 0 && aDelayTimerMinimal < DelayTimerTlv::kMinDelay), error = kErrorInvalidArgs);
+    mDelayTimerMinimal = aDelayTimerMinimal;
+
+exit:
+    return error;
 }
 
 void Leader::HandleTimer(void)

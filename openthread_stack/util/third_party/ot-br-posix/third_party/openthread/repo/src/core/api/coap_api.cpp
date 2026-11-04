@@ -44,36 +44,30 @@ otMessage *otCoapNewMessage(otInstance *aInstance, const otMessageSettings *aSet
     return AsCoreType(aInstance).Get<Coap::ApplicationCoap>().NewMessage(Message::Settings::From(aSettings));
 }
 
-otError otCoapMessageInit(otMessage *aMessage, otCoapType aType, otCoapCode aCode)
+void otCoapMessageInit(otMessage *aMessage, otCoapType aType, otCoapCode aCode)
 {
-    return AsCoapMessage(aMessage).Init(MapEnum(aType), MapEnum(aCode));
+    AsCoapMessage(aMessage).Init(MapEnum(aType), MapEnum(aCode));
 }
 
 otError otCoapMessageInitResponse(otMessage *aResponse, const otMessage *aRequest, otCoapType aType, otCoapCode aCode)
 {
-    return AsCoapMessage(aResponse).InitAsResponse(MapEnum(aType), MapEnum(aCode), AsCoapMessage(aRequest));
-}
+    Coap::Message       &response = AsCoapMessage(aResponse);
+    const Coap::Message &request  = AsCoapMessage(aRequest);
 
-otError otCoapMessageWriteToken(otMessage *aMessage, const otCoapToken *aToken)
-{
-    return AsCoapMessage(aMessage).WriteToken(AsCoreType(aToken));
+    response.Init(MapEnum(aType), MapEnum(aCode));
+    response.SetMessageId(request.GetMessageId());
+
+    return response.SetTokenFromMessage(request);
 }
 
 otError otCoapMessageSetToken(otMessage *aMessage, const uint8_t *aToken, uint8_t aTokenLength)
 {
-    Error       error;
-    Coap::Token token;
-
-    SuccessOrExit(error = token.SetToken(aToken, aTokenLength));
-    error = AsCoapMessage(aMessage).WriteToken(token);
-
-exit:
-    return error;
+    return AsCoapMessage(aMessage).SetToken(aToken, aTokenLength);
 }
 
 void otCoapMessageGenerateToken(otMessage *aMessage, uint8_t aTokenLength)
 {
-    IgnoreError(AsCoapMessage(aMessage).WriteRandomToken(aTokenLength));
+    IgnoreError(AsCoapMessage(aMessage).GenerateRandomToken(aTokenLength));
 }
 
 otError otCoapMessageAppendContentFormatOption(otMessage *aMessage, otCoapOptionContentFormat aContentFormat)
@@ -106,28 +100,19 @@ otError otCoapMessageAppendUriQueryOptions(otMessage *aMessage, const char *aUri
     return AsCoapMessage(aMessage).AppendUriQueryOptions(aUriQuery);
 }
 
-uint16_t otCoapBlockSizeFromExponent(otCoapBlockSzx aSize) { return Coap::BlockSizeFromExponent(MapEnum(aSize)); }
+uint16_t otCoapBlockSizeFromExponent(otCoapBlockSzx aSize)
+{
+    return static_cast<uint16_t>(1 << (static_cast<uint8_t>(aSize) + Coap::Message::kBlockSzxBase));
+}
 
 otError otCoapMessageAppendBlock2Option(otMessage *aMessage, uint32_t aNum, bool aMore, otCoapBlockSzx aSize)
 {
-    Coap::BlockInfo blockInfo;
-
-    blockInfo.mBlockNumber = aNum;
-    blockInfo.mBlockSzx    = MapEnum(aSize);
-    blockInfo.mMoreBlocks  = aMore;
-
-    return AsCoapMessage(aMessage).AppendBlockOption(Coap::kOptionBlock2, blockInfo);
+    return AsCoapMessage(aMessage).AppendBlockOption(Coap::Message::kBlockType2, aNum, aMore, aSize);
 }
 
 otError otCoapMessageAppendBlock1Option(otMessage *aMessage, uint32_t aNum, bool aMore, otCoapBlockSzx aSize)
 {
-    Coap::BlockInfo blockInfo;
-
-    blockInfo.mBlockNumber = aNum;
-    blockInfo.mBlockSzx    = MapEnum(aSize);
-    blockInfo.mMoreBlocks  = aMore;
-
-    return AsCoapMessage(aMessage).AppendBlockOption(Coap::kOptionBlock1, blockInfo);
+    return AsCoapMessage(aMessage).AppendBlockOption(Coap::Message::kBlockType1, aNum, aMore, aSize);
 }
 
 otError otCoapMessageAppendProxyUriOption(otMessage *aMessage, const char *aUriPath)
@@ -145,57 +130,27 @@ otError otCoapMessageAppendUriQueryOption(otMessage *aMessage, const char *aUriQ
     return AsCoapMessage(aMessage).AppendUriQueryOption(aUriQuery);
 }
 
-otError otCoapMessageSetPayloadMarker(otMessage *aMessage) { return AsCoapMessage(aMessage).AppendPayloadMarker(); }
+otError otCoapMessageSetPayloadMarker(otMessage *aMessage) { return AsCoapMessage(aMessage).SetPayloadMarker(); }
 
 otCoapType otCoapMessageGetType(const otMessage *aMessage)
 {
-    return static_cast<otCoapType>(AsCoapMessage(aMessage).ReadType());
+    return static_cast<otCoapType>(AsCoapMessage(aMessage).GetType());
 }
 
 otCoapCode otCoapMessageGetCode(const otMessage *aMessage)
 {
-    return static_cast<otCoapCode>(AsCoapMessage(aMessage).ReadCode());
+    return static_cast<otCoapCode>(AsCoapMessage(aMessage).GetCode());
 }
 
-void otCoapMessageSetCode(otMessage *aMessage, otCoapCode aCode) { AsCoapMessage(aMessage).WriteCode(MapEnum(aCode)); }
+void otCoapMessageSetCode(otMessage *aMessage, otCoapCode aCode) { AsCoapMessage(aMessage).SetCode(MapEnum(aCode)); }
 
 const char *otCoapMessageCodeToString(const otMessage *aMessage) { return AsCoapMessage(aMessage).CodeToString(); }
 
-uint16_t otCoapMessageGetMessageId(const otMessage *aMessage) { return AsCoapMessage(aMessage).ReadMessageId(); }
+uint16_t otCoapMessageGetMessageId(const otMessage *aMessage) { return AsCoapMessage(aMessage).GetMessageId(); }
 
-otError otCoapMessageReadToken(const otMessage *aMessage, otCoapToken *aToken)
-{
-    return AsCoapMessage(aMessage).ReadToken(AsCoreType(aToken));
-}
+uint8_t otCoapMessageGetTokenLength(const otMessage *aMessage) { return AsCoapMessage(aMessage).GetTokenLength(); }
 
-bool otCoapMessageAreTokensEqual(const otCoapToken *aFirstToken, const otCoapToken *aSecondToken)
-{
-    return AsCoreType(aFirstToken) == AsCoreType(aSecondToken);
-}
-
-uint8_t otCoapMessageGetTokenLength(const otMessage *aMessage)
-{
-    uint8_t length;
-
-    if (AsCoapMessage(aMessage).ReadTokenLength(length) != kErrorNone)
-    {
-        length = 0;
-    }
-
-    return length;
-}
-
-const uint8_t *otCoapMessageGetToken(const otMessage *aMessage)
-{
-    static Coap::Token token;
-
-    if (AsCoapMessage(aMessage).ReadToken(token) != kErrorNone)
-    {
-        token.Clear();
-    }
-
-    return token.GetBytes();
-}
+const uint8_t *otCoapMessageGetToken(const otMessage *aMessage) { return AsCoapMessage(aMessage).GetToken(); }
 
 otError otCoapOptionIteratorInit(otCoapOptionIterator *aIterator, const otMessage *aMessage)
 {
@@ -244,6 +199,35 @@ otError otCoapOptionIteratorGetOptionValue(otCoapOptionIterator *aIterator, void
     return AsCoreType(aIterator).ReadOptionValue(aValue);
 }
 
+#if OPENTHREAD_CONFIG_COAP_BLOCKWISE_TRANSFER_ENABLE
+otError otCoapSendRequestBlockWiseWithParameters(otInstance                 *aInstance,
+                                                 otMessage                  *aMessage,
+                                                 const otMessageInfo        *aMessageInfo,
+                                                 otCoapResponseHandler       aHandler,
+                                                 void                       *aContext,
+                                                 const otCoapTxParameters   *aTxParameters,
+                                                 otCoapBlockwiseTransmitHook aTransmitHook,
+                                                 otCoapBlockwiseReceiveHook  aReceiveHook)
+{
+    Error                     error;
+    const Coap::TxParameters &txParameters = Coap::TxParameters::From(aTxParameters);
+
+    VerifyOrExit(!AsCoreType(aMessage).IsOriginThreadNetif(), error = kErrorInvalidArgs);
+
+    if (aTxParameters != nullptr)
+    {
+        VerifyOrExit(txParameters.IsValid(), error = kErrorInvalidArgs);
+    }
+
+    error = AsCoreType(aInstance).Get<Coap::ApplicationCoap>().SendMessage(
+        AsCoapMessage(aMessage), AsCoreType(aMessageInfo), txParameters, aHandler, aContext, aTransmitHook,
+        aReceiveHook);
+
+exit:
+    return error;
+}
+#endif // OPENTHREAD_CONFIG_COAP_BLOCKWISE_TRANSFER_ENABLE
+
 otError otCoapSendRequestWithParameters(otInstance               *aInstance,
                                         otMessage                *aMessage,
                                         const otMessageInfo      *aMessageInfo,
@@ -253,26 +237,20 @@ otError otCoapSendRequestWithParameters(otInstance               *aInstance,
 {
     Error error;
 
+    const Coap::TxParameters &txParameters = Coap::TxParameters::From(aTxParameters);
+
     VerifyOrExit(!AsCoreType(aMessage).IsOriginThreadNetif(), error = kErrorInvalidArgs);
 
-    error = AsCoreType(aInstance).Get<Coap::ApplicationCoap>().SendMessageWithResponseHandlerSeparateParams(
-        AsCoapMessage(aMessage), AsCoreType(aMessageInfo), AsCoreTypePtr(aTxParameters), aHandler,
-#if OPENTHREAD_CONFIG_COAP_BLOCKWISE_TRANSFER_ENABLE
-        /* aTransmitHook */ nullptr, /* aReceiveHook */ nullptr,
-#endif
-        aContext);
+    if (aTxParameters != nullptr)
+    {
+        VerifyOrExit(txParameters.IsValid(), error = kErrorInvalidArgs);
+    }
+
+    error = AsCoreType(aInstance).Get<Coap::ApplicationCoap>().SendMessage(
+        AsCoapMessage(aMessage), AsCoreType(aMessageInfo), txParameters, aHandler, aContext);
 
 exit:
     return error;
-}
-
-otError otCoapSendRequest(otInstance           *aInstance,
-                          otMessage            *aMessage,
-                          const otMessageInfo  *aMessageInfo,
-                          otCoapResponseHandler aHandler,
-                          void                 *aContext)
-{
-    return otCoapSendRequestWithParameters(aInstance, aMessage, aMessageInfo, aHandler, aContext, nullptr);
 }
 
 otError otCoapStart(otInstance *aInstance, uint16_t aPort)
@@ -281,6 +259,18 @@ otError otCoapStart(otInstance *aInstance, uint16_t aPort)
 }
 
 otError otCoapStop(otInstance *aInstance) { return AsCoreType(aInstance).Get<Coap::ApplicationCoap>().Stop(); }
+
+#if OPENTHREAD_CONFIG_COAP_BLOCKWISE_TRANSFER_ENABLE
+void otCoapAddBlockWiseResource(otInstance *aInstance, otCoapBlockwiseResource *aResource)
+{
+    AsCoreType(aInstance).Get<Coap::ApplicationCoap>().AddBlockWiseResource(AsCoreType(aResource));
+}
+
+void otCoapRemoveBlockWiseResource(otInstance *aInstance, otCoapBlockwiseResource *aResource)
+{
+    AsCoreType(aInstance).Get<Coap::ApplicationCoap>().RemoveBlockWiseResource(AsCoreType(aResource));
+}
+#endif
 
 void otCoapAddResource(otInstance *aInstance, otCoapResource *aResource)
 {
@@ -302,74 +292,7 @@ void otCoapSetResponseFallback(otInstance *aInstance, otCoapResponseFallback aHa
     AsCoreType(aInstance).Get<Coap::ApplicationCoap>().SetResponseFallback(aHandler, aContext);
 }
 
-otError otCoapSendResponseWithParameters(otInstance               *aInstance,
-                                         otMessage                *aMessage,
-                                         const otMessageInfo      *aMessageInfo,
-                                         const otCoapTxParameters *aTxParameters)
-{
-    otError error;
-
-    VerifyOrExit(!AsCoreType(aMessage).IsOriginThreadNetif(), error = kErrorInvalidArgs);
-
-    error = AsCoreType(aInstance).Get<Coap::ApplicationCoap>().SendMessage(
-        AsCoapMessage(aMessage), AsCoreType(aMessageInfo), AsCoreTypePtr(aTxParameters), nullptr, nullptr);
-
-exit:
-    return error;
-}
-
-otError otCoapSendResponse(otInstance *aInstance, otMessage *aMessage, const otMessageInfo *aMessageInfo)
-{
-    return otCoapSendResponseWithParameters(aInstance, aMessage, aMessageInfo, nullptr);
-}
-
-//---------------------------------------------------------------------------------------------------------------------
-
 #if OPENTHREAD_CONFIG_COAP_BLOCKWISE_TRANSFER_ENABLE
-
-void otCoapAddBlockWiseResource(otInstance *aInstance, otCoapBlockwiseResource *aResource)
-{
-    AsCoreType(aInstance).Get<Coap::ApplicationCoap>().AddBlockWiseResource(AsCoreType(aResource));
-}
-
-void otCoapRemoveBlockWiseResource(otInstance *aInstance, otCoapBlockwiseResource *aResource)
-{
-    AsCoreType(aInstance).Get<Coap::ApplicationCoap>().RemoveBlockWiseResource(AsCoreType(aResource));
-}
-
-otError otCoapSendRequestBlockWiseWithParameters(otInstance                 *aInstance,
-                                                 otMessage                  *aMessage,
-                                                 const otMessageInfo        *aMessageInfo,
-                                                 otCoapResponseHandler       aHandler,
-                                                 void                       *aContext,
-                                                 const otCoapTxParameters   *aTxParameters,
-                                                 otCoapBlockwiseTransmitHook aTransmitHook,
-                                                 otCoapBlockwiseReceiveHook  aReceiveHook)
-{
-    Error error;
-
-    VerifyOrExit(!AsCoreType(aMessage).IsOriginThreadNetif(), error = kErrorInvalidArgs);
-
-    error = AsCoreType(aInstance).Get<Coap::ApplicationCoap>().SendMessageWithResponseHandlerSeparateParams(
-        AsCoapMessage(aMessage), AsCoreType(aMessageInfo), AsCoreTypePtr(aTxParameters), aHandler, aTransmitHook,
-        aReceiveHook, aContext);
-
-exit:
-    return error;
-}
-
-otError otCoapSendRequestBlockWise(otInstance                 *aInstance,
-                                   otMessage                  *aMessage,
-                                   const otMessageInfo        *aMessageInfo,
-                                   otCoapResponseHandler       aHandler,
-                                   void                       *aContext,
-                                   otCoapBlockwiseTransmitHook aTransmitHook,
-                                   otCoapBlockwiseReceiveHook  aReceiveHook)
-{
-    return otCoapSendRequestBlockWiseWithParameters(aInstance, aMessage, aMessageInfo, aHandler, aContext,
-                                                    /* aTxParameters */ nullptr, aTransmitHook, aReceiveHook);
-}
-
 otError otCoapSendResponseBlockWiseWithParameters(otInstance                 *aInstance,
                                                   otMessage                  *aMessage,
                                                   const otMessageInfo        *aMessageInfo,
@@ -381,23 +304,28 @@ otError otCoapSendResponseBlockWiseWithParameters(otInstance                 *aI
 
     VerifyOrExit(!AsCoreType(aMessage).IsOriginThreadNetif(), error = kErrorInvalidArgs);
 
-    error = AsCoreType(aInstance).Get<Coap::ApplicationCoap>().SendMessageWithResponseHandlerSeparateParams(
-        AsCoapMessage(aMessage), AsCoreType(aMessageInfo), AsCoreTypePtr(aTxParameters), /* aResponseHandler */ nullptr,
-        aTransmitHook, /* aReceiveHook */ nullptr, aContext);
+    error = AsCoreType(aInstance).Get<Coap::ApplicationCoap>().SendMessage(
+        AsCoapMessage(aMessage), AsCoreType(aMessageInfo), Coap::TxParameters::From(aTxParameters), nullptr, aContext,
+        aTransmitHook, nullptr);
 exit:
     return error;
 }
+#endif
 
-otError otCoapSendResponseBlockWise(otInstance                 *aInstance,
-                                    otMessage                  *aMessage,
-                                    const otMessageInfo        *aMessageInfo,
-                                    void                       *aContext,
-                                    otCoapBlockwiseTransmitHook aTransmitHook)
+otError otCoapSendResponseWithParameters(otInstance               *aInstance,
+                                         otMessage                *aMessage,
+                                         const otMessageInfo      *aMessageInfo,
+                                         const otCoapTxParameters *aTxParameters)
 {
-    return otCoapSendResponseBlockWiseWithParameters(aInstance, aMessage, aMessageInfo, /* aTxParamters */ nullptr,
-                                                     aContext, aTransmitHook);
-}
+    otError error;
 
-#endif // OPENTHREAD_CONFIG_COAP_BLOCKWISE_TRANSFER_ENABLE
+    VerifyOrExit(!AsCoreType(aMessage).IsOriginThreadNetif(), error = kErrorInvalidArgs);
+
+    error = AsCoreType(aInstance).Get<Coap::ApplicationCoap>().SendMessage(
+        AsCoapMessage(aMessage), AsCoreType(aMessageInfo), Coap::TxParameters::From(aTxParameters), nullptr, nullptr);
+
+exit:
+    return error;
+}
 
 #endif // OPENTHREAD_CONFIG_COAP_API_ENABLE

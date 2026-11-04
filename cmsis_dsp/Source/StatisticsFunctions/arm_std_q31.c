@@ -42,6 +42,7 @@
   @param[in]     pSrc       points to the input vector.
   @param[in]     blockSize  number of samples in input vector.
   @param[out]    pResult    standard deviation value returned here.
+  @return        none
 
   @par           Scaling and Overflow Behavior
                    The function is implemented using an internal 64-bit accumulator.
@@ -57,7 +58,7 @@
                    Finally, the 18.46 accumulator is right shifted by 15 bits to yield a 1.31 format value.
  */
 #if defined(ARM_MATH_MVEI) && !defined(ARM_MATH_AUTOVECTORIZE)
-ARM_DSP_ATTRIBUTE void arm_std_q31(
+void arm_std_q31(
   const q31_t * pSrc,
         uint32_t blockSize,
         q31_t * pResult)
@@ -68,7 +69,7 @@ ARM_DSP_ATTRIBUTE void arm_std_q31(
     arm_sqrt_q31(var, pResult);
 }
 #else
-ARM_DSP_ATTRIBUTE void arm_std_q31(
+void arm_std_q31(
   const q31_t * pSrc,
         uint32_t blockSize,
         q31_t * pResult)

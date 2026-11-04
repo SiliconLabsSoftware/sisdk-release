@@ -64,7 +64,7 @@
 
 #include "arm_helium_utils.h"
 #include "arm_vec_math.h"
-ARM_DSP_ATTRIBUTE float16_t arm_euclidean_distance_f16(const float16_t *pA,const float16_t *pB, uint32_t blockSize)
+float16_t arm_euclidean_distance_f16(const float16_t *pA,const float16_t *pB, uint32_t blockSize)
 {
     uint32_t        blkCnt;
     float16_t       tmp;
@@ -105,7 +105,7 @@ ARM_DSP_ATTRIBUTE float16_t arm_euclidean_distance_f16(const float16_t *pA,const
 }
 
 #else
-ARM_DSP_ATTRIBUTE float16_t arm_euclidean_distance_f16(const float16_t *pA,const float16_t *pB, uint32_t blockSize)
+float16_t arm_euclidean_distance_f16(const float16_t *pA,const float16_t *pB, uint32_t blockSize)
 {
    _Float16 accum=0.0f,tmp;
    float16_t result;
@@ -113,7 +113,7 @@ ARM_DSP_ATTRIBUTE float16_t arm_euclidean_distance_f16(const float16_t *pA,const
    while(blockSize > 0)
    {
       tmp = (_Float16)*pA++ - (_Float16)*pB++;
-      accum += ARM_SQ(tmp);
+      accum += SQ(tmp);
       blockSize --;
    }
    arm_sqrt_f16(accum,&result);

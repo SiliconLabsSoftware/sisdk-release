@@ -39,7 +39,7 @@
 
 namespace ot {
 
-UptimeTracker::UptimeTracker(Instance &aInstance)
+Uptime::Uptime(Instance &aInstance)
     : InstanceLocator(aInstance)
     , mStartTime(TimerMilli::GetNow())
     , mOverflowCount(0)
@@ -48,7 +48,7 @@ UptimeTracker::UptimeTracker(Instance &aInstance)
     mTimer.FireAt(mStartTime + kTimerInterval);
 }
 
-UptimeMsec UptimeTracker::GetUptime(void) const
+uint64_t Uptime::GetUptime(void) const
 {
     TimeMilli now           = TimerMilli::GetNow();
     uint32_t  overflowCount = mOverflowCount;
@@ -75,15 +75,19 @@ UptimeMsec UptimeTracker::GetUptime(void) const
     // lower 32 bits (which is always correct even under the corner
     // case where the `HandleTimer()` is not yet handled).
 
-    return (static_cast<UptimeMsec>(overflowCount) << 32) + (now - mStartTime);
+    return (static_cast<uint64_t>(overflowCount) << 32) + (now - mStartTime);
 }
 
-UptimeSec UptimeTracker::GetUptimeInSeconds(void) const
+void Uptime::GetUptime(char *aBuffer, uint16_t aSize) const
 {
-    return static_cast<UptimeSec>(GetUptime() / Time::kOneSecondInMsec);
+    StringWriter writer(aBuffer, aSize);
+
+    UptimeToString(GetUptime(), writer, /* aIncludeMsec */ true);
 }
 
-void UptimeTracker::HandleTimer(void)
+uint32_t Uptime::GetUptimeInSeconds(void) const { return MsecToSec(GetUptime()); }
+
+void Uptime::HandleTimer(void)
 {
     if (mTimer.GetFireTime() == mStartTime)
     {
@@ -96,7 +100,7 @@ void UptimeTracker::HandleTimer(void)
 static uint16_t DivideAndGetRemainder(uint32_t &aDividend, uint32_t aDivisor)
 {
     // Returns the quotient of division `aDividend / aDivisor` and updates
-    // `aDividend` to the remainder
+    // `aDividend` to returns the remainder
 
     uint32_t quotient = aDividend / aDivisor;
 
@@ -105,15 +109,7 @@ static uint16_t DivideAndGetRemainder(uint32_t &aDividend, uint32_t aDivisor)
     return static_cast<uint16_t>(quotient);
 }
 
-UptimeString UptimeToString(UptimeMsec aUptime, UptimeStringFlags aFlags)
-{
-    UptimeString string;
-
-    UptimeToString(aUptime, string, aFlags);
-    return string;
-}
-
-void UptimeToString(UptimeMsec aUptime, StringWriter &aWriter, UptimeStringFlags aFlags)
+void Uptime::UptimeToString(uint64_t aUptime, StringWriter &aWriter, bool aIncludeMsec)
 {
     uint64_t days = aUptime / Time::kOneDayInMsec;
     uint32_t remainder;
@@ -132,14 +128,9 @@ void UptimeToString(UptimeMsec aUptime, StringWriter &aWriter, UptimeStringFlags
     minutes   = DivideAndGetRemainder(remainder, Time::kOneMinuteInMsec);
     seconds   = DivideAndGetRemainder(remainder, Time::kOneSecondInMsec);
 
-    if ((days > 0) || (hours > 0) || !(aFlags & kUptimeStringSkipHoursIfZero))
-    {
-        aWriter.Append("%02u:", hours);
-    }
+    aWriter.Append("%02u:%02u:%02u", hours, minutes, seconds);
 
-    aWriter.Append("%02u:%02u", minutes, seconds);
-
-    if (aFlags & kUptimeStringIncludeMsec)
+    if (aIncludeMsec)
     {
         aWriter.Append(".%03u", static_cast<uint16_t>(remainder));
     }

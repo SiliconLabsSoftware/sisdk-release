@@ -13,9 +13,11 @@ root_path: platform_core/platform/common
 provides:
 - name: toolchain_iar_standard
 - name: toolchain_linker_type
-- name: toolchain_standard
-requires:
-- name: toolchain_iar_standard_impl
+template_file:
+- path: toolchain/cortexm/iar/s2/linkerfile.icf.jinja
+  condition: [device_cortexm, device_series_2]
+- path: toolchain/cortexm/iar/s30/linkerfile.icf.jinja
+  condition: [device_cortexm, device_generic_family_sixx301]
 toolchain_settings:
 - option: linkerfile
   value: autogen/linkerfile.icf

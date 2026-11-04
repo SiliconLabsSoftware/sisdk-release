@@ -31,8 +31,8 @@
  *   This file includes definitions for tasklets and the tasklet scheduler.
  */
 
-#ifndef OT_CORE_COMMON_TASKLET_HPP_
-#define OT_CORE_COMMON_TASKLET_HPP_
+#ifndef TASKLET_HPP_
+#define TASKLET_HPP_
 
 #include "openthread-core-config.h"
 
@@ -211,4 +211,4 @@ private:
 
 } // namespace ot
 
-#endif // OT_CORE_COMMON_TASKLET_HPP_
+#endif // TASKLET_HPP_

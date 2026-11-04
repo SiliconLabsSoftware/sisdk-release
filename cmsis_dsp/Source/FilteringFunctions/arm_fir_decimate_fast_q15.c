@@ -43,6 +43,7 @@
   @param[in]     pSrc       points to the block of input data
   @param[out]    pDst       points to the block of output data
   @param[in]     blockSize  number of input samples to process per call
+  @return        none
 
   @par           Scaling and Overflow Behavior
                    This fast version uses a 32-bit accumulator with 2.30 format.
@@ -58,7 +59,7 @@
 
 #if defined (ARM_MATH_DSP)
 
-ARM_DSP_ATTRIBUTE void arm_fir_decimate_fast_q15(
+void arm_fir_decimate_fast_q15(
   const arm_fir_decimate_instance_q15 * S,
   const q15_t * pSrc,
         q15_t * pDst,
@@ -304,7 +305,7 @@ ARM_DSP_ATTRIBUTE void arm_fir_decimate_fast_q15(
 
 #else /* #if defined (ARM_MATH_DSP) */
 
-ARM_DSP_ATTRIBUTE void arm_fir_decimate_fast_q15(
+void arm_fir_decimate_fast_q15(
   const arm_fir_decimate_instance_q15 * S,
   const q15_t * pSrc,
         q15_t * pDst,

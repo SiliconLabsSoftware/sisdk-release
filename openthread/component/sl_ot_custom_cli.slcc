@@ -1,7 +1,7 @@
 id: sl_ot_custom_cli
 label: SL Custom CLI
 package: openthread
-category: OpenThread|CLI
+category: OpenThread
 quality: production
 description: This component adds SL CLI commands.
 ui_hints:

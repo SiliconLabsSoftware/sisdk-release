@@ -31,8 +31,8 @@
  *   This file includes definitions for generating and processing MLE TLVs.
  */
 
-#ifndef OT_CORE_THREAD_MLE_TLVS_HPP_
-#define OT_CORE_THREAD_MLE_TLVS_HPP_
+#ifndef MLE_TLVS_HPP_
+#define MLE_TLVS_HPP_
 
 #include "openthread-core-config.h"
 
@@ -229,6 +229,8 @@ typedef UintTlvInfo<Tlv::kCslTimeout, uint32_t> CslTimeoutTlv;
  */
 typedef UintTlvInfo<Tlv::kXtalAccuracy, uint16_t> XtalAccuracyTlv;
 
+#if !OPENTHREAD_CONFIG_MLE_LONG_ROUTES_ENABLE
+
 /**
  * Implements Route TLV generation and parsing.
  */
@@ -254,31 +256,36 @@ public:
      *
      * @returns The Router ID Sequence value.
      */
-    uint8_t GetRouterIdSequence(void) const { return mRouterIdMask.GetSequence(); }
+    uint8_t GetRouterIdSequence(void) const { return mRouterIdSequence; }
+
+    /**
+     * Sets the Router ID Sequence value.
+     *
+     * @param[in]  aSequence  The Router ID Sequence value.
+     */
+    void SetRouterIdSequence(uint8_t aSequence) { mRouterIdSequence = aSequence; }
 
     /**
      * Gets the Router ID Mask.
-     *
-     * @returns The Router ID Mask.
      */
-    const RouterIdMask &GetRouterIdMask(void) const { return mRouterIdMask; }
+    const RouterIdSet &GetRouterIdMask(void) const { return mRouterIdMask; }
 
     /**
-     * Gets the Router ID Mask.
+     * Sets the Router ID Mask.
      *
-     * @returns The Router ID Mask.
+     * @param[in]  aRouterIdSet The Router ID Mask to set.
      */
-    RouterIdMask &GetRouterIdMask(void) { return mRouterIdMask; }
+    void SetRouterIdMask(const RouterIdSet &aRouterIdSet) { mRouterIdMask = aRouterIdSet; }
 
     /**
      * Indicates whether or not a Router ID bit is set.
      *
-     * @param[in]  aRouterId  The Router ID.
+     * @param[in]  aRouterId  The Router ID bit.
      *
      * @retval TRUE   If the Router ID bit is set.
      * @retval FALSE  If the Router ID bit is not set.
      */
-    bool IsRouterIdSet(uint8_t aRouterId) const { return mRouterIdMask.IsAllocated(aRouterId); }
+    bool IsRouterIdSet(uint8_t aRouterId) const { return mRouterIdMask.Contains(aRouterId); }
 
     /**
      * Indicates whether the `RouteTlv` is a singleton, i.e., only one router is allocated.
@@ -286,35 +293,21 @@ public:
      * @retval TRUE   It is a singleton.
      * @retval FALSE  It is not a singleton.
      */
-    bool IsSingleton(void) const { return IsValid() && (mRouterIdMask.DetermineAllocatedCount() <= 1); }
+    bool IsSingleton(void) const { return IsValid() && (mRouterIdMask.GetNumberOfAllocatedIds() <= 1); }
 
     /**
-     * Returns the number of Route Data entries in the Route TLV.
+     * Returns the Route Data Length value.
      *
-     * @returns The Route Data Entry Count.
+     * @returns The Route Data Length value.
      */
-    uint8_t GetRouteDataEntryCount(void) const
-    {
-#if !OPENTHREAD_CONFIG_MLE_LONG_ROUTES_ENABLE
-        return GetLength() - sizeof(mRouterIdMask);
-#else
-        return (GetLength() - sizeof(mRouterIdMask)) * 2 / 3;
-#endif
-    }
+    uint8_t GetRouteDataLength(void) const { return GetLength() - sizeof(mRouterIdSequence) - sizeof(mRouterIdMask); }
 
     /**
-     * Sets the Route Data entry count.
+     * Sets the Route Data Length value.
      *
-     * @param[in]  aCount  The number of Route Data entries in the Route TLV.
+     * @param[in]  aLength  The Route Data Length value.
      */
-    void SetRouteDataEntryCount(uint8_t aCount)
-    {
-#if !OPENTHREAD_CONFIG_MLE_LONG_ROUTES_ENABLE
-        SetLength(sizeof(mRouterIdMask) + aCount);
-#else
-        SetLength(sizeof(mRouterIdMask) + aCount + (aCount + 1) / 2);
-#endif
-    }
+    void SetRouteDataLength(uint8_t aLength) { SetLength(sizeof(mRouterIdSequence) + sizeof(mRouterIdMask) + aLength); }
 
     /**
      * Returns the Route Cost value for a given Router index.
@@ -323,14 +316,7 @@ public:
      *
      * @returns The Route Cost value for a given Router index.
      */
-    uint8_t GetRouteCost(uint8_t aRouterIndex) const
-    {
-#if !OPENTHREAD_CONFIG_MLE_LONG_ROUTES_ENABLE
-        return ReadBits<uint8_t, kRouteCostMask>(mRouteData[aRouterIndex]);
-#else
-        return static_cast<uint8_t>(ReadBits<uint16_t, kRouteCostMask>(ReadEntry(aRouterIndex)));
-#endif
-    }
+    uint8_t GetRouteCost(uint8_t aRouterIndex) const { return mRouteData[aRouterIndex] & kRouteCostMask; }
 
     /**
      * Returns the Link Quality In value for a given Router index.
@@ -341,11 +327,7 @@ public:
      */
     LinkQuality GetLinkQualityIn(uint8_t aRouterIndex) const
     {
-#if !OPENTHREAD_CONFIG_MLE_LONG_ROUTES_ENABLE
-        return static_cast<LinkQuality>(ReadBits<uint8_t, kLinkQualityInMask>(mRouteData[aRouterIndex]));
-#else
-        return static_cast<LinkQuality>(ReadBits<uint16_t, kLinkQualityInMask>(ReadEntry(aRouterIndex)));
-#endif
+        return static_cast<LinkQuality>((mRouteData[aRouterIndex] & kLinkQualityInMask) >> kLinkQualityInOffset);
     }
 
     /**
@@ -357,11 +339,7 @@ public:
      */
     LinkQuality GetLinkQualityOut(uint8_t aRouterIndex) const
     {
-#if !OPENTHREAD_CONFIG_MLE_LONG_ROUTES_ENABLE
-        return static_cast<LinkQuality>(ReadBits<uint8_t, kLinkQualityOutMask>(mRouteData[aRouterIndex]));
-#else
-        return static_cast<LinkQuality>(ReadBits<uint16_t, kLinkQualityOutMask>(ReadEntry(aRouterIndex)));
-#endif
+        return static_cast<LinkQuality>((mRouteData[aRouterIndex] & kLinkQualityOutMask) >> kLinkQualityOutOffset);
     }
 
     /**
@@ -374,116 +352,288 @@ public:
      */
     void SetRouteData(uint8_t aRouterIndex, LinkQuality aLinkQualityIn, LinkQuality aLinkQualityOut, uint8_t aRouteCost)
     {
-#if !OPENTHREAD_CONFIG_MLE_LONG_ROUTES_ENABLE
-        mRouteData[aRouterIndex] = 0;
-
-        WriteBits<uint8_t, kLinkQualityInMask>(mRouteData[aRouterIndex], aLinkQualityIn);
-        WriteBits<uint8_t, kLinkQualityOutMask>(mRouteData[aRouterIndex], aLinkQualityOut);
-        WriteBits<uint8_t, kRouteCostMask>(mRouteData[aRouterIndex], aRouteCost);
-#else
-        uint16_t data = 0;
-
-        WriteBits<uint16_t, kLinkQualityOutMask>(data, aLinkQualityOut);
-        WriteBits<uint16_t, kLinkQualityInMask>(data, aLinkQualityIn);
-        WriteBits<uint16_t, kRouteCostMask>(data, aRouteCost);
-
-        WriteEntry(aRouterIndex, data);
-#endif
+        mRouteData[aRouterIndex] = (((aLinkQualityIn << kLinkQualityInOffset) & kLinkQualityInMask) |
+                                    ((aLinkQualityOut << kLinkQualityOutOffset) & kLinkQualityOutMask) |
+                                    ((aRouteCost << kRouteCostOffset) & kRouteCostMask));
     }
 
 private:
-#if !OPENTHREAD_CONFIG_MLE_LONG_ROUTES_ENABLE
-    //   7   6   5   4   3   2   1   0
-    // +---+---+---+---+---+---+---+---+
-    // | LQOut | LQIn  |  Route Cost   |
-    // +---+---+---+---+---+---+---+---+
+    static constexpr uint8_t kLinkQualityOutOffset = 6;
+    static constexpr uint8_t kLinkQualityOutMask   = 3 << kLinkQualityOutOffset;
+    static constexpr uint8_t kLinkQualityInOffset  = 4;
+    static constexpr uint8_t kLinkQualityInMask    = 3 << kLinkQualityInOffset;
+    static constexpr uint8_t kRouteCostOffset      = 0;
+    static constexpr uint8_t kRouteCostMask        = 0xf << kRouteCostOffset;
 
-    static constexpr uint8_t kLinkQualityOutMask = 0x03 << 6;
-    static constexpr uint8_t kLinkQualityInMask  = 0x03 << 4;
-    static constexpr uint8_t kRouteCostMask      = 0x0f << 0;
-
-    static constexpr uint16_t kMaxRouteDataSize = kMaxRouterId + 1;
-#else
-    // Under `LOG_ROUTES` feature, Route Data is 12 bits per route
-    // (1.5 bytes). The first 4 bits are link qualities (out/in),
-    // remaining 8 bits are for the route cost. The even and odd
-    // entries are staggered.
-
-    static constexpr uint16_t kEvenEntryMask = 0xfff << 4;
-    static constexpr uint16_t kOddEntryMask  = 0xfff << 0;
-
-    static constexpr uint16_t kLinkQualityOutMask = 0x03 << 10;
-    static constexpr uint16_t kLinkQualityInMask  = 0x03 << 8;
-    static constexpr uint16_t kRouteCostMask      = 0xff << 0;
-
-    static constexpr uint16_t kMaxRouteDataSize = kMaxRouterId + 1 + kMaxRouterId / 2 + 1;
-
-    uint16_t ReadEntry(uint8_t aRouterIndex) const
-    {
-        uint16_t data;
-        uint16_t offset = (aRouterIndex + aRouterIndex / 2);
-
-        if (aRouterIndex & 0x1)
-        {
-            data = ReadBits<uint16_t, kOddEntryMask>(BigEndian::ReadUint16(&mRouteData[offset]));
-        }
-        else
-        {
-            data = ReadBits<uint16_t, kEvenEntryMask>(BigEndian::ReadUint16(&mRouteData[offset]));
-        }
-
-        return data;
-    }
-
-    void WriteEntry(uint8_t aRouterIndex, uint16_t aData)
-    {
-        uint16_t offset = (aRouterIndex + aRouterIndex / 2);
-        uint16_t existing;
-
-        existing = BigEndian::ReadUint16(&mRouteData[offset]);
-
-        if (aRouterIndex & 0x1)
-        {
-            WriteBits<uint16_t, kOddEntryMask>(existing, aData);
-        }
-        else
-        {
-            WriteBits<uint16_t, kEvenEntryMask>(existing, aData);
-        }
-
-        BigEndian::WriteUint16(existing, &mRouteData[offset]);
-    }
-#endif // OPENTHREAD_CONFIG_MLE_LONG_ROUTES_ENABLE
-
-    RouterIdMask mRouterIdMask;
-    uint8_t      mRouteData[kMaxRouteDataSize];
+    uint8_t     mRouterIdSequence;
+    RouterIdSet mRouterIdMask;
+    uint8_t     mRouteData[kMaxRouterId + 1];
 } OT_TOOL_PACKED_END;
 
+#else // OPENTHREAD_CONFIG_MLE_LONG_ROUTES_ENABLE
+
 /**
- * Represents Leader Data TLV value.
+ * Implements Route TLV generation and parsing.
  */
 OT_TOOL_PACKED_BEGIN
-class LeaderDataTlvValue
+class RouteTlv : public Tlv, public TlvInfo<Tlv::kRoute>
 {
 public:
     /**
-     * Default constructor.
+     * Initializes the TLV.
      */
-    LeaderDataTlvValue(void) = default;
+    void Init(void)
+    {
+        SetType(kRoute);
+        SetLength(sizeof(*this) - sizeof(Tlv));
+    }
 
     /**
-     * Initializes the `LeaderDataTlvValue` from a given `LeaderData`.
+     * Indicates whether or not the TLV appears to be well-formed.
      *
-     * @param[in] aLeaderData  The `LeaderData` info to use for initialization.
+     * @retval TRUE   If the TLV appears to be well-formed.
+     * @retval FALSE  If the TLV does not appear to be well-formed.
      */
-    explicit LeaderDataTlvValue(const LeaderData &aLeaderData);
+    bool IsValid(void) const { return GetLength() >= sizeof(mRouterIdSequence) + sizeof(mRouterIdMask); }
 
     /**
-     * Gets the Leader Data info from TLV value.
+     * Returns the Router ID Sequence value.
+     *
+     * @returns The Router ID Sequence value.
+     */
+    uint8_t GetRouterIdSequence(void) const { return mRouterIdSequence; }
+
+    /**
+     * Sets the Router ID Sequence value.
+     *
+     * @param[in]  aSequence  The Router ID Sequence value.
+     */
+    void SetRouterIdSequence(uint8_t aSequence) { mRouterIdSequence = aSequence; }
+
+    /**
+     * Gets the Router ID Mask.
+     */
+    const RouterIdSet &GetRouterIdMask(void) const { return mRouterIdMask; }
+
+    /**
+     * Sets the Router ID Mask.
+     *
+     * @param[in]  aRouterIdSet The Router ID Mask to set.
+     */
+    void SetRouterIdMask(const RouterIdSet &aRouterIdSet) { mRouterIdMask = aRouterIdSet; }
+
+    /**
+     * Indicates whether or not a Router ID bit is set.
+     *
+     * @param[in]  aRouterId  The Router ID.
+     *
+     * @retval TRUE   If the Router ID bit is set.
+     * @retval FALSE  If the Router ID bit is not set.
+     */
+    bool IsRouterIdSet(uint8_t aRouterId) const { return mRouterIdMask.Contains(aRouterId); }
+
+    /**
+     * Indicates whether the `RouteTlv` is a singleton, i.e., only one router is allocated.
+     *
+     * @retval TRUE   It is a singleton.
+     * @retval FALSE  It is not a singleton.
+     */
+    bool IsSingleton(void) const { return IsValid() && (mRouterIdMask.GetNumberOfAllocatedIds() <= 1); }
+
+    /**
+     * Sets the Router ID bit.
+     *
+     * @param[in]  aRouterId  The Router ID bit to set.
+     */
+    void SetRouterId(uint8_t aRouterId) { mRouterIdMask.Add(aRouterId); }
+
+    /**
+     * Returns the Route Data Length value.
+     *
+     * @returns The Route Data Length value in bytes
+     */
+    uint8_t GetRouteDataLength(void) const { return GetLength() - sizeof(mRouterIdSequence) - sizeof(mRouterIdMask); }
+
+    /**
+     * Sets the Route Data Length value.
+     *
+     * @param[in]  aLength  The Route Data Length value in number of router entries
+     */
+    void SetRouteDataLength(uint8_t aLength)
+    {
+        SetLength(sizeof(mRouterIdSequence) + sizeof(mRouterIdMask) + aLength + (aLength + 1) / 2);
+    }
+
+    /**
+     * Returns the Route Cost value for a given Router index.
+     *
+     * @param[in]  aRouterIndex  The Router index.
+     *
+     * @returns The Route Cost value for a given Router index.
+     */
+    uint8_t GetRouteCost(uint8_t aRouterIndex) const
+    {
+        if (aRouterIndex & 1)
+        {
+            return mRouteData[aRouterIndex + aRouterIndex / 2 + 1];
+        }
+        else
+        {
+            return static_cast<uint8_t>((mRouteData[aRouterIndex + aRouterIndex / 2] & kRouteCostMask)
+                                        << kOddEntryOffset) |
+                   ((mRouteData[aRouterIndex + aRouterIndex / 2 + 1] &
+                     static_cast<uint8_t>(kRouteCostMask << kOddEntryOffset)) >>
+                    kOddEntryOffset);
+        }
+    }
+
+    /**
+     * Returns the Link Quality In value for a given Router index.
+     *
+     * @param[in]  aRouterIndex  The Router index.
+     *
+     * @returns The Link Quality In value for a given Router index.
+     */
+    LinkQuality GetLinkQualityIn(uint8_t aRouterIndex) const
+    {
+        int offset = ((aRouterIndex & 1) ? kOddEntryOffset : 0);
+        return static_cast<LinkQuality>(
+            (mRouteData[aRouterIndex + aRouterIndex / 2] & (kLinkQualityInMask >> offset)) >>
+            (kLinkQualityInOffset - offset));
+    }
+
+    /**
+     * Returns the Link Quality Out value for a given Router index.
+     *
+     * @param[in]  aRouterIndex  The Router index.
+     *
+     * @returns The Link Quality Out value for a given Router index.
+     */
+    LinkQuality GetLinkQualityOut(uint8_t aRouterIndex) const
+    {
+        int offset = ((aRouterIndex & 1) ? kOddEntryOffset : 0);
+        return static_cast<LinkQuality>(
+            (mRouteData[aRouterIndex + aRouterIndex / 2] & (kLinkQualityOutMask >> offset)) >>
+            (kLinkQualityOutOffset - offset));
+    }
+
+    /**
+     * Sets the Route Data (Link Quality In/Out and Route Cost) for a given Router index.
+     *
+     * @param[in]  aRouterIndex    The Router index.
+     * @param[in]  aLinkQualityIn  The Link Quality In value.
+     * @param[in]  aLinkQualityOut The Link Quality Out value.
+     * @param[in]  aRouteCost      The Route Cost value.
+     */
+    void SetRouteData(uint8_t aRouterIndex, LinkQuality aLinkQualityIn, LinkQuality aLinkQualityOut, uint8_t aRouteCost)
+    {
+        SetLinkQualityIn(aRouterIndex, aLinkQualityIn);
+        SetLinkQualityOut(aRouterIndex, aLinkQualityOut);
+        SetRouteCost(aRouterIndex, aRouteCost);
+    }
+
+private:
+    static constexpr uint8_t kLinkQualityOutOffset = 6;
+    static constexpr uint8_t kLinkQualityOutMask   = 3 << kLinkQualityOutOffset;
+    static constexpr uint8_t kLinkQualityInOffset  = 4;
+    static constexpr uint8_t kLinkQualityInMask    = 3 << kLinkQualityInOffset;
+    static constexpr uint8_t kRouteCostOffset      = 0;
+    static constexpr uint8_t kRouteCostMask        = 0xf << kRouteCostOffset;
+    static constexpr uint8_t kOddEntryOffset       = 4;
+
+    void SetRouteCost(uint8_t aRouterIndex, uint8_t aRouteCost)
+    {
+        if (aRouterIndex & 1)
+        {
+            mRouteData[aRouterIndex + aRouterIndex / 2 + 1] = aRouteCost;
+        }
+        else
+        {
+            mRouteData[aRouterIndex + aRouterIndex / 2] =
+                (mRouteData[aRouterIndex + aRouterIndex / 2] & ~kRouteCostMask) |
+                ((aRouteCost >> kOddEntryOffset) & kRouteCostMask);
+            mRouteData[aRouterIndex + aRouterIndex / 2 + 1] = static_cast<uint8_t>(
+                (mRouteData[aRouterIndex + aRouterIndex / 2 + 1] & ~(kRouteCostMask << kOddEntryOffset)) |
+                ((aRouteCost & kRouteCostMask) << kOddEntryOffset));
+        }
+    }
+
+    void SetLinkQualityIn(uint8_t aRouterIndex, uint8_t aLinkQuality)
+    {
+        int offset = ((aRouterIndex & 1) ? kOddEntryOffset : 0);
+        mRouteData[aRouterIndex + aRouterIndex / 2] =
+            (mRouteData[aRouterIndex + aRouterIndex / 2] & ~(kLinkQualityInMask >> offset)) |
+            ((aLinkQuality << (kLinkQualityInOffset - offset)) & (kLinkQualityInMask >> offset));
+    }
+
+    void SetLinkQualityOut(uint8_t aRouterIndex, LinkQuality aLinkQuality)
+    {
+        int offset = ((aRouterIndex & 1) ? kOddEntryOffset : 0);
+        mRouteData[aRouterIndex + aRouterIndex / 2] =
+            (mRouteData[aRouterIndex + aRouterIndex / 2] & ~(kLinkQualityOutMask >> offset)) |
+            ((aLinkQuality << (kLinkQualityOutOffset - offset)) & (kLinkQualityOutMask >> offset));
+    }
+
+    uint8_t     mRouterIdSequence;
+    RouterIdSet mRouterIdMask;
+    // Since we do hold 12 (compressible to 11) bits of data per router, each entry occupies 1.5 bytes,
+    // consecutively. First 4 bits are link qualities, remaining 8 bits are route cost.
+    uint8_t mRouteData[kMaxRouterId + 1 + kMaxRouterId / 2 + 1];
+} OT_TOOL_PACKED_END;
+
+#endif // OPENTHREAD_CONFIG_MLE_LONG_ROUTES_ENABLE
+
+/**
+ * Implements Leader Data TLV generation and parsing.
+ */
+OT_TOOL_PACKED_BEGIN
+class LeaderDataTlv : public Tlv, public TlvInfo<Tlv::kLeaderData>
+{
+public:
+    /**
+     * Initializes the TLV.
+     */
+    void Init(void)
+    {
+        SetType(kLeaderData);
+        SetLength(sizeof(*this) - sizeof(Tlv));
+    }
+
+    /**
+     * Indicates whether or not the TLV appears to be well-formed.
+     *
+     * @retval TRUE   If the TLV appears to be well-formed.
+     * @retval FALSE  If the TLV does not appear to be well-formed.
+     */
+    bool IsValid(void) const { return GetLength() >= sizeof(*this) - sizeof(Tlv); }
+
+    /**
+     * Gets the Leader Data info from TLV.
      *
      * @param[out] aLeaderData   A reference to output Leader Data info.
      */
-    void Get(LeaderData &aLeaderData) const;
+    void Get(LeaderData &aLeaderData) const
+    {
+        aLeaderData.SetPartitionId(BigEndian::HostSwap32(mPartitionId));
+        aLeaderData.SetWeighting(mWeighting);
+        aLeaderData.SetDataVersion(mDataVersion);
+        aLeaderData.SetStableDataVersion(mStableDataVersion);
+        aLeaderData.SetLeaderRouterId(mLeaderRouterId);
+    }
+
+    /**
+     * Sets the Leader Data.
+     *
+     * @param[in] aLeaderData   A Leader Data.
+     */
+    void Set(const LeaderData &aLeaderData)
+    {
+        mPartitionId       = BigEndian::HostSwap32(aLeaderData.GetPartitionId());
+        mWeighting         = aLeaderData.GetWeighting();
+        mDataVersion       = aLeaderData.GetDataVersion(NetworkData::kFullSet);
+        mStableDataVersion = aLeaderData.GetDataVersion(NetworkData::kStableSubset);
+        mLeaderRouterId    = aLeaderData.GetLeaderRouterId();
+    }
 
 private:
     uint32_t mPartitionId;
@@ -492,11 +642,6 @@ private:
     uint8_t  mStableDataVersion;
     uint8_t  mLeaderRouterId;
 } OT_TOOL_PACKED_END;
-
-/**
- * Defines Leader Data TLV constants and types.
- */
-typedef SimpleTlvInfo<Tlv::kLeaderData, LeaderDataTlvValue> LeaderDataTlv;
 
 /**
  * Implements Scan Mask TLV generation and parsing.
@@ -529,54 +674,206 @@ public:
 };
 
 /**
- * Represents a Connectivity TLV value.
+ * Implements Connectivity TLV generation and parsing.
  */
 OT_TOOL_PACKED_BEGIN
-class ConnectivityTlvValue
+class ConnectivityTlv : public Tlv, public TlvInfo<Tlv::kConnectivity>
 {
 public:
     /**
-     * Initializes the Connectivity TLV value from a given `Connectivity` object.
-     *
-     * @param[in] aConnectivity   The `Connectivity` to use for initialization.
+     * Initializes the TLV.
      */
-    void InitFrom(const Connectivity &aConnectivity);
+    void Init(void)
+    {
+        SetType(kConnectivity);
+        SetLength(sizeof(*this) - sizeof(Tlv));
+    }
 
     /**
-     * Gets the connectivity information from the TLV value.
+     * Indicates whether or not the TLV appears to be well-formed.
      *
-     * @param[out] aConnectivity  A reference to a `Connectivity` object to output the information.
+     * @retval TRUE   If the TLV appears to be well-formed.
+     * @retval FALSE  If the TLV does not appear to be well-formed.
      */
-    void GetConnectivity(Connectivity &aConnectivity) const;
+    bool IsValid(void) const
+    {
+        return IsSedBufferingIncluded() ||
+               (GetLength() == sizeof(*this) - sizeof(Tlv) - sizeof(mSedBufferSize) - sizeof(mSedDatagramCount));
+    }
 
     /**
-     * Parses a Connectivity TLV value from a given message.
+     * Indicates whether or not the sed buffer size and datagram count are included.
      *
-     * The SED Buffer Size and Datagram Count fields are optional in the Connectivity TLV. If not present in the
-     * message, this method populates them with their default minimum values defined by Thread specification.
-     *
-     * @param[in] aMessage        The message to parse from.
-     * @param[in] aOffsetRange    The offset range within the message containing the TLV value.
-     *
-     * @retval kErrorNone   Successfully parsed the TLV value.
-     * @retval kErrorParse  Failed to parse the TLV value from the message.
+     * @retval TRUE   If the sed buffer size and datagram count are included.
+     * @retval FALSE  If the sed buffer size and datagram count are not included.
      */
-    Error ParseFrom(const Message &aMessage, const OffsetRange &aOffsetRange);
+    bool IsSedBufferingIncluded(void) const { return GetLength() >= sizeof(*this) - sizeof(Tlv); }
+
+    /**
+     * Returns the Parent Priority value.
+     *
+     * @returns The Parent Priority value.
+     */
+    int8_t GetParentPriority(void) const;
+
+    /**
+     * Sets the Parent Priority value.
+     *
+     * @param[in] aParentPriority  The Parent Priority value.
+     */
+    void SetParentPriority(int8_t aParentPriority);
+
+    /**
+     * Returns the Link Quality 3 value.
+     *
+     * @returns The Link Quality 3 value.
+     */
+    uint8_t GetLinkQuality3(void) const { return mLinkQuality3; }
+
+    /**
+     * Sets the Link Quality 3 value.
+     *
+     * @param[in]  aLinkQuality  The Link Quality 3 value.
+     */
+    void SetLinkQuality3(uint8_t aLinkQuality) { mLinkQuality3 = aLinkQuality; }
+
+    /**
+     * Returns the Link Quality 2 value.
+     *
+     * @returns The Link Quality 2 value.
+     */
+    uint8_t GetLinkQuality2(void) const { return mLinkQuality2; }
+
+    /**
+     * Sets the Link Quality 2 value.
+     *
+     * @param[in]  aLinkQuality  The Link Quality 2 value.
+     */
+    void SetLinkQuality2(uint8_t aLinkQuality) { mLinkQuality2 = aLinkQuality; }
+
+    /**
+     * Sets the Link Quality 1 value.
+     *
+     * @returns The Link Quality 1 value.
+     */
+    uint8_t GetLinkQuality1(void) const { return mLinkQuality1; }
+
+    /**
+     * Sets the Link Quality 1 value.
+     *
+     * @param[in]  aLinkQuality  The Link Quality 1 value.
+     */
+    void SetLinkQuality1(uint8_t aLinkQuality) { mLinkQuality1 = aLinkQuality; }
+
+    /**
+     * Increments the Link Quality N field in TLV for a given Link Quality N (1,2,3).
+     *
+     * The Link Quality N field specifies the number of neighboring router devices with which the sender shares a link
+     * of quality N.
+     *
+     * @param[in] aLinkQuality  The Link Quality N (1,2,3) field to update.
+     */
+    void IncrementLinkQuality(LinkQuality aLinkQuality);
+
+    /**
+     * Sets the Active Routers value.
+     *
+     * @returns The Active Routers value.
+     */
+    uint8_t GetActiveRouters(void) const { return mActiveRouters; }
+
+    /**
+     * Indicates whether or not the partition is a singleton based on Active Routers value.
+     *
+     * @retval TRUE   The partition is a singleton.
+     * @retval FALSE  The partition is not a singleton.
+     */
+    bool IsSingleton(void) const { return (mActiveRouters <= 1); }
+
+    /**
+     * Sets the Active Routers value.
+     *
+     * @param[in]  aActiveRouters  The Active Routers value.
+     */
+    void SetActiveRouters(uint8_t aActiveRouters) { mActiveRouters = aActiveRouters; }
+
+    /**
+     * Returns the Leader Cost value.
+     *
+     * @returns The Leader Cost value.
+     */
+    uint8_t GetLeaderCost(void) const { return mLeaderCost; }
+
+    /**
+     * Sets the Leader Cost value.
+     *
+     * @param[in]  aCost  The Leader Cost value.
+     */
+    void SetLeaderCost(uint8_t aCost) { mLeaderCost = aCost; }
+
+    /**
+     * Returns the ID Sequence value.
+     *
+     * @returns The ID Sequence value.
+     */
+    uint8_t GetIdSequence(void) const { return mIdSequence; }
+
+    /**
+     * Sets the ID Sequence value.
+     *
+     * @param[in]  aSequence  The ID Sequence value.
+     */
+    void SetIdSequence(uint8_t aSequence) { mIdSequence = aSequence; }
+
+    /**
+     * Returns the SED Buffer Size value.
+     *
+     * @returns The SED Buffer Size value.
+     */
+    uint16_t GetSedBufferSize(void) const
+    {
+        uint16_t buffersize = OPENTHREAD_CONFIG_DEFAULT_SED_BUFFER_SIZE;
+
+        if (IsSedBufferingIncluded())
+        {
+            buffersize = BigEndian::HostSwap16(mSedBufferSize);
+        }
+        return buffersize;
+    }
+
+    /**
+     * Sets the SED Buffer Size value.
+     *
+     * @param[in]  aSedBufferSize  The SED Buffer Size value.
+     */
+    void SetSedBufferSize(uint16_t aSedBufferSize) { mSedBufferSize = BigEndian::HostSwap16(aSedBufferSize); }
+
+    /**
+     * Returns the SED Datagram Count value.
+     *
+     * @returns The SED Datagram Count value.
+     */
+    uint8_t GetSedDatagramCount(void) const
+    {
+        uint8_t count = OPENTHREAD_CONFIG_DEFAULT_SED_DATAGRAM_COUNT;
+
+        if (IsSedBufferingIncluded())
+        {
+            count = mSedDatagramCount;
+        }
+        return count;
+    }
+
+    /**
+     * Sets the SED Datagram Count value.
+     *
+     * @param[in]  aSedDatagramCount  The SED Datagram Count value.
+     */
+    void SetSedDatagramCount(uint8_t aSedDatagramCount) { mSedDatagramCount = aSedDatagramCount; }
 
 private:
     static constexpr uint8_t kFlagsParentPriorityOffset = 6;
     static constexpr uint8_t kFlagsParentPriorityMask   = (3 << kFlagsParentPriorityOffset);
-
-    static constexpr uint8_t kMinSize = 7; // Exclude the optional `mSedBufferSize` and `mSedDatagramCount`.
-
-    // The default minimum values to use when the optional fields
-    // `mSedBufferSize`, `mSedDatagramCount` are not included. These
-    // numbers are from Thread Conformance Specification 1.4.1-dr3:
-    // "A Thread Router MUST be able to buffer at least one 1280-octet
-    // IPv6 datagram destined for an attached SED".
-
-    static constexpr uint16_t kMinSedBufferSize    = 1280;
-    static constexpr uint8_t  kMinSedDatagramCount = 1;
 
     uint8_t  mFlags;
     uint8_t  mLinkQuality3;
@@ -588,11 +885,6 @@ private:
     uint16_t mSedBufferSize;
     uint8_t  mSedDatagramCount;
 } OT_TOOL_PACKED_END;
-
-/**
- * Defines Connectivity TLV constants.
- */
-typedef TlvInfo<Tlv::kConnectivity> ConnectivityTlv;
 
 /**
  * Provides constants and methods for generation and parsing of Address Registration TLV.
@@ -743,12 +1035,29 @@ typedef SimpleTlvInfo<Tlv::kCslChannel, ChannelTlvValue> CslChannelTlv;
 typedef TlvInfo<Tlv::kTimeRequest> TimeRequestTlv;
 
 /**
- * Represents a Time Parameter TLV value.
+ * Implements Time Parameter TLV generation and parsing.
  */
 OT_TOOL_PACKED_BEGIN
-class TimeParameterTlvValue
+class TimeParameterTlv : public Tlv, public TlvInfo<Tlv::kTimeParameter>
 {
 public:
+    /**
+     * Initializes the TLV.
+     */
+    void Init(void)
+    {
+        SetType(kTimeParameter);
+        SetLength(sizeof(*this) - sizeof(Tlv));
+    }
+
+    /**
+     * Indicates whether or not the TLV appears to be well-formed.
+     *
+     * @retval TRUE   If the TLV appears to be well-formed.
+     * @retval FALSE  If the TLV does not appear to be well-formed.
+     */
+    bool IsValid(void) const { return GetLength() >= sizeof(*this) - sizeof(Tlv); }
+
     /**
      * Returns the time sync period.
      *
@@ -782,51 +1091,65 @@ private:
     uint16_t mXtalThreshold;
 } OT_TOOL_PACKED_END;
 
-/**
- * Defines Time Parameter TLV constants and types.
- */
-typedef SimpleTlvInfo<Tlv::kTimeParameter, TimeParameterTlvValue> TimeParameterTlv;
-
 #endif // OPENTHREAD_CONFIG_TIME_SYNC_ENABLE
 
 #if OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE || OPENTHREAD_CONFIG_MAC_CSL_TRANSMITTER_ENABLE
-
 /**
- * Represents CSL Clock Accuracy TLV value.
+ * Implements CSL Clock Accuracy TLV generation and parsing.
  */
 OT_TOOL_PACKED_BEGIN
-class CslClockAccuracyTlvValue
+class CslClockAccuracyTlv : public Tlv, public TlvInfo<Tlv::kCslClockAccuracy>
 {
 public:
     /**
-     * Default constructor.
+     * Initializes the TLV.
      */
-    CslClockAccuracyTlvValue(void) = default;
+    void Init(void)
+    {
+        SetType(kCslClockAccuracy);
+        SetLength(sizeof(*this) - sizeof(Tlv));
+    }
 
     /**
-     * Initializes the TLV value with given clock accuracy and uncertainty.
+     * Indicates whether or not the TLV appears to be well-formed.
      *
-     * @param[in] aClockAccuracy  The clock accuracy in ppm.
-     * @param[in] aUncertainty    The clock uncertainty in units of 10 us.
+     * @retval TRUE   If the TLV appears to be well-formed.
+     * @retval FALSE  If the TLV does not appear to be well-formed.
      */
-    CslClockAccuracyTlvValue(uint8_t aClockAccuracy, uint8_t aUncertainty);
+    bool IsValid(void) const { return GetLength() >= sizeof(*this) - sizeof(Tlv); }
 
     /**
-     * Gets the CSL clock accuracy and uncertainty values.
+     * Returns the CSL Clock Accuracy value.
      *
-     * @param[out] aAccuracy  A reference to a `Mac::CslAccuracy` to return the values.
+     * @returns The CSL Clock Accuracy value.
      */
-    void Get(Mac::CslAccuracy &aAccuracy) const;
+    uint8_t GetCslClockAccuracy(void) const { return mCslClockAccuracy; }
+
+    /**
+     * Sets the CSL Clock Accuracy value.
+     *
+     * @param[in]  aCslClockAccuracy  The CSL Clock Accuracy value.
+     */
+    void SetCslClockAccuracy(uint8_t aCslClockAccuracy) { mCslClockAccuracy = aCslClockAccuracy; }
+
+    /**
+     * Returns the Clock Uncertainty value.
+     *
+     * @returns The Clock Uncertainty value.
+     */
+    uint8_t GetCslUncertainty(void) const { return mCslUncertainty; }
+
+    /**
+     * Sets the CSL Uncertainty value.
+     *
+     * @param[in]  aCslUncertainty  The CSL Uncertainty value.
+     */
+    void SetCslUncertainty(uint8_t aCslUncertainty) { mCslUncertainty = aCslUncertainty; }
 
 private:
-    uint8_t mClockAccuracy;
-    uint8_t mUncertainty;
+    uint8_t mCslClockAccuracy;
+    uint8_t mCslUncertainty;
 } OT_TOOL_PACKED_END;
-
-/**
- * Defines CSL Clock Accuracy TLV constants and types.
- */
-typedef SimpleTlvInfo<Tlv::kCslClockAccuracy, CslClockAccuracyTlvValue> CslClockAccuracyTlv;
 
 #endif // OPENTHREAD_CONFIG_MAC_CSL_RECEIVER_ENABLE || OPENTHREAD_CONFIG_MAC_CSL_TRANSMITTER_ENABLE
 /**
@@ -837,4 +1160,4 @@ typedef SimpleTlvInfo<Tlv::kCslClockAccuracy, CslClockAccuracyTlvValue> CslClock
 
 } // namespace ot
 
-#endif // OT_CORE_THREAD_MLE_TLVS_HPP_
+#endif // MLE_TLVS_HPP_

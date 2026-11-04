@@ -39,6 +39,7 @@
   @param[in]     S             points to an instance of the Q31 DCT4 structure.
   @param[in]     pState        points to state buffer.
   @param[in,out] pInlineBuffer points to the in-place input and output buffer.
+  @return        none
 
   @par           Input an output formats
                    Input samples need to be downscaled by 1 bit to avoid saturations in the Q31 DCT process,
@@ -56,7 +57,7 @@
 
  */
 
-ARM_DSP_ATTRIBUTE void arm_dct4_q31(
+void arm_dct4_q31(
   const arm_dct4_instance_q31 * S,
         q31_t * pState,
         q31_t * pInlineBuffer)

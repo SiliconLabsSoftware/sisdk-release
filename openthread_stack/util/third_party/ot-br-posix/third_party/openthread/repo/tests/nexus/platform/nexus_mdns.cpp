@@ -60,14 +60,22 @@ void otPlatMdnsSendUnicast(otInstance *aInstance, otMessage *aMessage, const otP
 // Mdns
 
 Mdns::Mdns(void)
-    : mNode(nullptr)
-    , mEnabled(false)
+    : mEnabled(false)
 {
+    Ip6::Address             address;
+    Ip6::InterfaceIdentifier iid;
+
+    iid.GenerateRandom();
+    address.SetToLinkLocalAddress(iid);
+
+    SuccessOrQuit(mIfAddresses.PushBack(address));
 }
 
-void Mdns::Init(Node &aNode) { mNode = &aNode; }
-
-void Mdns::Reset(void) { mEnabled = false; }
+void Mdns::Reset(void)
+{
+    mEnabled = false;
+    mPendingTxList.Free();
+}
 
 Error Mdns::SetListeningEnabled(Instance &aInstance, bool aEnable, uint32_t aInfraIfIndex)
 {
@@ -88,7 +96,7 @@ exit:
 
 void Mdns::SendMulticast(Message &aMessage, uint32_t aInfraIfIndex)
 {
-    Ip6::Address multicastAddress;
+    PendingTx *pendingTx;
 
     if (aInfraIfIndex != kInfraIfIndex)
     {
@@ -96,8 +104,13 @@ void Mdns::SendMulticast(Message &aMessage, uint32_t aInfraIfIndex)
         ExitNow();
     }
 
-    GetMulticastAddress(multicastAddress);
-    mNode->mInfraIf.SendUdp(mNode->mInfraIf.GetLinkLocalAddress(), multicastAddress, kUdpPort, kUdpPort, aMessage);
+    pendingTx = PendingTx::Allocate();
+    VerifyOrQuit(pendingTx != nullptr);
+
+    pendingTx->mMessage.Reset(&aMessage);
+    pendingTx->mIsUnicast = false;
+
+    mPendingTxList.PushAfterTail(*pendingTx);
 
 exit:
     return;
@@ -105,14 +118,22 @@ exit:
 
 void Mdns::SendUnicast(Message &aMessage, const AddressInfo &aAddress)
 {
+    PendingTx *pendingTx;
+
     if (aAddress.mInfraIfIndex != kInfraIfIndex)
     {
         aMessage.Free();
         ExitNow();
     }
 
-    mNode->mInfraIf.SendUdp(mNode->mInfraIf.GetLinkLocalAddress(), AsCoreType(&aAddress.mAddress), kUdpPort,
-                            aAddress.mPort, aMessage);
+    pendingTx = PendingTx::Allocate();
+    VerifyOrQuit(pendingTx != nullptr);
+
+    pendingTx->mMessage.Reset(&aMessage);
+    pendingTx->mIsUnicast = true;
+    pendingTx->mAddress   = aAddress;
+
+    mPendingTxList.PushAfterTail(*pendingTx);
 
 exit:
     return;
@@ -122,28 +143,29 @@ void Mdns::SignalIfAddresses(Instance &aInstance)
 {
     otPlatMdnsHandleHostAddressRemoveAll(&aInstance, kInfraIfIndex);
 
-    for (const Ip6::Address &address : mNode->mInfraIf.GetAddresses())
+    for (const Ip6::Address &address : mIfAddresses)
     {
         otPlatMdnsHandleHostAddressEvent(&aInstance, &address, /* aAdded */ true, kInfraIfIndex);
     }
 }
 
-void Mdns::Receive(Instance &aInstance, Message &aMessage, bool aIsUnicast, const AddressInfo &aSenderAddress)
+void Mdns::Receive(Instance &aInstance, const PendingTx &aPendingTx, const AddressInfo &aSenderAddress)
 {
     Message *message;
 
     VerifyOrExit(mEnabled);
 
-    if (aIsUnicast)
+    if (aPendingTx.mIsUnicast)
     {
-        VerifyOrExit(aSenderAddress.mInfraIfIndex == kInfraIfIndex);
-        VerifyOrExit(aSenderAddress.mPort == kUdpPort);
+        VerifyOrExit(aPendingTx.mAddress.mInfraIfIndex == kInfraIfIndex);
+        VerifyOrExit(aPendingTx.mAddress.mPort == kUdpPort);
+        VerifyOrExit(mIfAddresses.Contains(AsCoreType(&aPendingTx.mAddress.mAddress)));
     }
 
-    message = aMessage.Clone<kNoReservedHeader>();
+    message = aPendingTx.mMessage->Clone();
     VerifyOrQuit(message != nullptr);
 
-    otPlatMdnsHandleReceive(&aInstance, message, aIsUnicast, &aSenderAddress);
+    otPlatMdnsHandleReceive(&aInstance, message, aPendingTx.mIsUnicast, &aSenderAddress);
 
 exit:
     return;
@@ -152,28 +174,10 @@ exit:
 void Mdns::GetAddress(AddressInfo &aAddress) const
 {
     ClearAllBytes(aAddress);
-    aAddress.mAddress      = mNode->mInfraIf.GetLinkLocalAddress();
+    aAddress.mAddress      = mIfAddresses[0];
     aAddress.mPort         = kUdpPort;
     aAddress.mInfraIfIndex = kInfraIfIndex;
 }
-
-void Mdns::HandleHostAddressEvent(const Ip6::Address &aAddress, bool aAdded)
-{
-    if (mEnabled)
-    {
-        otPlatMdnsHandleHostAddressEvent(&mNode->GetInstance(), &aAddress, aAdded, kInfraIfIndex);
-    }
-}
-
-void Mdns::HandleHostAddressRemoveAll(void)
-{
-    if (mEnabled)
-    {
-        otPlatMdnsHandleHostAddressRemoveAll(&mNode->GetInstance(), kInfraIfIndex);
-    }
-}
-
-void Mdns::GetMulticastAddress(Ip6::Address &aAddress) { SuccessOrQuit(aAddress.FromString("ff02::fb")); }
 
 } // namespace Nexus
 } // namespace ot

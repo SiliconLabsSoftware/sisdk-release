@@ -31,8 +31,8 @@
  *   This file includes definitions for locator class for OpenThread objects.
  */
 
-#ifndef OT_CORE_COMMON_LOCATOR_HPP_
-#define OT_CORE_COMMON_LOCATOR_HPP_
+#ifndef LOCATOR_HPP_
+#define LOCATOR_HPP_
 
 #include "openthread-core-config.h"
 
@@ -46,13 +46,6 @@ class Instance;
 
 #if !OPENTHREAD_CONFIG_MULTIPLE_INSTANCE_ENABLE
 extern uint64_t gInstanceRaw[];
-#endif
-
-#if OPENTHREAD_CONFIG_MULTIPLE_INSTANCE_ENABLE && OPENTHREAD_CONFIG_LOG_INSTANCE_AWARE_API_ENABLE
-extern Instance *gActiveInstance;
-inline Instance *UpdateActiveInstance(Instance *aInstance) { return gActiveInstance = aInstance; }
-#else
-inline Instance *UpdateActiveInstance(Instance *aInstance) { return aInstance; }
 #endif
 
 /**
@@ -97,7 +90,7 @@ public:
      *
      * @returns A reference to the `Type` object of the instance.
      */
-    template <typename Type> inline Type &Get(void) const; // Implemented in `instance.hpp`.
+    template <typename Type> inline Type &Get(void) const; // Implemented in `locator_getters.hpp`.
 
 protected:
     GetProvider(void) = default;
@@ -124,7 +117,7 @@ public:
      * @returns A reference to the parent otInstance.
      */
 #if OPENTHREAD_CONFIG_MULTIPLE_INSTANCE_ENABLE
-    Instance &GetInstance(void) const { return *UpdateActiveInstance(mInstance); }
+    Instance &GetInstance(void) const { return *mInstance; }
 #else
     Instance &GetInstance(void) const { return GetSingleInstance(); }
 #endif
@@ -194,4 +187,4 @@ protected:
 
 } // namespace ot
 
-#endif // OT_CORE_COMMON_LOCATOR_HPP_
+#endif // LOCATOR_HPP_

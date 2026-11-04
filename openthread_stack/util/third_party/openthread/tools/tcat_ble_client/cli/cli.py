@@ -1,5 +1,5 @@
 """
-  Copyright (c) 2024-2025, The OpenThread Authors.
+  Copyright (c) 2024, The OpenThread Authors.
   All rights reserved.
 
   Redistribution and use in source and binary forms, with or without
@@ -25,31 +25,28 @@
   ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
   POSSIBILITY OF SUCH DAMAGE.
 """
-
-from argparse import Namespace
-import logging
 import readline
 import shlex
-from typing import Optional
-
+from argparse import Namespace
+from ble.ble_stream_secure import BleStreamSecure
 from cli.base_commands import (DisconnectCommand, HelpCommand, HelloCommand, CommissionCommand, DecommissionCommand,
                                ExtractDatasetCommand, GetCommissionerCertificate, GetDeviceIdCommand, GetPskdHash,
                                GetExtPanIDCommand, GetNetworkNameCommand, GetProvisioningUrlCommand, PingCommand,
                                GetRandomNumberChallenge, ThreadStateCommand, ScanCommand, PresentHash,
                                DiagnosticTlvsCommand, GetApplicationLayersCommand, SendVendorData,
-                               SendApplicationData1, SendApplicationData2, SendApplicationData3, SendApplicationData4,
-                               SimulationCommand, connect_helper, disconnect_helper)
-from .command import CommandResultNone, CommandResult
+                               SendApplicationData1, SendApplicationData2, SendApplicationData3, SendApplicationData4)
 from .tlv_commands import TlvCommand
 from cli.dataset_commands import (DatasetCommand)
 from dataset.dataset import ThreadDataset
-
-logger = logging.getLogger(__name__)
+from typing import Optional
 
 
 class CLI:
 
-    def __init__(self, dataset: ThreadDataset, cmd_args: Optional[Namespace] = None):
+    def __init__(self,
+                 dataset: ThreadDataset,
+                 cmd_args: Optional[Namespace] = None,
+                 ble_sstream: Optional[BleStreamSecure] = None):
         self._commands = {
             'help': HelpCommand(),
             'hello': HelloCommand(),
@@ -71,7 +68,6 @@ class CLI:
             'get_dataset': ExtractDatasetCommand(),
             'thread': ThreadStateCommand(),
             'scan': ScanCommand(),
-            'simulation': SimulationCommand(),
             'random_challenge': GetRandomNumberChallenge(),
             'present_hash': PresentHash(),
             'peer_pskd_hash': GetPskdHash(),
@@ -79,9 +75,8 @@ class CLI:
             'get_comm_cert': GetCommissionerCertificate(),
             'diagnostic_tlvs': DiagnosticTlvsCommand()
         }
-        self.context = {
-            'ble_sstream': None,  # BleStreamSecure | None
-            'ble_stream': None,  # BleStream | None
+        self._context = {
+            'ble_sstream': ble_sstream,
             'dataset': dataset,
             'commands': self._commands,
             'cmd_args': cmd_args
@@ -121,10 +116,10 @@ class CLI:
         else:
             return None
 
-    async def evaluate_input(self, user_input) -> CommandResult:
+    async def evaluate_input(self, user_input):
         # do not parse empty commands
         if not user_input.strip():
-            return CommandResultNone()
+            return
 
         command_parts = shlex.split(user_input)
         command = command_parts[0]
@@ -133,16 +128,4 @@ class CLI:
         if command not in self._commands.keys():
             raise Exception('Invalid command: {}'.format(command))
 
-        return await self._commands[command].execute(args, self.context)
-
-    async def connect(self, device) -> bool:
-        """
-        Connect with TLS to the BLE/simulation device.
-        :param device: the BLE device object or simulation UdpStream object
-        :return: True if connection was successful, False otherwise
-        """
-        return await connect_helper(device, self.context)
-
-    async def disconnect(self):
-        """ Disconnect from the BLE/simulation device. """
-        await disconnect_helper(self.context)
+        return await self._commands[command].execute(args, self._context)

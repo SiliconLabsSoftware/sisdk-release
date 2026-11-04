@@ -42,6 +42,7 @@
  * @param[in]       *pSrc points to the floating-point input vector
  * @param[out]      *pDst points to the Q7 output vector
  * @param[in]       blockSize length of the input vector
+ * @return none.
  *
  *\par Description:
  * \par
@@ -58,7 +59,7 @@
  * defined in the preprocessor section of project options.
  */
 #if defined(ARM_MATH_MVEF) && !defined(ARM_MATH_AUTOVECTORIZE)
-ARM_DSP_ATTRIBUTE void arm_float_to_q7(
+void arm_float_to_q7(
   const float32_t * pSrc,
   q7_t * pDst,
   uint32_t blockSize)
@@ -136,7 +137,7 @@ ARM_DSP_ATTRIBUTE void arm_float_to_q7(
 }
 #else
 #if defined(ARM_MATH_NEON)
-ARM_DSP_ATTRIBUTE void arm_float_to_q7(
+void arm_float_to_q7(
   const float32_t * pSrc,
   q7_t * pDst,
   uint32_t blockSize)
@@ -236,7 +237,7 @@ ARM_DSP_ATTRIBUTE void arm_float_to_q7(
 
 }
 #else
-ARM_DSP_ATTRIBUTE void arm_float_to_q7(
+void arm_float_to_q7(
   const float32_t * pSrc,
         q7_t * pDst,
         uint32_t blockSize)

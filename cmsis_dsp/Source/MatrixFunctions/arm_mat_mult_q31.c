@@ -332,7 +332,7 @@ __STATIC_INLINE arm_status arm_mat_mult_q31_4x4_mve(
     return (ARM_MATH_SUCCESS);
 }
 
-ARM_DSP_ATTRIBUTE arm_status arm_mat_mult_q31(
+arm_status arm_mat_mult_q31(
   const arm_matrix_instance_q31 * pSrcA,
   const arm_matrix_instance_q31 * pSrcB,
         arm_matrix_instance_q31 * pDst)
@@ -623,7 +623,7 @@ ARM_DSP_ATTRIBUTE arm_status arm_mat_mult_q31(
 }
 
 #else
-ARM_DSP_ATTRIBUTE arm_status arm_mat_mult_q31(
+arm_status arm_mat_mult_q31(
   const arm_matrix_instance_q31 * pSrcA,
   const arm_matrix_instance_q31 * pSrcB,
         arm_matrix_instance_q31 * pDst)

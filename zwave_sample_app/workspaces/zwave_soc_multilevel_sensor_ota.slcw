@@ -1,4 +1,3 @@
-workspace_name: zwave_soc_multilevel_sensor_ota
 label: ZWave_SoC_MultilevelSensor_Solution
 description: >
   Demonstrates Switch Multilevel Sensor application combined with OTA bootloader.

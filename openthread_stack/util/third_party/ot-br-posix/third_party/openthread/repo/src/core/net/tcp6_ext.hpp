@@ -31,8 +31,8 @@
  *   This file includes definitions for TCP/IPv6 socket extensions.
  */
 
-#ifndef OT_CORE_NET_TCP6_EXT_HPP_
-#define OT_CORE_NET_TCP6_EXT_HPP_
+#ifndef TCP6_EXT_HPP_
+#define TCP6_EXT_HPP_
 
 #include "openthread-core-config.h"
 
@@ -130,4 +130,4 @@ DefineCoreType(otTcpCircularSendBuffer, Ip6::TcpCircularSendBuffer);
 
 } // namespace ot
 
-#endif // OT_CORE_NET_TCP6_EXT_HPP_
+#endif // TCP6_HPP_

@@ -70,7 +70,7 @@
 #include "arm_helium_utils.h"
 #include "arm_vec_math_f16.h"
 
-ARM_DSP_ATTRIBUTE float16_t arm_canberra_distance_f16(const float16_t *pA,const float16_t *pB, uint32_t blockSize)
+float16_t arm_canberra_distance_f16(const float16_t *pA,const float16_t *pB, uint32_t blockSize)
 {
     _Float16       accum = 0.0f16;
     uint32_t         blkCnt;
@@ -141,7 +141,7 @@ ARM_DSP_ATTRIBUTE float16_t arm_canberra_distance_f16(const float16_t *pA,const 
 
 
 #else
-ARM_DSP_ATTRIBUTE float16_t arm_canberra_distance_f16(const float16_t *pA,const float16_t *pB, uint32_t blockSize)
+float16_t arm_canberra_distance_f16(const float16_t *pA,const float16_t *pB, uint32_t blockSize)
 {
    _Float16 accum=0.0f, tmpA, tmpB,diff,sum;
 

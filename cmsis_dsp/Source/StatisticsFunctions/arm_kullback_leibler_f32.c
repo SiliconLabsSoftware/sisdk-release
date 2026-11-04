@@ -57,7 +57,7 @@
 #include "arm_helium_utils.h"
 #include "arm_vec_math.h"
 
-ARM_DSP_ATTRIBUTE float32_t arm_kullback_leibler_f32(const float32_t * pSrcA,const float32_t * pSrcB,uint32_t blockSize)
+float32_t arm_kullback_leibler_f32(const float32_t * pSrcA,const float32_t * pSrcB,uint32_t blockSize)
 {
     uint32_t blkCnt;
     float32_t accum, pA,pB;
@@ -108,7 +108,7 @@ ARM_DSP_ATTRIBUTE float32_t arm_kullback_leibler_f32(const float32_t * pSrcA,con
 
 #include "NEMath.h"
 
-ARM_DSP_ATTRIBUTE float32_t arm_kullback_leibler_f32(const float32_t * pSrcA,const float32_t * pSrcB,uint32_t blockSize)
+float32_t arm_kullback_leibler_f32(const float32_t * pSrcA,const float32_t * pSrcB,uint32_t blockSize)
 {
     const float32_t *pInA, *pInB;
     uint32_t blkCnt;
@@ -161,7 +161,7 @@ ARM_DSP_ATTRIBUTE float32_t arm_kullback_leibler_f32(const float32_t * pSrcA,con
 }
 
 #else
-ARM_DSP_ATTRIBUTE float32_t arm_kullback_leibler_f32(const float32_t * pSrcA,const float32_t * pSrcB,uint32_t blockSize)
+float32_t arm_kullback_leibler_f32(const float32_t * pSrcA,const float32_t * pSrcB,uint32_t blockSize)
 {
     const float32_t *pInA, *pInB;
     uint32_t blkCnt;

@@ -32,7 +32,9 @@
 #include <cutils/sockets.h>
 #endif
 #include <fcntl.h>
+#include <signal.h>
 #include <stdarg.h>
+#include <string.h>
 #include <sys/file.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -60,16 +62,19 @@ namespace {
 
 typedef char(Filename)[sizeof(sockaddr_un::sun_path)];
 
-} // namespace
+void GetFilename(Filename &aFilename, const char *aPattern)
+{
+    int         rval;
+    const char *netIfName = strlen(gNetifName) > 0 ? gNetifName : OPENTHREAD_POSIX_CONFIG_THREAD_NETIF_DEFAULT_NAME;
 
-// using macro to avoid the warning about format-nonliteral
-#define GetFilename(aFilename, aPattern)                                                                       \
-    do                                                                                                         \
-    {                                                                                                          \
-        int rval = snprintf(aFilename, sizeof(aFilename), aPattern,                                            \
-                            (gNetifName[0] ? gNetifName : OPENTHREAD_POSIX_CONFIG_THREAD_NETIF_DEFAULT_NAME)); \
-        VerifyOrDie(rval > 0 && static_cast<size_t>(rval) < sizeof(aFilename), OT_EXIT_INVALID_ARGUMENTS);     \
-    } while (0)
+    rval = snprintf(aFilename, sizeof(aFilename), aPattern, netIfName);
+    if (rval < 0 && static_cast<size_t>(rval) >= sizeof(aFilename))
+    {
+        DieNow(OT_EXIT_INVALID_ARGUMENTS);
+    }
+}
+
+} // namespace
 
 const char Daemon::kLogModuleName[] = "Daemon";
 

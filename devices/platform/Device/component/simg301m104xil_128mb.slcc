@@ -1,0 +1,20 @@
+!!omap
+- id: SIMG301M104XIL_128MB
+- package: devices
+- description: Silicon Labs CMSIS-Device part headers for SIMG301M104XIL with 128 MB external flash.
+- category: Platform|Device|SIMG301
+- quality: production
+- provides:
+  - name: simg301m104xil_128mb
+- requires:
+  - name: simg301m104xil
+  - name: external_flash_128mb_s3
+- tag:
+  - device:opn:simg301m104xil_128mb
+  - device:flash:130880k
+- ui_hints:
+    visibility: never
+- metadata:
+    sbom:
+      license: Zlib
+- root_path: devices

@@ -177,7 +177,8 @@ void Server::HandleUdpReceive(Message &aMessage, const Ip6::MessageInfo &aMessag
 {
     Header header;
 
-    SuccessOrExit(aMessage.ReadAtAndAdvanceOffset(header));
+    SuccessOrExit(aMessage.Read(aMessage.GetOffset(), header));
+    aMessage.MoveOffset(sizeof(header));
 
     VerifyOrExit((header.GetMsgType() == kMsgTypeSolicit));
 

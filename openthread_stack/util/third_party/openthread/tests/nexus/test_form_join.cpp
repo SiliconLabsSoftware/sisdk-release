@@ -52,7 +52,10 @@ void TestFormJoin(void)
 
     nexus.AdvanceTime(0);
 
-    SuccessOrQuit(Instance::SetGlobalLogLevel(kLogLevelInfo));
+    for (Node &node : nexus.GetNodes())
+    {
+        node.GetInstance().SetLogLevel(kLogLevelInfo);
+    }
 
     Log("---------------------------------------------------------------------------------------");
     Log("Form network");

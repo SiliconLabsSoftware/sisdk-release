@@ -1,9 +1,12 @@
 project_name: nvm3_kernel_freertos
 package: platform
 quality: production
-label: Platform - NVM3 Kernel FreeRTOS
+label: Platform - NVM3 Kernel FreeRtos
 description: >
-  Demonstrates the NVM3 non-volatile storage API with FreeRTOS. Use the serial CLI to write, read, delete, and repack objects; counts are tracked.
+  This example project demonstrates use of the NVM3 interface.
+  Using the command line interface, the user can write, read, delete and
+  repack NVM3 data objects through the serial connection. The number of
+  writes and deletes are tracked in counter objects.
 category: Example|Platform
 filter:
   - name: "Device Type"
@@ -98,6 +101,3 @@ readme:
   - path: readme.md
 ui_hints:
   highlight: readme.md
-tag:
-  - hwfilter:board:simple_led:led0
-  - hwfilter:ram:20k

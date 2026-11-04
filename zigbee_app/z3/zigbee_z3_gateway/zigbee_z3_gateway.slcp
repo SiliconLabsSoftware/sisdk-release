@@ -1,5 +1,5 @@
 project_name: zigbee_z3_gateway
-label: Zigbee - Host Z3 Gateway
+label: Zigbee - Z3Gateway
 package: zigbee
 category: Zigbee Host Application
 quality: production

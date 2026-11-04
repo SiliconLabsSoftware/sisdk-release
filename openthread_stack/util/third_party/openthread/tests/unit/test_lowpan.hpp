@@ -26,8 +26,8 @@
  *  POSSIBILITY OF SUCH DAMAGE.
  */
 
-#ifndef OT_UNIT_TEST_LOWPAN_HPP_
-#define OT_UNIT_TEST_LOWPAN_HPP_
+#ifndef TEST_LOWPAN_HPP
+#define TEST_LOWPAN_HPP
 
 #include <stdint.h>
 
@@ -259,8 +259,6 @@ public:
     const char *mTestName;
 };
 
-void TestLowpanDecompressRecursion(void);
-
 } // namespace ot
 
-#endif // OT_UNIT_TEST_LOWPAN_HPP_
+#endif // TEST_LOWPAN_HPP

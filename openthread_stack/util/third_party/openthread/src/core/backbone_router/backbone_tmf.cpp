@@ -62,27 +62,27 @@ exit:
     return error;
 }
 
-bool BackboneTmfAgent::HandleResource(CoapBase &aCoapBase, const char *aUriPath, ot::Coap::Msg &aMsg)
+bool BackboneTmfAgent::HandleResource(CoapBase               &aCoapBase,
+                                      const char             *aUriPath,
+                                      ot::Coap::Message      &aMessage,
+                                      const Ip6::MessageInfo &aMessageInfo)
 {
-    return static_cast<BackboneTmfAgent &>(aCoapBase).HandleResource(aUriPath, aMsg);
+    return static_cast<BackboneTmfAgent &>(aCoapBase).HandleResource(aUriPath, aMessage, aMessageInfo);
 }
 
-bool BackboneTmfAgent::HandleResource(const char *aUriPath, ot::Coap::Msg &aMsg)
+bool BackboneTmfAgent::HandleResource(const char             *aUriPath,
+                                      ot::Coap::Message      &aMessage,
+                                      const Ip6::MessageInfo &aMessageInfo)
 {
-    OT_UNUSED_VARIABLE(aMsg);
+    OT_UNUSED_VARIABLE(aMessage);
+    OT_UNUSED_VARIABLE(aMessageInfo);
 
     bool didHandle = true;
     Uri  uri       = UriFromPath(aUriPath);
 
-    if ((uri != kUriUnknown) && !aMsg.IsPostRequest())
-    {
-        IgnoreError(SendAckResponse(aMsg, ot::Coap::kCodeMethodNotAllowed));
-        ExitNow();
-    }
-
-#define Case(kUri, Type)                   \
-    case kUri:                             \
-        Get<Type>().HandleTmf<kUri>(aMsg); \
+#define Case(kUri, Type)                                     \
+    case kUri:                                               \
+        Get<Type>().HandleTmf<kUri>(aMessage, aMessageInfo); \
         break
 
     switch (uri)
@@ -99,18 +99,14 @@ bool BackboneTmfAgent::HandleResource(const char *aUriPath, ot::Coap::Msg &aMsg)
 
 #undef Case
 
-exit:
     return didHandle;
 }
 
-Error BackboneTmfAgent::Filter(void *aContext, const ot::Coap::Msg &aRxMsg)
+Error BackboneTmfAgent::Filter(const ot::Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo, void *aContext)
 {
-    return static_cast<BackboneTmfAgent *>(aContext)->Filter(aRxMsg);
-}
+    OT_UNUSED_VARIABLE(aMessage);
 
-Error BackboneTmfAgent::Filter(const ot::Coap::Msg &aRxMsg) const
-{
-    return IsBackboneTmfMessage(aRxMsg.mMessageInfo) ? kErrorNone : kErrorNotTmf;
+    return static_cast<BackboneTmfAgent *>(aContext)->IsBackboneTmfMessage(aMessageInfo) ? kErrorNone : kErrorNotTmf;
 }
 
 bool BackboneTmfAgent::IsBackboneTmfMessage(const Ip6::MessageInfo &aMessageInfo) const

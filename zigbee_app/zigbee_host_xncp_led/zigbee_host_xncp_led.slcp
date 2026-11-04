@@ -1,5 +1,5 @@
 project_name: zigbee_host_xncp_led
-label: Zigbee - Host xNCP LED
+label: Zigbee - Host XncpLed
 package: zigbee
 category: Zigbee Host Application
 quality: production
@@ -67,7 +67,7 @@ config_file:
 
 include:
   - path: ./
-  - path: ../ncp/zigbee_ncp_xncp_led
+  - path: ../../projects/ncp/zigbee_ncp_xncp_led
     file_list:
       - path: led-protocol.h
 

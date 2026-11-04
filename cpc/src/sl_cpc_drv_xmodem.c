@@ -32,8 +32,7 @@
 
 #include "sl_cpc_weak_prototypes.h"
 #include "cmsis_compiler.h"
-#include "sl_hal_ldma.h"
-#include "sl_clock_manager.h"
+#include "dmadrv.h"
 #include "sl_cpc_drv_uart_config.h"
 #include "sli_cpc_assert.h"
 #include "sli_cpc_reboot_sequence.h"
@@ -43,13 +42,20 @@
 #include "sli_cpc_trace.h"
 #include "sli_cpc_xmodem.h"
 
+#if defined(_SILICON_LABS_32B_SERIES_2)
+// Series 2
+#include "em_gpio.h"
 #if defined(SL_CPC_DRV_PERIPH_IS_EUSART)
+#include "em_eusart.h"
+#else
+#include "em_usart.h"
+#endif
+#else
+// Series 3
 #include "sl_hal_eusart.h"
-#elif defined(SL_CPC_DRV_PERIPH_IS_USART)
-#include "sl_hal_usart.h"
+#include "sl_hal_gpio.h"
 #endif
 
-#include "sl_hal_gpio.h"
 #include "sl_udelay.h"
 #include "sl_cpc_primary_config.h"
 
@@ -59,10 +65,11 @@
  *********************************   DEFINES   *********************************
  ******************************************************************************/
 #if defined(_SILICON_LABS_32B_SERIES_2)
-#define LDMA_PERIPH                       LDMA
-#else
-#define LDMA_PERIPH                       LDMA(0)
-#endif
+typedef LDMA_Descriptor_t cpc_ldma_descriptor_t;
+#else   // Series 3
+typedef sl_hal_ldma_descriptor_t cpc_ldma_descriptor_t;
+#endif // Series 2
+
 #define BTL_MENU_PROMPT "BL > "
 
 /*******************************************************************************
@@ -70,10 +77,10 @@
  ******************************************************************************/
 
 // Shared variable from the USART driver
-extern uint8_t read_channel;
-extern uint8_t write_channel;
-extern sl_hal_ldma_transfer_config_t rx_config;
-extern sl_hal_ldma_transfer_config_t tx_config;
+extern unsigned int read_channel;
+extern unsigned int write_channel;
+extern LDMA_TransferCfg_t rx_config;
+extern LDMA_TransferCfg_t tx_config;
 
 static XmodemFrame_t frame;
 
@@ -91,17 +98,11 @@ void sli_cpc_drv_fwu_init(void)
   // - The TX interrupt of the USART was de-activated
   // - The E/USART was stopped
 
-  sl_clock_manager_enable_bus_clock(SL_BUS_CLOCK_LDMAXBAR0);
-
   // Enable the UART
   #if defined(SL_CPC_DRV_PERIPH_IS_EUSART)
-  sl_hal_eusart_enable(SL_CPC_DRV_UART_PERIPHERAL);
-  sl_hal_eusart_enable_tx(SL_CPC_DRV_UART_PERIPHERAL);
-  sl_hal_eusart_enable_rx(SL_CPC_DRV_UART_PERIPHERAL);
+  EUSART_Enable(SL_CPC_DRV_UART_PERIPHERAL, eusartEnable);
   #else
-  sl_hal_usart_enable(SL_CPC_DRV_UART_PERIPHERAL);
-  sl_hal_usart_enable_tx(SL_CPC_DRV_UART_PERIPHERAL);
-  sl_hal_usart_enable_rx(SL_CPC_DRV_UART_PERIPHERAL);
+  USART_Enable(SL_CPC_DRV_UART_PERIPHERAL, usartEnable);
   #endif
 }
 
@@ -118,26 +119,30 @@ static void fwu_send_input_char_and_receive_prompt(char input)
     memset(frame.data, 0x00, sizeof(frame.data));
 
     // Since this is a unique descriptor being used to start a transfer, its okay for it to be declared on the
-    // stack and not being a global variable. This is because sl_hal_ldma_init_transfer loads the descriptor
-    // values into the LDMA when starting a transfer,
+    // stack and not being a global variable. This is because the DMADRV_LdmaStartTransfer function takes the
+    // field of the first descriptor in a chain and manually load the values in the LDMA when it starts a transfer,
     // so this descriptor can disappear after this function return and there will be no problem.
-    sl_hal_ldma_descriptor_t fwu_receive_prompt_descriptor = (sl_hal_ldma_descriptor_t) SL_HAL_LDMA_DESCRIPTOR_SINGLE_P2M(SL_HAL_LDMA_CTRL_SIZE_BYTE,
+    cpc_ldma_descriptor_t fwu_receive_prompt_descriptor = (cpc_ldma_descriptor_t) LDMA_DESCRIPTOR_SINGLE_P2M_BYTE(
       &(SL_CPC_DRV_UART_PERIPHERAL->RXDATA),
       frame.data,
       sizeof(frame.data) - 1);  // Leave space for a trailing \0
 
-    fwu_receive_prompt_descriptor.xfer.done_ifs = 0; // No interrupt
+    fwu_receive_prompt_descriptor.xfer.doneIfs = 0; // No interrupt
 
-    sl_hal_ldma_init_transfer(LDMA_PERIPH, read_channel, &rx_config, &fwu_receive_prompt_descriptor);
-    sl_hal_ldma_start_transfer(LDMA_PERIPH, read_channel);
+    Ecode_t ecode = DMADRV_LdmaStartTransfer(read_channel,
+                                             &rx_config,
+                                             &fwu_receive_prompt_descriptor,
+                                             NULL, // no callback
+                                             0);
+    SLI_CPC_ASSERT(ecode == ECODE_OK);
   }
 
   // Now that the LDMA is setup to receive the prompt from the bootloader, send the CR character that will
   // make the prompt being printed
   #if defined(SL_CPC_DRV_PERIPH_IS_EUSART)
-  sl_hal_eusart_tx(SL_CPC_DRV_UART_PERIPHERAL, input);
+  EUSART_Tx(SL_CPC_DRV_UART_PERIPHERAL, input);
   #else
-  sl_hal_usart_tx(SL_CPC_DRV_UART_PERIPHERAL, input);
+  USART_Tx(SL_CPC_DRV_UART_PERIPHERAL, input);
   #endif
 }
 
@@ -214,15 +219,19 @@ static sl_status_t btl_send_frame_step(void)
   frame.crc = __REVSH(sli_cpc_get_crc_sw(frame.data, sizeof(frame.data)));
 
   {
-    sl_hal_ldma_descriptor_t fwu_frame_descriptor = (sl_hal_ldma_descriptor_t) SL_HAL_LDMA_DESCRIPTOR_SINGLE_M2P(SL_HAL_LDMA_CTRL_SIZE_BYTE,
+    cpc_ldma_descriptor_t fwu_frame_descriptor = (cpc_ldma_descriptor_t) LDMA_DESCRIPTOR_SINGLE_M2P_BYTE(
       &frame,
       &(SL_CPC_DRV_UART_PERIPHERAL->TXDATA),
       sizeof(frame));
 
-    fwu_frame_descriptor.xfer.done_ifs = 0; // No interrupt
+    fwu_frame_descriptor.xfer.doneIfs = 0; // No interrupt
 
-    sl_hal_ldma_init_transfer(LDMA_PERIPH, write_channel, &tx_config, &fwu_frame_descriptor);
-    sl_hal_ldma_start_transfer(LDMA_PERIPH, write_channel);    
+    Ecode_t ecode = DMADRV_LdmaStartTransfer(write_channel,
+                                             &tx_config,
+                                             &fwu_frame_descriptor,
+                                             NULL, // no callback
+                                             0);
+    SLI_CPC_ASSERT(ecode == ECODE_OK);
   }
 
   if (last_chunk) {
@@ -249,15 +258,15 @@ static sl_status_t btl_send_frame_step(void)
  ******************************************************************************/
 static sl_status_t fwu_wait_for_ack(uint8_t *c)
 {
-  uint32_t status;
+  size_t flag;
 #if defined(SL_CPC_DRV_PERIPH_IS_EUSART)
-  status = sl_hal_eusart_get_status(SL_CPC_DRV_UART_PERIPHERAL) & EUSART_STATUS_RXFL;
+  flag = EUSART_STATUS_RXFL;
 #else
-  status = sl_hal_usart_get_status(SL_CPC_DRV_UART_PERIPHERAL) & USART_STATUS_RXDATAV;
+  flag = USART_STATUS_RXDATAV;
 #endif
 
-  if (status) {
-    *c = (uint8_t)SL_CPC_DRV_UART_PERIPHERAL->RXDATA;
+  if (SL_CPC_DRV_UART_PERIPHERAL->STATUS & flag) {
+    *c = SL_CPC_DRV_UART_PERIPHERAL->RXDATA;
     return SL_STATUS_OK;
   }
 
@@ -311,7 +320,7 @@ sl_status_t sli_cpc_drv_fwu_step(void)
       if (C_received == SL_STATUS_OK) {
         TRACE_FWU("Bootloader ready for firmware upgrade");
 
-        sl_hal_ldma_stop_transfer(LDMA_PERIPH, read_channel);
+        DMADRV_StopTransfer(read_channel);
         fwu_state = FWU_SEND_XMODEM_FRAME;
       }
     }
@@ -356,9 +365,9 @@ sl_status_t sli_cpc_drv_fwu_step(void)
       if (received == SL_STATUS_OK) {
         if (c == XMODEM_CMD_ACK) {
           #if defined(SL_CPC_DRV_PERIPH_IS_EUSART)
-          sl_hal_eusart_tx(SL_CPC_DRV_UART_PERIPHERAL, XMODEM_CMD_EOT);
+          EUSART_Tx(SL_CPC_DRV_UART_PERIPHERAL, XMODEM_CMD_EOT);
           #else
-          sl_hal_usart_tx(SL_CPC_DRV_UART_PERIPHERAL, XMODEM_CMD_EOT);
+          USART_Tx(SL_CPC_DRV_UART_PERIPHERAL, XMODEM_CMD_EOT);
           #endif
 
           TRACE_FWU("Firmware upgrade successful");
@@ -416,24 +425,31 @@ bool sli_cpc_is_bootloader_running(void)
   }
 
   // Since this is a unique descriptor being used to start a transfer, its okay for it to be declared on the
-  // stack and not being a global variable. This is because sl_hal_ldma_init_transfer loads the descriptor
-  // values into the LDMA when starting a transfer, so this descriptor can disappear after this function
-  // return and there will be no problem.
-  sl_hal_ldma_descriptor_t fwu_receive_prompt_descriptor = (sl_hal_ldma_descriptor_t) SL_HAL_LDMA_DESCRIPTOR_SINGLE_P2M(SL_HAL_LDMA_CTRL_SIZE_BYTE,
+  // stack and not being a global variable. This is because the DMADRV_LdmaStartTransfer function takes the
+  // field of the first descriptor in a chain and manually load the values in the LDMA when it starts a transfer,
+  // so this descriptor can disappear after this function return and there will be no problem.
+  cpc_ldma_descriptor_t fwu_receive_prompt_descriptor = (cpc_ldma_descriptor_t) LDMA_DESCRIPTOR_SINGLE_P2M_BYTE(
     &(SL_CPC_DRV_UART_PERIPHERAL->RXDATA),
     &frame.data[0],
     XMODEM_DATA_SIZE - 1); // Leave space for a trailing \0
 
-  fwu_receive_prompt_descriptor.xfer.done_ifs = 0; // No interrupt
+  fwu_receive_prompt_descriptor.xfer.doneIfs = 0; // No interrupt
 
-  sl_hal_ldma_init_transfer(LDMA_PERIPH, read_channel, &rx_config, &fwu_receive_prompt_descriptor);
-  sl_hal_ldma_start_transfer(LDMA_PERIPH, read_channel);
-
+  Ecode_t ecode = DMADRV_LdmaStartTransfer(read_channel,
+                                           &rx_config,
+                                           &fwu_receive_prompt_descriptor,
+                                           NULL, // no callback
+                                           0);
+  if (ecode != ECODE_OK) {
+    SLI_CPC_ASSERT(0);
+    is_bootloader_running = false;
+    goto end_of_function;
+  }
 
   #if defined(SL_CPC_DRV_PERIPH_IS_EUSART)
-  sl_hal_eusart_tx(SL_CPC_DRV_UART_PERIPHERAL, '\r');
+  EUSART_Tx(SL_CPC_DRV_UART_PERIPHERAL, '\r');
   #else
-  sl_hal_usart_tx(SL_CPC_DRV_UART_PERIPHERAL, '\r');
+  USART_Tx(SL_CPC_DRV_UART_PERIPHERAL, '\r');
   #endif
 
   const char gecko_string[] = "\r\nGecko";
@@ -446,7 +462,7 @@ bool sli_cpc_is_bootloader_running(void)
   sl_udelay_wait(GECKO_STRING_USEC + BOOTLOADER_SAFE_MARGIN_USEC);
 
   if (!strstr((char*)frame.data, &gecko_string[2])) {
-    sl_hal_ldma_stop_transfer(LDMA_PERIPH, read_channel);
+    DMADRV_StopTransfer(read_channel);
     is_bootloader_running = false;
     goto end_of_function;
   }
@@ -461,7 +477,7 @@ bool sli_cpc_is_bootloader_running(void)
   do {
     if (time_elapsed_ms == (GECKO_STRING_MSEC + GECKO_STRING_SAFE_MARGIN_MSEC)) {
       WARN("Received the beginning of the bootloader prompt but never received the end under 10ms");
-      sl_hal_ldma_stop_transfer(LDMA_PERIPH, read_channel);
+      DMADRV_StopTransfer(read_channel);
       return false;
     }
 
@@ -470,7 +486,7 @@ bool sli_cpc_is_bootloader_running(void)
     time_elapsed_ms++;
   } while (!strstr((char*)frame.data, BTL_MENU_PROMPT));
 
-  sl_hal_ldma_stop_transfer(LDMA_PERIPH, read_channel);
+  DMADRV_StopTransfer(read_channel);
 
   is_bootloader_running = true;
 
@@ -485,36 +501,24 @@ void sli_cpc_drv_fwu_enter_bootloader_via_recovery_pins(void)
   // to now when they will be toggled
   sl_udelay_wait(10);
 
-  {
-    sl_gpio_t gpio = { .port = SL_CPC_DRV_UART_WAKE_PORT, .pin = SL_CPC_DRV_UART_WAKE_PIN };
-    sl_hal_gpio_clear_pin(&gpio);
-  }
+  GPIO_PinOutClear(SL_CPC_DRV_UART_WAKE_PORT, SL_CPC_DRV_UART_WAKE_PIN);
 
   // Give a bit of time to properly
   sl_udelay_wait(100);
 
-  {
-    sl_gpio_t gpio = { .port = SL_CPC_DRV_UART_RESET_PORT, .pin = SL_CPC_DRV_UART_RESET_PIN };
-    sl_hal_gpio_clear_pin(&gpio);
-  }
+  GPIO_PinOutClear(SL_CPC_DRV_UART_RESET_PORT, SL_CPC_DRV_UART_RESET_PIN);
 
   // Properly register the falling edge of reset
   sl_udelay_wait(100);
 
-  {
-    sl_gpio_t gpio = { .port = SL_CPC_DRV_UART_RESET_PORT, .pin = SL_CPC_DRV_UART_RESET_PIN };
-    sl_hal_gpio_set_pin(&gpio);
-  }
+  GPIO_PinOutSet(SL_CPC_DRV_UART_RESET_PORT, SL_CPC_DRV_UART_RESET_PIN);
 
   // With the UART bootloader, there is no way of knowing when the bootloader has checked
   // for the value of the WAKE pin. It generally takes 25ms for the bootloader to come
   // online and ready for communication, so wait double that just to be sure
   sl_udelay_wait(50000);
 
-  {
-    sl_gpio_t gpio = { .port = SL_CPC_DRV_UART_WAKE_PORT, .pin = SL_CPC_DRV_UART_WAKE_PIN };
-    sl_hal_gpio_set_pin(&gpio);
-  }
+  GPIO_PinOutSet(SL_CPC_DRV_UART_WAKE_PORT, SL_CPC_DRV_UART_WAKE_PIN);
 }
 #endif
 

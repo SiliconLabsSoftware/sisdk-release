@@ -1518,7 +1518,7 @@ __INLINE void sl_hal_eusart_disable_tx(EUSART_TypeDef *eusart)
   while ((eusart->EN & _EUSART_EN_EN_MASK)
          && (eusart->STATUS & _EUSART_STATUS_TXENS_MASK)) {
     // Wait for transmitter to be disabled.
-  }
+  }  
 }
 
 /***************************************************************************//**

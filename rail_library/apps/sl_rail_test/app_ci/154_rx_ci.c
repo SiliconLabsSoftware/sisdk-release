@@ -49,9 +49,6 @@
 
 #ifdef SL_CATALOG_SL_RAIL_UTIL_IEEE802154_RX_DUTY_CYCLING_PRESENT
 #include "sl_rail_util_ieee802154_rx_duty_cycling.h"
-#include "sl_rail_util_ieee802154_rx_duty_cycling_radio_config.h"
-static const RAIL_ChannelConfig_t *const RAIL_IEEE802154_PhyRxDutyCycling =
-  &RAIL_IEEE802154_PhyRxDC_channelConfig;
 #endif
 
 bool ieee802154EnhAckEnabled = false;
@@ -284,32 +281,30 @@ typedef sl_rail_status_t (*IEEE802154_2p4GHzRadioConfig_t)(sl_rail_handle_t rail
 
 typedef struct IEEE802154_2p4GHzConfig {
   const char *name;
-  const RAIL_ChannelConfig_t *const *channel_config;
   IEEE802154_2p4GHzRadioConfig_t config;
-  sl_rail_ieee802154_phy_t phy_id;
 } IEEE802154_2p4GHzConfig_t;
 
 static IEEE802154_2p4GHzConfig_t ieee802154Configs[] = {
-  { "IEEE802154_2P4_MODE_DEFAULT", &RAIL_IEEE802154_Phy2p4GHz, NULL, SL_RAIL_IEEE802154_PHY_2P4_GHZ },
-  { "IEEE802154_2P4_MODE_ANT_DIV", &RAIL_IEEE802154_Phy2p4GHzAntDiv, NULL, SL_RAIL_IEEE802154_PHY_2P4_GHZ_ANT_DIV },
-  { "IEEE802154_2P4_MODE_COEX", &RAIL_IEEE802154_Phy2p4GHzCoex, NULL, SL_RAIL_IEEE802154_PHY_2P4_GHZ_COEX },
-  { "IEEE802154_2P4_MODE_ANT_DIV_COEX", &RAIL_IEEE802154_Phy2p4GHzAntDivCoex, NULL, SL_RAIL_IEEE802154_PHY_2P4_GHZ_ANT_DIV_COEX },
-  { "IEEE802154_2P4_MODE_FEM", &RAIL_IEEE802154_Phy2p4GHzFem, NULL, SL_RAIL_IEEE802154_PHY_2P4_GHZ_FEM },
-  { "IEEE802154_2P4_MODE_ANT_DIV_FEM", &RAIL_IEEE802154_Phy2p4GHzAntDivFem, NULL, SL_RAIL_IEEE802154_PHY_2P4_GHZ_FEM_ANT_DIV },
-  { "IEEE802154_2P4_MODE_COEX_FEM", &RAIL_IEEE802154_Phy2p4GHzCoexFem, NULL, SL_RAIL_IEEE802154_PHY_2P4_GHZ_FEM_COEX },
-  { "IEEE802154_2P4_MODE_ANT_DIV_COEX_FEM", &RAIL_IEEE802154_Phy2p4GHzAntDivCoexFem, NULL, SL_RAIL_IEEE802154_PHY_2P4_GHZ_FEM_ANT_DIV_COEX },
-  { "UNSUPPORTED", NULL, NULL, SL_RAIL_IEEE802154_PHY_2P4_GHZ },
+  { "IEEE802154_2P4_MODE_DEFAULT", &sl_rail_ieee802154_config_2p4_ghz_radio },
+  { "IEEE802154_2P4_MODE_ANT_DIV", &sl_rail_ieee802154_config_2p4_ghz_radio_ant_div, },
+  { "IEEE802154_2P4_MODE_COEX", &sl_rail_ieee802154_config_2p4_ghz_radio_coex },
+  { "IEEE802154_2P4_MODE_ANT_DIV_COEX", &sl_rail_ieee802154_config_2p4_ghz_radio_ant_div_coex },
+  { "IEEE802154_2P4_MODE_FEM", &sl_rail_ieee802154_config_2p4_ghz_radio_fem },
+  { "IEEE802154_2P4_MODE_ANT_DIV_FEM", &sl_rail_ieee802154_config_2p4_ghz_radio_ant_div_fem },
+  { "IEEE802154_2P4_MODE_COEX_FEM", &sl_rail_ieee802154_config_2p4_ghz_radio_coex_fem },
+  { "IEEE802154_2P4_MODE_ANT_DIV_COEX_FEM", &sl_rail_ieee802154_config_2p4_ghz_radio_ant_div_coex_fem },
+  { "UNSUPPORTED", NULL, },
 #if SL_RAIL_IEEE802154_SUPPORTS_2_MBPS_PHY
-  { "IEEE802154_2P4_MODE_2MBPS", &RAIL_IEEE802154_Phy2p4GHz2Mbps, &sl_rail_ieee802154_enable_2p4_ghz_high_data_rate, SL_RAIL_IEEE802154_PHY_2P4_GHZ_2_MBPS },
-  { "IEEE802154_2P4_MODE_1MBPS_FEC", &RAIL_IEEE802154_Phy2p4GHz1MbpsFec, &sl_rail_ieee802154_enable_2p4_ghz_high_data_rate, SL_RAIL_IEEE802154_PHY_2P4_GHZ_1_MBPS_FEC },
-  { "IEEE802154_2P4_MODE_FCS_2MBPS", &RAIL_IEEE802154_Phy2p4GHzFcs2Mbps, &sl_rail_ieee802154_enable_2p4_ghz_high_data_rate, SL_RAIL_IEEE802154_PHY_2P4_GHZ_FCS_2_MBPS },
-  { "IEEE802154_2P4_MODE_FCS_1MBPS_FEC", &RAIL_IEEE802154_Phy2p4GHzFcs1MbpsFec, &sl_rail_ieee802154_enable_2p4_ghz_high_data_rate, SL_RAIL_IEEE802154_PHY_2P4_GHZ_FCS_1_MBPS_FEC },
+  { "IEEE802154_2P4_MODE_2MBPS", &sl_rail_ieee802154_config_2p4_ghz_radio_2_mbps },
+  { "IEEE802154_2P4_MODE_1MBPS_FEC", &sl_rail_ieee802154_config_2p4_ghz_radio_1_mbps_fec },
+  { "IEEE802154_2P4_MODE_FCS_2MBPS", &sl_rail_ieee802154_config_2p4_ghz_radio_fcs_2_mbps },
+  { "IEEE802154_2P4_MODE_FCS_1MBPS_FEC", &sl_rail_ieee802154_config_2p4_ghz_radio_fcs_1_mbps_fec },
 #endif
 #ifdef SL_CATALOG_SL_RAIL_UTIL_IEEE802154_RX_DUTY_CYCLING_PRESENT
-  { "IEEE802154_2P4_MODE_RX_DUTY_CYCLING", &RAIL_IEEE802154_PhyRxDutyCycling, NULL, SL_RAIL_IEEE802154_PHY_2P4_GHZ_RX_DUTY_CYCLING },
+  { "IEEE802154_2P4_MODE_RX_DUTY_CYCLING", &sl_rail_ieee802154_config_2p4_ghz_radio_rx_duty_cycling },
 #endif
 #ifdef SL_CATALOG_SL_RAIL_UTIL_IEEE802154_FAST_CHANNEL_SWITCHING_PRESENT
-  { "IEEE802154_2P4_MODE_FAST_CHANNEL_SWITCHING", &RAIL_IEEE802154_Phy2p4GHzRxChSwitching, NULL, SL_RAIL_IEEE802154_PHY_2P4_GHZ_RX_CH_SWITCHING },
+  { "IEEE802154_2P4_MODE_FAST_CHANNEL_SWITCHING", &sl_rail_ieee802154_config_2p4_ghz_radio_fast_channel_switching },
 #endif
 };
 
@@ -399,9 +394,7 @@ void config2p4Ghz802154(sl_cli_command_arg_t *args)
 #endif //SL_RAIL_IEEE802154_SUPPORTS_2_MBPS_PHY
   uint8_t numConfigs = COUNTOF(ieee802154Configs);
 
-  if ((ieee802154Config >= numConfigs)
-      || ((ieee802154Configs[ieee802154Config].config == NULL)
-          && (ieee802154Configs[ieee802154Config].channel_config == NULL))) {
+  if ((ieee802154Config >= numConfigs) || (ieee802154Configs[ieee802154Config].config == NULL)) {
     responsePrintError(sl_cli_get_command_string(args, 0), 1,
                        "Unsupported ieee802154 config");
     return;
@@ -413,22 +406,7 @@ void config2p4Ghz802154(sl_cli_command_arg_t *args)
     return;
   }
 #endif
-  // Configure channel config first if present
-  if (ieee802154Configs[ieee802154Config].channel_config != NULL) {
-    status = sl_rail_ieee802154_config_channels(
-      railHandle,
-      (const sl_rail_channel_config_t *)*(ieee802154Configs[ieee802154Config].channel_config),
-      ieee802154Configs[ieee802154Config].phy_id);
-    if (status != SL_RAIL_STATUS_NO_ERROR) {
-      responsePrint(sl_cli_get_command_string(args, 0), "802.15.4:%s",
-                    "Disabled");
-      return;
-    }
-  }
-  // Then call additional config callback if present
-  if (ieee802154Configs[ieee802154Config].config != NULL) {
-    status = (*ieee802154Configs[ieee802154Config].config)(railHandle);
-  }
+  status = (*ieee802154Configs[ieee802154Config].config)(railHandle);
   if (status == SL_RAIL_STATUS_NO_ERROR) {
     ieee802154PhrLen = 1U;
     changeChannel(11);
@@ -807,7 +785,6 @@ SLI_RAIL_ENUM(IEEE802154_PHRType_t) {
   SUNOQPSK_PHR4BYTES,
   SUNFSK_PHR4BYTES,
   LEGOQPSK_PHR4BYTE, //802.15.4 O-QPSK (other than SUN O-QPSK)
-  PROPOQPSK_PHR4BYTES, // Proprietary O-QPSK
   IEEE802154_NB_PHR_TYPE // Must be last
 };
 
@@ -893,15 +870,6 @@ void ieee802154SetPHR(sl_cli_command_arg_t *args)
       case LEGOQPSK_PHR4BYTE:
         phr = (frameLength & 0x7F) << 24;
         break;
-      case PROPOQPSK_PHR4BYTES:
-      {
-        // Proprietary O-QPSK PHR: [9:8]=FEC, [7:0]=FrameLength
-        bool fec = (bool) param1;
-        (void) param2;
-        frameLength &= 0xFFU;
-        phr = ((uint32_t) fec << 8) | frameLength;
-        break;
-      }
       default:
         break;
     }

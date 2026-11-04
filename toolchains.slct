@@ -78,8 +78,6 @@ schema:
     type: str
   llvm_assembler_option:
     type: str
-  iar_assembler_option:
-    type: str
   gcc_linker_option:
     type: str
   llvm_linker_option:
@@ -285,12 +283,6 @@ exporter:
           - tool: compiler
             option: no_rtti
             value: true
-          - tool: linker
-            option: no_exceptions
-            value: true
-          - tool: linker
-            option: no_rtti
-            value: true
         host: []
       cpu:
         cortex-m0+:
@@ -493,11 +485,6 @@ exporter:
           option: misc
           action: append
           value: "{{value}}"
-      iar_assembler_option:
-        - tool: makefile.arm.iar.assembler
-          option: misc
-          action: append
-          value: "{{value}}"
       gcc_linker_option:
         - tool: makefile.arm.gcc.linker
           option: misc
@@ -521,10 +508,6 @@ exporter:
           action: append
           value: "{{value}}"
       iar_compiler_option:
-        - tool: makefile.arm.iar.compiler
-          option: misc
-          action: append
-          value: "{{value}}"
         - tool: iar.ewp.arm.compiler
           option: IExtraOptions
           action: append
@@ -534,10 +517,6 @@ exporter:
           action: append
           value: "{{value}}"
       iar_linker_option:
-        - tool: makefile.arm.iar.linker
-          option: misc
-          action: append
-          value: "{{value}}"
         - tool: iar.ewp.arm.linker
           option: IlinkUseExtraOptions
           value: "1"
@@ -631,18 +610,6 @@ exporter:
             action: append
             value: "-fno-lto"
           - tool: makefile.arm.gcc.linker
-            option: misc
-            action: append
-            value: "-fno-lto"
-          - tool: makefile.arm.llvm.compiler.c
-            option: misc
-            action: append
-            value: "-fno-lto"
-          - tool: makefile.arm.llvm.compiler.cpp
-            option: misc
-            action: append
-            value: "-fno-lto"
-          - tool: makefile.arm.llvm.linker
             option: misc
             action: append
             value: "-fno-lto"

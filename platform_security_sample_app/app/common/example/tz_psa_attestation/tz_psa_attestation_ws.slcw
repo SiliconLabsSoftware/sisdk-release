@@ -1,8 +1,6 @@
-workspace_name: tz_psa_attestation_ws
-package: platform
-label: Platform Security - SoC TrustZone PSA Attestation
+label: tz_psa_attestation_ws
 description: >
-  Demonstrates how to build a TrustZone-split PSA Attestation application, in a platform security TrustZone SoC workspace combining the Secure and Non-secure halves into one signed image.
+  This example workspace demonstrates TrustZone for PSA Attestation.
 quality: production
 project:
   - path: tz_psa_attestation_s.slcp

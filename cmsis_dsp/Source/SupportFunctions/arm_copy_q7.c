@@ -42,9 +42,10 @@
   @param[in]     pSrc       points to input vector
   @param[out]    pDst       points to output vector
   @param[in]     blockSize  number of samples in each vector
+  @return        none
  */
 #if defined(ARM_MATH_MVEI) && !defined(ARM_MATH_AUTOVECTORIZE)
-ARM_DSP_ATTRIBUTE void arm_copy_q7(
+void arm_copy_q7(
   const q7_t * pSrc,
         q7_t * pDst,
         uint32_t blockSize)
@@ -80,7 +81,7 @@ ARM_DSP_ATTRIBUTE void arm_copy_q7(
 }
 
 #else
-ARM_DSP_ATTRIBUTE void arm_copy_q7(
+void arm_copy_q7(
   const q7_t * pSrc,
         q7_t * pDst,
         uint32_t blockSize)

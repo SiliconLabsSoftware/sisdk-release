@@ -1,7 +1,7 @@
 project_name: bt_host_throughput
 package: bluetooth_le_app
 label: Bluetooth - Host Throughput Example
-description: >-
+description: >
   This example tests the throughput capabilities of the device and can be used
   to measure throughput between a host and an *EFR32* device.
 category: Bluetooth Examples
@@ -44,12 +44,8 @@ include:
       - path: app_log_cli.h
 
 configuration:
-  - name: APP_LOG_LEVEL_FILTER_DYNAMIC
+  - name: APP_LOG_LEVEL_FILTER_DYNAMIC 
     value: 1
-  - name: SL_BGAPI_MAX_PAYLOAD_SIZE
-    value: "756"
-  - name: SL_BGAPI_TRACE_RTT_BUFFER_SIZE
-    value: "756"
 
 library:
   - system: libcjson

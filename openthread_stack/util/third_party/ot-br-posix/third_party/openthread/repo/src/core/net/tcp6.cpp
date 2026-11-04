@@ -109,10 +109,7 @@ exit:
     return error;
 }
 
-Instance &Tcp::Endpoint::GetInstance(void) const
-{
-    return *UpdateActiveInstance(&AsNonConst(AsCoreType(GetTcb().instance)));
-}
+Instance &Tcp::Endpoint::GetInstance(void) const { return AsNonConst(AsCoreType(GetTcb().instance)); }
 
 const SockAddr &Tcp::Endpoint::GetLocalAddress(void) const
 {
@@ -550,10 +547,7 @@ exit:
     return error;
 }
 
-Instance &Tcp::Listener::GetInstance(void) const
-{
-    return *UpdateActiveInstance(&AsNonConst(AsCoreType(GetTcbListen().instance)));
-}
+Instance &Tcp::Listener::GetInstance(void) const { return AsNonConst(AsCoreType(GetTcbListen().instance)); }
 
 Error Tcp::Listener::Listen(const SockAddr &aSockName)
 {
@@ -639,7 +633,7 @@ Error Tcp::HandleMessage(ot::Ip6::Header &aIp6Header, Message &aMessage, Message
     struct tcplp_signals sig;
     int                  nextAction;
 
-    VerifyOrExit(length == aMessage.DetermineLengthAfterOffset(), error = kErrorParse);
+    VerifyOrExit(length == aMessage.GetLength() - aMessage.GetOffset(), error = kErrorParse);
     VerifyOrExit(length >= sizeof(Tcp::Header), error = kErrorParse);
     SuccessOrExit(error = aMessage.Read(aMessage.GetOffset() + offsetof(struct tcphdr, th_off_x2), headerSize));
     headerSize = static_cast<uint8_t>((headerSize >> TH_OFF_SHIFT) << 2);
@@ -952,7 +946,7 @@ extern "C" {
 otMessage *tcplp_sys_new_message(otInstance *aInstance)
 {
     Instance &instance = AsCoreType(aInstance);
-    Message  *message  = instance.Get<ot::Ip6::Ip6>().NewMessage();
+    Message  *message  = instance.Get<ot::Ip6::Ip6>().NewMessage(0);
 
     if (message)
     {

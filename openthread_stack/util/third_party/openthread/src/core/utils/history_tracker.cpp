@@ -261,14 +261,16 @@ exit:
     return;
 }
 
-void Local::RecordAddressEvent(Ip6::Netif::AddressEvent aEvent, const Ip6::Netif::MulticastAddress &aMulticastAddress)
+void Local::RecordAddressEvent(Ip6::Netif::AddressEvent            aEvent,
+                               const Ip6::Netif::MulticastAddress &aMulticastAddress,
+                               Ip6::Netif::AddressOrigin           aAddressOrigin)
 {
     MulticastAddressInfo *entry = mMulticastAddressHistory.AddNewEntry();
 
     VerifyOrExit(entry != nullptr);
 
     entry->mAddress       = aMulticastAddress.GetAddress();
-    entry->mAddressOrigin = aMulticastAddress.GetOrigin();
+    entry->mAddressOrigin = aAddressOrigin;
     entry->mEvent         = (aEvent == Ip6::Netif::kAddressAdded) ? kAddressAdded : kAddressRemoved;
 
 exit:

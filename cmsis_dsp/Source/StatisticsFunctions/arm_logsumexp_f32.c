@@ -66,7 +66,7 @@
 #include "arm_helium_utils.h"
 #include "arm_vec_math.h"
 
-ARM_DSP_ATTRIBUTE float32_t arm_logsumexp_f32(const float32_t *in, uint32_t blockSize)
+float32_t arm_logsumexp_f32(const float32_t *in, uint32_t blockSize)
 {
     float32_t       maxVal;
     const float32_t *pIn;
@@ -122,7 +122,7 @@ ARM_DSP_ATTRIBUTE float32_t arm_logsumexp_f32(const float32_t *in, uint32_t bloc
 #if defined(ARM_MATH_NEON) && !defined(ARM_MATH_AUTOVECTORIZE)
 
 #include "NEMath.h"
-ARM_DSP_ATTRIBUTE float32_t arm_logsumexp_f32(const float32_t *in, uint32_t blockSize)
+float32_t arm_logsumexp_f32(const float32_t *in, uint32_t blockSize)
 {
     float32_t maxVal;
     float32_t tmp;
@@ -229,7 +229,7 @@ ARM_DSP_ATTRIBUTE float32_t arm_logsumexp_f32(const float32_t *in, uint32_t bloc
     return(accum);
 }
 #else
-ARM_DSP_ATTRIBUTE float32_t arm_logsumexp_f32(const float32_t *in, uint32_t blockSize)
+float32_t arm_logsumexp_f32(const float32_t *in, uint32_t blockSize)
 {
     float32_t maxVal;
     float32_t tmp;

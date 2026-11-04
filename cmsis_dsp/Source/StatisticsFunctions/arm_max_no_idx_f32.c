@@ -46,11 +46,12 @@
   @param[in]     pSrc       points to the input vector
   @param[in]     blockSize  number of samples in input vector
   @param[out]    pResult    maximum value returned here
+  @return        none
  */
 
 #if defined(ARM_MATH_MVEF) && !defined(ARM_MATH_AUTOVECTORIZE)
 
-ARM_DSP_ATTRIBUTE void arm_max_no_idx_f32(
+void arm_max_no_idx_f32(
     const float32_t *pSrc,
     uint32_t   blockSize,
     float32_t *pResult)
@@ -105,7 +106,7 @@ ARM_DSP_ATTRIBUTE void arm_max_no_idx_f32(
 
 #else
 
-ARM_DSP_ATTRIBUTE void arm_max_no_idx_f32(
+void arm_max_no_idx_f32(
     const float32_t *pSrc,
     uint32_t   blockSize,
     float32_t *pResult)

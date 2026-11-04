@@ -36,6 +36,7 @@
 #define OPENTHREAD_COAP_H_
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include <openthread/error.h>
@@ -174,33 +175,141 @@ typedef struct otCoapOptionIterator
  */
 typedef enum otCoapOptionContentFormat
 {
-    OT_COAP_OPTION_CONTENT_FORMAT_TEXT_PLAIN       = 0,   ///< txt/plain; charset=utf-8: [RFC2046][RFC3676][RFC5147]
-    OT_COAP_OPTION_CONTENT_FORMAT_COSE_ENCRYPT0    = 16,  ///< application/cose; cose-type="cose-encrypt0": [RFC8152]
-    OT_COAP_OPTION_CONTENT_FORMAT_COSE_MAC0        = 17,  ///< application/cose; cose-type="cose-mac0": [RFC8152]
-    OT_COAP_OPTION_CONTENT_FORMAT_COSE_SIGN1       = 18,  ///< application/cose; cose-type="cose-sign1": [RFC8152]
-    OT_COAP_OPTION_CONTENT_FORMAT_LINK_FORMAT      = 40,  ///< application/link-format: [RFC6690]
-    OT_COAP_OPTION_CONTENT_FORMAT_XML              = 41,  ///< application/xml: [RFC3023]
-    OT_COAP_OPTION_CONTENT_FORMAT_OCTET_STREAM     = 42,  ///< application/octet-stream: [RFC2045][RFC2046]
-    OT_COAP_OPTION_CONTENT_FORMAT_EXI              = 47,  ///< application/exi: ["Efficient XML Interchange (EXI)"]
-    OT_COAP_OPTION_CONTENT_FORMAT_JSON             = 50,  ///< application/json: [RFC7159]
-    OT_COAP_OPTION_CONTENT_FORMAT_JSON_PATCH_JSON  = 51,  ///< application/json-patch+json: [RFC6902]
-    OT_COAP_OPTION_CONTENT_FORMAT_MERGE_PATCH_JSON = 52,  ///< application/merge-patch+json: [RFC7396]
-    OT_COAP_OPTION_CONTENT_FORMAT_CBOR             = 60,  ///< application/cbor: [RFC7049]
-    OT_COAP_OPTION_CONTENT_FORMAT_CWT              = 61,  ///< application/cwt: [RFC8392]
-    OT_COAP_OPTION_CONTENT_FORMAT_COSE_ENCRYPT     = 96,  ///< application/cose; cose-type="cose-encrypt": [RFC8152]
-    OT_COAP_OPTION_CONTENT_FORMAT_COSE_MAC         = 97,  ///< application/cose; cose-type="cose-mac": [RFC8152]
-    OT_COAP_OPTION_CONTENT_FORMAT_COSE_SIGN        = 98,  ///< application/cose; cose-type="cose-sign": [RFC8152]
-    OT_COAP_OPTION_CONTENT_FORMAT_COSE_KEY         = 101, ///< application/cose-key: [RFC8152]
-    OT_COAP_OPTION_CONTENT_FORMAT_COSE_KEY_SET     = 102, ///< application/cose-key-set: [RFC8152]
-    OT_COAP_OPTION_CONTENT_FORMAT_SENML_JSON       = 110, ///< application/senml+json: [RFC8428]
-    OT_COAP_OPTION_CONTENT_FORMAT_SENSML_JSON      = 111, ///< application/sensml+json: [RFC8428]
-    OT_COAP_OPTION_CONTENT_FORMAT_SENML_CBOR       = 112, ///< application/senml+cbor: [RFC8428]
-    OT_COAP_OPTION_CONTENT_FORMAT_SENSML_CBOR      = 113, ///< application/sensml+cbor: [RFC8428]
-    OT_COAP_OPTION_CONTENT_FORMAT_SENML_EXI        = 114, ///< application/senml-exi: [RFC8428]
-    OT_COAP_OPTION_CONTENT_FORMAT_SENSML_EXI       = 115, ///< application/sensml-exi: [RFC8428]
-    OT_COAP_OPTION_CONTENT_FORMAT_COAP_GROUP_JSON  = 256, ///< application/coap-group+json: [RFC7390]
-    OT_COAP_OPTION_CONTENT_FORMAT_SENML_XML        = 310, ///< application/senml+xml: [RFC8428]
-    OT_COAP_OPTION_CONTENT_FORMAT_SENSML_XML       = 311  ///< application/sensml+xml: [RFC8428]
+    /**
+     * text/plain; charset=utf-8: [RFC2046][RFC3676][RFC5147]
+     */
+    OT_COAP_OPTION_CONTENT_FORMAT_TEXT_PLAIN = 0,
+
+    /**
+     * application/cose; cose-type="cose-encrypt0": [RFC8152]
+     */
+    OT_COAP_OPTION_CONTENT_FORMAT_COSE_ENCRYPT0 = 16,
+
+    /**
+     * application/cose; cose-type="cose-mac0": [RFC8152]
+     */
+    OT_COAP_OPTION_CONTENT_FORMAT_COSE_MAC0 = 17,
+
+    /**
+     * application/cose; cose-type="cose-sign1": [RFC8152]
+     */
+    OT_COAP_OPTION_CONTENT_FORMAT_COSE_SIGN1 = 18,
+
+    /**
+     * application/link-format: [RFC6690]
+     */
+    OT_COAP_OPTION_CONTENT_FORMAT_LINK_FORMAT = 40,
+
+    /**
+     * application/xml: [RFC3023]
+     */
+    OT_COAP_OPTION_CONTENT_FORMAT_XML = 41,
+
+    /**
+     * application/octet-stream: [RFC2045][RFC2046]
+     */
+    OT_COAP_OPTION_CONTENT_FORMAT_OCTET_STREAM = 42,
+
+    /**
+     * application/exi:
+     * ["Efficient XML Interchange (EXI) Format 1.0 (Second Edition)", February 2014]
+     */
+    OT_COAP_OPTION_CONTENT_FORMAT_EXI = 47,
+
+    /**
+     * application/json: [RFC7159]
+     */
+    OT_COAP_OPTION_CONTENT_FORMAT_JSON = 50,
+
+    /**
+     * application/json-patch+json: [RFC6902]
+     */
+    OT_COAP_OPTION_CONTENT_FORMAT_JSON_PATCH_JSON = 51,
+
+    /**
+     * application/merge-patch+json: [RFC7396]
+     */
+    OT_COAP_OPTION_CONTENT_FORMAT_MERGE_PATCH_JSON = 52,
+
+    /**
+     * application/cbor: [RFC7049]
+     */
+    OT_COAP_OPTION_CONTENT_FORMAT_CBOR = 60,
+
+    /**
+     * application/cwt: [RFC8392]
+     */
+    OT_COAP_OPTION_CONTENT_FORMAT_CWT = 61,
+
+    /**
+     * application/cose; cose-type="cose-encrypt": [RFC8152]
+     */
+    OT_COAP_OPTION_CONTENT_FORMAT_COSE_ENCRYPT = 96,
+
+    /**
+     * application/cose; cose-type="cose-mac": [RFC8152]
+     */
+    OT_COAP_OPTION_CONTENT_FORMAT_COSE_MAC = 97,
+
+    /**
+     * application/cose; cose-type="cose-sign": [RFC8152]
+     */
+    OT_COAP_OPTION_CONTENT_FORMAT_COSE_SIGN = 98,
+
+    /**
+     * application/cose-key: [RFC8152]
+     */
+    OT_COAP_OPTION_CONTENT_FORMAT_COSE_KEY = 101,
+
+    /**
+     * application/cose-key-set: [RFC8152]
+     */
+    OT_COAP_OPTION_CONTENT_FORMAT_COSE_KEY_SET = 102,
+
+    /**
+     * application/senml+json: [RFC8428]
+     */
+    OT_COAP_OPTION_CONTENT_FORMAT_SENML_JSON = 110,
+
+    /**
+     * application/sensml+json: [RFC8428]
+     */
+    OT_COAP_OPTION_CONTENT_FORMAT_SENSML_JSON = 111,
+
+    /**
+     * application/senml+cbor: [RFC8428]
+     */
+    OT_COAP_OPTION_CONTENT_FORMAT_SENML_CBOR = 112,
+
+    /**
+     * application/sensml+cbor: [RFC8428]
+     */
+    OT_COAP_OPTION_CONTENT_FORMAT_SENSML_CBOR = 113,
+
+    /**
+     * application/senml-exi: [RFC8428]
+     */
+    OT_COAP_OPTION_CONTENT_FORMAT_SENML_EXI = 114,
+
+    /**
+     * application/sensml-exi: [RFC8428]
+     */
+    OT_COAP_OPTION_CONTENT_FORMAT_SENSML_EXI = 115,
+
+    /**
+     * application/coap-group+json: [RFC7390]
+     */
+    OT_COAP_OPTION_CONTENT_FORMAT_COAP_GROUP_JSON = 256,
+
+    /**
+     * application/senml+xml: [RFC8428]
+     */
+    OT_COAP_OPTION_CONTENT_FORMAT_SENML_XML = 310,
+
+    /**
+     * application/sensml+xml: [RFC8428]
+     */
+    OT_COAP_OPTION_CONTENT_FORMAT_SENSML_XML = 311
 } otCoapOptionContentFormat;
 
 /**
@@ -256,13 +365,54 @@ typedef void (*otCoapRequestHandler)(void *aContext, otMessage *aMessage, const 
 typedef bool (*otCoapResponseFallback)(void *aContext, otMessage *aMessage, const otMessageInfo *aMessageInfo);
 
 /**
- * Represents a CoAP message token.
+ * Pointer is called when a CoAP message with a block-wise transfer option is received.
+ *
+ * Is available when OPENTHREAD_CONFIG_COAP_BLOCKWISE_TRANSFER_ENABLE configuration
+ * is enabled.
+ *
+ * @param[in]  aContext     A pointer to application-specific context.
+ * @param[in]  aBlock       A pointer to the block segment.
+ * @param[in]  aPosition    The position of @p aBlock in a sequence in bytes.
+ * @param[in]  aBlockLength The length of the block segment in bytes.
+ * @param[in]  aMore        Flag if more block segments are following.
+ * @param[in]  aTotalLength The total length in bytes of the transferred information (indicated by a Size1 or Size2
+ *                          option).
+ *
+ * @retval  OT_ERROR_NONE               Block segment was stored successfully.
+ * @retval  OT_ERROR_NO_BUFS            No more memory to store blocks.
+ * @retval  OT_ERROR_NO_FRAME_RECEIVED  Block segment missing.
  */
-typedef struct otCoapToken
-{
-    uint8_t m8[OT_COAP_MAX_TOKEN_LENGTH]; ///< The token bytes.
-    uint8_t mLength;                      ///< The token length in bytes.
-} otCoapToken;
+typedef otError (*otCoapBlockwiseReceiveHook)(void          *aContext,
+                                              const uint8_t *aBlock,
+                                              uint32_t       aPosition,
+                                              uint16_t       aBlockLength,
+                                              bool           aMore,
+                                              uint32_t       aTotalLength);
+
+/**
+ * Pointer is called before the next block in a block-wise transfer is sent.
+ *
+ * Is available when OPENTHREAD_CONFIG_COAP_BLOCKWISE_TRANSFER_ENABLE configuration
+ * is enabled.
+ *
+ * @param[in]       aContext     A pointer to application-specific context.
+ * @param[in,out]   aBlock       A pointer to where the block segment can be written to.
+ * @param[in]       aPosition    The position in a sequence from which to obtain the block segment.
+ * @param[in,out]   aBlockLength On entry, the maximum block segment length in bytes.
+ * @param[out]      aMore        A pointer to the flag if more block segments will follow.
+ *
+ * @warning By changing the value of aBlockLength, the block size of the whole exchange is
+ *          renegotiated. It is recommended to do this after the first block has been received as
+ *          later changes could cause problems with other CoAP implementations.
+ *
+ * @retval  OT_ERROR_NONE           No error occurred.
+ * @retval  OT_ERROR_INVALID_ARGS   Block at @p aPosition does not exist.
+ */
+typedef otError (*otCoapBlockwiseTransmitHook)(void     *aContext,
+                                               uint8_t  *aBlock,
+                                               uint32_t  aPosition,
+                                               uint16_t *aBlockLength,
+                                               bool     *aMore);
 
 /**
  * Represents a CoAP resource.
@@ -274,6 +424,29 @@ typedef struct otCoapResource
     void                  *mContext; ///< Application-specific context
     struct otCoapResource *mNext;    ///< The next CoAP resource in the list
 } otCoapResource;
+
+/**
+ * Represents a CoAP resource with block-wise transfer.
+ */
+typedef struct otCoapBlockwiseResource
+{
+    const char          *mUriPath; ///< The URI Path string
+    otCoapRequestHandler mHandler; ///< The callback for handling a received request
+
+    /** The callback for handling incoming block-wise transfer.
+     *  This callback is available when OPENTHREAD_CONFIG_COAP_BLOCKWISE_TRANSFER_ENABLE
+     *  configuration is enabled.
+     */
+    otCoapBlockwiseReceiveHook mReceiveHook;
+
+    /** The callback for handling outgoing block-wise transfer.
+     *  This callback is available when OPENTHREAD_CONFIG_COAP_BLOCKWISE_TRANSFER_ENABLE
+     *  configuration is enabled.
+     */
+    otCoapBlockwiseTransmitHook     mTransmitHook;
+    void                           *mContext; ///< Application-specific context
+    struct otCoapBlockwiseResource *mNext;    ///< The next CoAP resource in the list
+} otCoapBlockwiseResource;
 
 /**
  * Represents the CoAP transmission parameters.
@@ -308,56 +481,47 @@ typedef struct otCoapTxParameters
     uint8_t mMaxRetransmit;
 } otCoapTxParameters;
 
-//----------------------------------------------------------------------------------------------------------------------
-// `otCoapMessage*` APIs - Constructing or parsing a CoAP message.
-
 /**
- * Initializes a CoAP message.
+ * Initializes the CoAP header.
  *
- * This function initializes the CoAP header, erasing any previously written content in the message. The Message ID is
- * set to zero, and the token is empty (zero-length).
- *
- * @param[in,out] aMessage  A pointer to the CoAP message to initialize.
- * @param[in]     aType     The CoAP Type.
- * @param[in]     aCode     The CoAP Code.
- *
- * @retval OT_ERROR_NONE     Successfully initialized the message.
- * @retval OT_ERROR_NO_BUFS  Insufficient message buffers available to write the CoAP header.
+ * @param[in,out] aMessage   A pointer to the CoAP message to initialize.
+ * @param[in]     aType      CoAP message type.
+ * @param[in]     aCode      CoAP message code.
  */
-otError otCoapMessageInit(otMessage *aMessage, otCoapType aType, otCoapCode aCode);
+void otCoapMessageInit(otMessage *aMessage, otCoapType aType, otCoapCode aCode);
 
 /**
- * Initializes a CoAP message as a response to a request.
+ * Initializes a response message.
  *
- * This function initializes the CoAP header, erasing any previously written content in the message. The Message ID and
- * Token are copied from the request message.
+ * @note Both message ID and token are set according to @p aRequest.
  *
- * @param[in,out] aResponse  A pointer to the CoAP response message to initialize.
- * @param[in]     aRequest   A pointer to the CoAP request message.
- * @param[in]     aType      The CoAP Type for the response.
- * @param[in]     aCode      The CoAP Code for the response.
+ * @param[in,out]  aResponse  A pointer to the CoAP response message.
+ * @param[in]      aRequest   A pointer to the CoAP request message.
+ * @param[in]      aType      CoAP message type.
+ * @param[in]      aCode      CoAP message code.
  *
  * @retval OT_ERROR_NONE     Successfully initialized the response message.
- * @retval OT_ERROR_NO_BUFS  Insufficient message buffers available to write the CoAP header.
+ * @retval OT_ERROR_NO_BUFS  Insufficient message buffers available to initialize the response message.
  */
 otError otCoapMessageInitResponse(otMessage *aResponse, const otMessage *aRequest, otCoapType aType, otCoapCode aCode);
 
 /**
- * Writes the Token in the CoAP message.
+ * Sets the Token value and length in a header.
  *
- * @param[in,out]  aMessage      The CoAP message.
- * @param[in]      aToken        The Token to write.
+ * @param[in,out]  aMessage          A pointer to the CoAP message.
+ * @param[in]      aToken            A pointer to the Token value.
+ * @param[in]      aTokenLength      The Length of @p aToken.
  *
- * @retval OT_ERROR_NONE     Successfully wrote the Token.
+ * @retval OT_ERROR_NONE     Successfully set the Token value.
  * @retval OT_ERROR_NO_BUFS  Insufficient buffers to set the Token value.
  */
-otError otCoapMessageWriteToken(otMessage *aMessage, const otCoapToken *aToken);
+otError otCoapMessageSetToken(otMessage *aMessage, const uint8_t *aToken, uint8_t aTokenLength);
 
 /**
- * Writes a randomly generated Token of a given length in the CoAP message.
+ * Sets the Token length and randomizes its value.
  *
- * @param[in,out]  aMessage      The CoAP message.
- * @param[in]      aTokenLength  The Length of a Token (in bytes).
+ * @param[in,out]  aMessage      A pointer to the CoAP message.
+ * @param[in]      aTokenLength  The Length of a Token to set.
  */
 void otCoapMessageGenerateToken(otMessage *aMessage, uint8_t aTokenLength);
 
@@ -575,37 +739,30 @@ const char *otCoapMessageCodeToString(const otMessage *aMessage);
 uint16_t otCoapMessageGetMessageId(const otMessage *aMessage);
 
 /**
- * Reads the Token from the CoAP message.
+ * Returns the Token length.
  *
- * @param[in]  aMessage  The CoAP message.
- * @param[out] aToken    A pointer to a `otCoapToken` to output the read Token.
+ * @param[in]  aMessage  A pointer to the CoAP message.
  *
- * @retval OT_ERROR_NONE    Successfully read the Token. @p aToken is updated.
- * @retval OT_ERROR_PARSE   Failed to parse the header.
+ * @returns The Token length.
  */
-otError otCoapMessageReadToken(const otMessage *aMessage, otCoapToken *aToken);
+uint8_t otCoapMessageGetTokenLength(const otMessage *aMessage);
 
 /**
- * Indicates whether two given CoAP Tokens are equal.
+ * Returns a pointer to the Token value.
  *
- * @param[in] aFirstToken    The first Token to compare.
- * @param[in] aSecondToken   The second Token to compare.
+ * @param[in]  aMessage  A pointer to the CoAP message.
  *
- * @retval TRUE   If the two Tokens are equal.
- * @retval FALSE  If the two Tokens are not equal.
+ * @returns A pointer to the Token value.
  */
-bool otCoapMessageAreTokensEqual(const otCoapToken *aFirstToken, const otCoapToken *aSecondToken);
-
-//---------------------------------------------------------------------------------------------------------------------
-// `otCoapOptionIterator*` APIs - Iterating over CoAP Options in a CoAP message.
+const uint8_t *otCoapMessageGetToken(const otMessage *aMessage);
 
 /**
- * Initializes an iterator for the options in the given message.
+ * Initialises an iterator for the options in the given message.
  *
  * @param[in,out]  aIterator A pointer to the CoAP message option iterator.
  * @param[in]      aMessage  A pointer to the CoAP message.
  *
- * @retval  OT_ERROR_NONE   Successfully initialized.
+ * @retval  OT_ERROR_NONE   Successfully initialised.
  * @retval  OT_ERROR_PARSE  Message state is inconsistent.
  */
 otError otCoapOptionIteratorInit(otCoapOptionIterator *aIterator, const otMessage *aMessage);
@@ -674,9 +831,6 @@ otError otCoapOptionIteratorGetOptionUintValue(otCoapOptionIterator *aIterator, 
  */
 otError otCoapOptionIteratorGetOptionValue(otCoapOptionIterator *aIterator, void *aValue);
 
-//---------------------------------------------------------------------------------------------------------------------
-// `otCoap*` APIs - Send and receive
-
 /**
  * Creates a new CoAP message.
  *
@@ -717,206 +871,6 @@ otError otCoapSendRequestWithParameters(otInstance               *aInstance,
                                         otCoapResponseHandler     aHandler,
                                         void                     *aContext,
                                         const otCoapTxParameters *aTxParameters);
-
-/**
- * Sends a CoAP request.
- *
- * If a response for a request is expected, respective function and context information should be provided.
- * If no response is expected, these arguments should be NULL pointers.
- *
- * @param[in]  aInstance     A pointer to an OpenThread instance.
- * @param[in]  aMessage      A pointer to the message to send.
- * @param[in]  aMessageInfo  A pointer to the message info associated with @p aMessage.
- * @param[in]  aHandler      A function pointer that shall be called on response reception or timeout.
- * @param[in]  aContext      A pointer to arbitrary context information. May be NULL if not used.
- *
- * @retval OT_ERROR_NONE    Successfully sent CoAP message.
- * @retval OT_ERROR_NO_BUFS Failed to allocate retransmission data.
- */
-otError otCoapSendRequest(otInstance           *aInstance,
-                          otMessage            *aMessage,
-                          const otMessageInfo  *aMessageInfo,
-                          otCoapResponseHandler aHandler,
-                          void                 *aContext);
-/**
- * Starts the CoAP server.
- *
- * @param[in]  aInstance  A pointer to an OpenThread instance.
- * @param[in]  aPort      The local UDP port to bind to.
- *
- * @retval OT_ERROR_NONE    Successfully started the CoAP server.
- * @retval OT_ERROR_FAILED  Failed to start the CoAP server.
- */
-otError otCoapStart(otInstance *aInstance, uint16_t aPort);
-
-/**
- * Stops the CoAP server.
- *
- * @param[in]  aInstance  A pointer to an OpenThread instance.
- *
- * @retval OT_ERROR_NONE  Successfully stopped the CoAP server.
- */
-otError otCoapStop(otInstance *aInstance);
-
-/**
- * Adds a resource to the CoAP server.
- *
- * @param[in]  aInstance  A pointer to an OpenThread instance.
- * @param[in]  aResource  A pointer to the resource.
- */
-void otCoapAddResource(otInstance *aInstance, otCoapResource *aResource);
-
-/**
- * Removes a resource from the CoAP server.
- *
- * @param[in]  aInstance  A pointer to an OpenThread instance.
- * @param[in]  aResource  A pointer to the resource.
- */
-void otCoapRemoveResource(otInstance *aInstance, otCoapResource *aResource);
-
-/**
- * Sets the default handler for unhandled CoAP requests.
- *
- * @param[in]  aInstance  A pointer to an OpenThread instance.
- * @param[in]  aHandler   A function pointer that shall be called when an unhandled request arrives.
- * @param[in]  aContext   A pointer to arbitrary context information. May be NULL if not used.
- */
-void otCoapSetDefaultHandler(otInstance *aInstance, otCoapRequestHandler aHandler, void *aContext);
-
-/**
- * Sets a fallback handler for CoAP responses not matching any active/pending request.
- *
- * @param[in] aInstance  A pointer to an OpenThread instance.
- * @param[in] aHandler   A function pointer that shall be called as a fallback for responses without matching
- *                       active/pending CoAP requests.
- * @param[in] aContext   A pointer to arbitrary context information. May be NULL if not used.
- */
-void otCoapSetResponseFallback(otInstance *aInstance, otCoapResponseFallback aHandler, void *aContext);
-
-/**
- * Sends a CoAP response from the server with custom transmission parameters.
- *
- * @param[in]  aInstance        A pointer to an OpenThread instance.
- * @param[in]  aMessage         A pointer to the CoAP response to send.
- * @param[in]  aMessageInfo     A pointer to the message info associated with @p aMessage.
- * @param[in]  aTxParameters    A pointer to transmission parameters for this response. Use NULL for defaults.
- *
- * @retval OT_ERROR_NONE          Successfully enqueued the CoAP response message.
- * @retval OT_ERROR_NO_BUFS       Insufficient buffers available to send the CoAP response.
- * @retval OT_ERROR_INVALID_ARGS  Invalid arguments are given.
- */
-otError otCoapSendResponseWithParameters(otInstance               *aInstance,
-                                         otMessage                *aMessage,
-                                         const otMessageInfo      *aMessageInfo,
-                                         const otCoapTxParameters *aTxParameters);
-
-/**
- * Sends a CoAP response from the server.
- *
- * @param[in]  aInstance     A pointer to an OpenThread instance.
- * @param[in]  aMessage      A pointer to the CoAP response to send.
- * @param[in]  aMessageInfo  A pointer to the message info associated with @p aMessage.
- *
- * @retval OT_ERROR_NONE     Successfully enqueued the CoAP response message.
- * @retval OT_ERROR_NO_BUFS  Insufficient buffers available to send the CoAP response.
- */
-otError otCoapSendResponse(otInstance *aInstance, otMessage *aMessage, const otMessageInfo *aMessageInfo);
-
-//----------------------------------------------------------------------------------------------------------------------
-// Block-wise transfer (requires `OPENTHREAD_CONFIG_COAP_BLOCKWISE_TRANSFER_ENABLE`).
-
-/**
- * Pointer is called when a CoAP message with a block-wise transfer option is received.
- *
- * Is available when OPENTHREAD_CONFIG_COAP_BLOCKWISE_TRANSFER_ENABLE configuration
- * is enabled.
- *
- * @param[in]  aContext     A pointer to application-specific context.
- * @param[in]  aBlock       A pointer to the block segment.
- * @param[in]  aPosition    The position of @p aBlock in a sequence in bytes.
- * @param[in]  aBlockLength The length of the block segment in bytes.
- * @param[in]  aMore        Flag if more block segments are following.
- * @param[in]  aTotalLength The total length in bytes of the transferred information (indicated by a Size1 or Size2
- *                          option).
- *
- * @retval  OT_ERROR_NONE               Block segment was stored successfully.
- * @retval  OT_ERROR_NO_BUFS            No more memory to store blocks.
- * @retval  OT_ERROR_NO_FRAME_RECEIVED  Block segment missing.
- */
-typedef otError (*otCoapBlockwiseReceiveHook)(void          *aContext,
-                                              const uint8_t *aBlock,
-                                              uint32_t       aPosition,
-                                              uint16_t       aBlockLength,
-                                              bool           aMore,
-                                              uint32_t       aTotalLength);
-
-/**
- * Pointer is called before the next block in a block-wise transfer is sent.
- *
- * Is available when OPENTHREAD_CONFIG_COAP_BLOCKWISE_TRANSFER_ENABLE configuration
- * is enabled.
- *
- * @param[in]       aContext     A pointer to application-specific context.
- * @param[in,out]   aBlock       A pointer to where the block segment can be written to.
- * @param[in]       aPosition    The position in a sequence from which to obtain the block segment.
- * @param[in,out]   aBlockLength On entry, the maximum block segment length in bytes.
- * @param[out]      aMore        A pointer to the flag if more block segments will follow.
- *
- * @warning By changing the value of aBlockLength, the block size of the whole exchange is
- *          renegotiated. It is recommended to do this after the first block has been received as
- *          later changes could cause problems with other CoAP implementations.
- *
- * @retval  OT_ERROR_NONE           No error occurred.
- * @retval  OT_ERROR_INVALID_ARGS   Block at @p aPosition does not exist.
- */
-typedef otError (*otCoapBlockwiseTransmitHook)(void     *aContext,
-                                               uint8_t  *aBlock,
-                                               uint32_t  aPosition,
-                                               uint16_t *aBlockLength,
-                                               bool     *aMore);
-
-/**
- * Represents a CoAP resource with block-wise transfer.
- */
-typedef struct otCoapBlockwiseResource
-{
-    const char          *mUriPath; ///< The URI Path string
-    otCoapRequestHandler mHandler; ///< The callback for handling a received request
-
-    /** The callback for handling incoming block-wise transfer.
-     *  This callback is available when OPENTHREAD_CONFIG_COAP_BLOCKWISE_TRANSFER_ENABLE
-     *  configuration is enabled.
-     */
-    otCoapBlockwiseReceiveHook mReceiveHook;
-
-    /** The callback for handling outgoing block-wise transfer.
-     *  This callback is available when OPENTHREAD_CONFIG_COAP_BLOCKWISE_TRANSFER_ENABLE
-     *  configuration is enabled.
-     */
-    otCoapBlockwiseTransmitHook     mTransmitHook;
-    void                           *mContext; ///< Application-specific context
-    struct otCoapBlockwiseResource *mNext;    ///< The next CoAP resource in the list
-} otCoapBlockwiseResource;
-
-/**
- * Adds a block-wise resource to the CoAP server.
- *
- * Requires `OPENTHREAD_CONFIG_COAP_BLOCKWISE_TRANSFER_ENABLE`.
- *
- * @param[in]  aInstance  A pointer to an OpenThread instance.
- * @param[in]  aResource  A pointer to the resource.
- */
-void otCoapAddBlockWiseResource(otInstance *aInstance, otCoapBlockwiseResource *aResource);
-
-/**
- * Removes a block-wise resource from the CoAP server.
- *
- * Requires `OPENTHREAD_CONFIG_COAP_BLOCKWISE_TRANSFER_ENABLE`.
- *
- * @param[in]  aInstance  A pointer to an OpenThread instance.
- * @param[in]  aResource  A pointer to the resource.
- */
-void otCoapRemoveBlockWiseResource(otInstance *aInstance, otCoapBlockwiseResource *aResource);
 
 /**
  * Sends a CoAP request block-wise with custom transmission parameters.
@@ -971,13 +925,131 @@ otError otCoapSendRequestBlockWiseWithParameters(otInstance                 *aIn
  * @retval OT_ERROR_NONE    Successfully sent CoAP message.
  * @retval OT_ERROR_NO_BUFS Failed to allocate retransmission data.
  */
-otError otCoapSendRequestBlockWise(otInstance                 *aInstance,
-                                   otMessage                  *aMessage,
-                                   const otMessageInfo        *aMessageInfo,
-                                   otCoapResponseHandler       aHandler,
-                                   void                       *aContext,
-                                   otCoapBlockwiseTransmitHook aTransmitHook,
-                                   otCoapBlockwiseReceiveHook  aReceiveHook);
+static inline otError otCoapSendRequestBlockWise(otInstance                 *aInstance,
+                                                 otMessage                  *aMessage,
+                                                 const otMessageInfo        *aMessageInfo,
+                                                 otCoapResponseHandler       aHandler,
+                                                 void                       *aContext,
+                                                 otCoapBlockwiseTransmitHook aTransmitHook,
+                                                 otCoapBlockwiseReceiveHook  aReceiveHook)
+{
+    // NOLINTNEXTLINE(modernize-use-nullptr)
+    return otCoapSendRequestBlockWiseWithParameters(aInstance, aMessage, aMessageInfo, aHandler, aContext, NULL,
+                                                    aTransmitHook, aReceiveHook);
+}
+
+/**
+ * Sends a CoAP request.
+ *
+ * If a response for a request is expected, respective function and context information should be provided.
+ * If no response is expected, these arguments should be NULL pointers.
+ *
+ * @param[in]  aInstance     A pointer to an OpenThread instance.
+ * @param[in]  aMessage      A pointer to the message to send.
+ * @param[in]  aMessageInfo  A pointer to the message info associated with @p aMessage.
+ * @param[in]  aHandler      A function pointer that shall be called on response reception or timeout.
+ * @param[in]  aContext      A pointer to arbitrary context information. May be NULL if not used.
+ *
+ * @retval OT_ERROR_NONE    Successfully sent CoAP message.
+ * @retval OT_ERROR_NO_BUFS Failed to allocate retransmission data.
+ */
+static inline otError otCoapSendRequest(otInstance           *aInstance,
+                                        otMessage            *aMessage,
+                                        const otMessageInfo  *aMessageInfo,
+                                        otCoapResponseHandler aHandler,
+                                        void                 *aContext)
+{
+    // NOLINTNEXTLINE(modernize-use-nullptr)
+    return otCoapSendRequestWithParameters(aInstance, aMessage, aMessageInfo, aHandler, aContext, NULL);
+}
+
+/**
+ * Starts the CoAP server.
+ *
+ * @param[in]  aInstance  A pointer to an OpenThread instance.
+ * @param[in]  aPort      The local UDP port to bind to.
+ *
+ * @retval OT_ERROR_NONE    Successfully started the CoAP server.
+ * @retval OT_ERROR_FAILED  Failed to start the CoAP server.
+ */
+otError otCoapStart(otInstance *aInstance, uint16_t aPort);
+
+/**
+ * Stops the CoAP server.
+ *
+ * @param[in]  aInstance  A pointer to an OpenThread instance.
+ *
+ * @retval OT_ERROR_NONE  Successfully stopped the CoAP server.
+ */
+otError otCoapStop(otInstance *aInstance);
+
+/**
+ * Adds a resource to the CoAP server.
+ *
+ * @param[in]  aInstance  A pointer to an OpenThread instance.
+ * @param[in]  aResource  A pointer to the resource.
+ */
+void otCoapAddResource(otInstance *aInstance, otCoapResource *aResource);
+
+/**
+ * Removes a resource from the CoAP server.
+ *
+ * @param[in]  aInstance  A pointer to an OpenThread instance.
+ * @param[in]  aResource  A pointer to the resource.
+ */
+void otCoapRemoveResource(otInstance *aInstance, otCoapResource *aResource);
+
+/**
+ * Adds a block-wise resource to the CoAP server.
+ *
+ * @param[in]  aInstance  A pointer to an OpenThread instance.
+ * @param[in]  aResource  A pointer to the resource.
+ */
+void otCoapAddBlockWiseResource(otInstance *aInstance, otCoapBlockwiseResource *aResource);
+
+/**
+ * Removes a block-wise resource from the CoAP server.
+ *
+ * @param[in]  aInstance  A pointer to an OpenThread instance.
+ * @param[in]  aResource  A pointer to the resource.
+ */
+void otCoapRemoveBlockWiseResource(otInstance *aInstance, otCoapBlockwiseResource *aResource);
+
+/**
+ * Sets the default handler for unhandled CoAP requests.
+ *
+ * @param[in]  aInstance  A pointer to an OpenThread instance.
+ * @param[in]  aHandler   A function pointer that shall be called when an unhandled request arrives.
+ * @param[in]  aContext   A pointer to arbitrary context information. May be NULL if not used.
+ */
+void otCoapSetDefaultHandler(otInstance *aInstance, otCoapRequestHandler aHandler, void *aContext);
+
+/**
+ * Sets a fallback handler for CoAP responses not matching any active/pending request.
+ *
+ * @param[in] aInstance  A pointer to an OpenThread instance.
+ * @param[in] aHandler   A function pointer that shall be called as a fallback for responses without matching
+ *                       active/pending CoAP requests.
+ * @param[in] aContext   A pointer to arbitrary context information. May be NULL if not used.
+ */
+void otCoapSetResponseFallback(otInstance *aInstance, otCoapResponseFallback aHandler, void *aContext);
+
+/**
+ * Sends a CoAP response from the server with custom transmission parameters.
+ *
+ * @param[in]  aInstance        A pointer to an OpenThread instance.
+ * @param[in]  aMessage         A pointer to the CoAP response to send.
+ * @param[in]  aMessageInfo     A pointer to the message info associated with @p aMessage.
+ * @param[in]  aTxParameters    A pointer to transmission parameters for this response. Use NULL for defaults.
+ *
+ * @retval OT_ERROR_NONE          Successfully enqueued the CoAP response message.
+ * @retval OT_ERROR_NO_BUFS       Insufficient buffers available to send the CoAP response.
+ * @retval OT_ERROR_INVALID_ARGS  Invalid arguments are given.
+ */
+otError otCoapSendResponseWithParameters(otInstance               *aInstance,
+                                         otMessage                *aMessage,
+                                         const otMessageInfo      *aMessageInfo,
+                                         const otCoapTxParameters *aTxParameters);
 
 /**
  * Sends a CoAP response block-wise from the server with custom transmission parameters.
@@ -1018,52 +1090,31 @@ otError otCoapSendResponseBlockWiseWithParameters(otInstance                 *aI
  * @retval OT_ERROR_NONE     Successfully enqueued the CoAP response message.
  * @retval OT_ERROR_NO_BUFS  Insufficient buffers available to send the CoAP response.
  */
-otError otCoapSendResponseBlockWise(otInstance                 *aInstance,
-                                    otMessage                  *aMessage,
-                                    const otMessageInfo        *aMessageInfo,
-                                    void                       *aContext,
-                                    otCoapBlockwiseTransmitHook aTransmitHook);
-
-//----------------------------------------------------------------------------------------------------------------------
-// Deprecated APIs
-
-/**
- * Sets the Token value and length in a CoAP message.
- *
- * @deprecated This function is deprecated. Use `otCoapMessageWriteToken()` instead.
- *
- * @param[in,out]  aMessage          A pointer to the CoAP message.
- * @param[in]      aToken            A pointer to the Token value.
- * @param[in]      aTokenLength      The Length of @p aToken.
- *
- * @retval OT_ERROR_NONE     Successfully set the Token value.
- * @retval OT_ERROR_NO_BUFS  Insufficient buffers to set the Token value.
- */
-otError otCoapMessageSetToken(otMessage *aMessage, const uint8_t *aToken, uint8_t aTokenLength);
+static inline otError otCoapSendResponseBlockWise(otInstance                 *aInstance,
+                                                  otMessage                  *aMessage,
+                                                  const otMessageInfo        *aMessageInfo,
+                                                  void                       *aContext,
+                                                  otCoapBlockwiseTransmitHook aTransmitHook)
+{
+    // NOLINTNEXTLINE(modernize-use-nullptr)
+    return otCoapSendResponseBlockWiseWithParameters(aInstance, aMessage, aMessageInfo, NULL, aContext, aTransmitHook);
+}
 
 /**
- * Returns the Token length.
+ * Sends a CoAP response from the server.
  *
- * @deprecated This function is deprecated. Use `otCoapMessageReadToken()` instead.
+ * @param[in]  aInstance     A pointer to an OpenThread instance.
+ * @param[in]  aMessage      A pointer to the CoAP response to send.
+ * @param[in]  aMessageInfo  A pointer to the message info associated with @p aMessage.
  *
- * @param[in]  aMessage  A pointer to the CoAP message.
- *
- * @returns The Token length.
+ * @retval OT_ERROR_NONE     Successfully enqueued the CoAP response message.
+ * @retval OT_ERROR_NO_BUFS  Insufficient buffers available to send the CoAP response.
  */
-uint8_t otCoapMessageGetTokenLength(const otMessage *aMessage);
-
-/**
- * Returns a pointer to the Token value.
- *
- * @deprecated This function is deprecated. Use `otCoapMessageReadToken()` instead.
- *
- * @note A previously returned pointer (`const uint8_t *`) will be invalidated upon the next call to this function.
- *
- * @param[in]  aMessage  A pointer to the CoAP message.
- *
- * @returns A pointer to the Token value.
- */
-const uint8_t *otCoapMessageGetToken(const otMessage *aMessage);
+static inline otError otCoapSendResponse(otInstance *aInstance, otMessage *aMessage, const otMessageInfo *aMessageInfo)
+{
+    // NOLINTNEXTLINE(modernize-use-nullptr)
+    return otCoapSendResponseWithParameters(aInstance, aMessage, aMessageInfo, NULL);
+}
 
 /**
  * @}
@@ -1073,4 +1124,4 @@ const uint8_t *otCoapMessageGetToken(const otMessage *aMessage);
 } // extern "C"
 #endif
 
-#endif // OPENTHREAD_COAP_H_
+#endif /* OPENTHREAD_COAP_H_ */

@@ -32,7 +32,7 @@ requires:
 - name: sl_core
 - name: interrupt_manager
 - name: ecode
-- name: dma_channel
+- name: dmadrv
 - name: enum
 - name: sleeptimer
 - name: clock_manager_runtime

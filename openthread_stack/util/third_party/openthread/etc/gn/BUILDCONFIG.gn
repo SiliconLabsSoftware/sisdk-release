@@ -38,8 +38,4 @@ if (current_os == "") {
   current_os = target_os
 }
 
-declare_args() {
-  use_clang = false
-}
-
-set_default_toolchain("//etc/gn/toolchain")
+set_default_toolchain("//etc/gn/toolchain:gcc")

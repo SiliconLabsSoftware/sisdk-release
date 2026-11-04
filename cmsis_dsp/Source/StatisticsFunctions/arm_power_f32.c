@@ -59,12 +59,13 @@
   @param[in]     pSrc       points to the input vector
   @param[in]     blockSize  number of samples in input vector
   @param[out]    pResult    sum of the squares value returned here
+  @return        none
  */
 #if defined(ARM_MATH_MVEF) && !defined(ARM_MATH_AUTOVECTORIZE)
 
 #include "arm_helium_utils.h"
 
-ARM_DSP_ATTRIBUTE void arm_power_f32(
+void arm_power_f32(
   const float32_t * pSrc,
   uint32_t blockSize,
   float32_t * pResult)
@@ -110,7 +111,7 @@ ARM_DSP_ATTRIBUTE void arm_power_f32(
 }
 #else
 #if defined(ARM_MATH_NEON) && !defined(ARM_MATH_AUTOVECTORIZE)
-ARM_DSP_ATTRIBUTE void arm_power_f32(
+void arm_power_f32(
   const float32_t * pSrc,
   uint32_t blockSize,
   float32_t * pResult)
@@ -160,7 +161,7 @@ ARM_DSP_ATTRIBUTE void arm_power_f32(
   *pResult = sum;
 }
 #else
-ARM_DSP_ATTRIBUTE void arm_power_f32(
+void arm_power_f32(
   const float32_t * pSrc,
         uint32_t blockSize,
         float32_t * pResult)

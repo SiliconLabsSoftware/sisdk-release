@@ -3168,18 +3168,6 @@ source route at <i>index</i>.</td></tr>
 
     <table class="outline"><col width="300"><col width="200"><col width="200">
     <tr class="heading">
-    <td><b>Name:</b> clearBindingTableOnLeave</td><td><b>ID:</b> 0x006D</td><td></td></tr>
-<tr><td colspan="3" style="border-top: solid black 1px;"><b>Description:</b> When enabled, the stack clears the binding table on definitive leave (not leave-with-rejoin), as required for Zigbee 4.0 security profile (e.g. CN-Reset-TC-01).</td></tr>
-
-    <tr><td colspan="3" style="border-top: solid black 1px;"><b>Command Parameters:</b></td></tr>
-
-    <tr><td>bool clear</td><td colspan="2">True to clear bindings on leave; false to disable.</td></tr>
-
-    <tr><td colspan="3" style="border-top: solid black 1px;"><b>Response Parameters:</b> None</td></tr>
-</table><br>
-
-    <table class="outline"><col width="300"><col width="200"><col width="200">
-    <tr class="heading">
     <td><b>Name:</b> remoteSetBindingHandler</td><td><b>ID:</b> 0x0031</td><td></td></tr>
 <tr><td colspan="3" style="border-top: solid black 1px;"><b>Description:</b> The NCP used the external binding modification policy to decide how to handle a remote set binding request. The Host cannot change the current decision, but it can change the policy for future decisions using the <i>setPolicy</i> command.</td></tr>
 
@@ -6208,7 +6196,6 @@ source route at <i>index</i>.</td></tr>
 <tr><td>childJoinHandler</td><td>0x0023</td></tr>
 <tr><td>childPower</td><td>0x0134</td></tr>
 <tr><td>clearBindingTable</td><td>0x002A</td></tr>
-<tr><td>clearBindingTableOnLeave</td><td>0x006D</td></tr>
 <tr><td>clearKeyTable</td><td>0x00B1</td></tr>
 <tr><td>clearMessageFlag</td><td>0x0137</td></tr>
 <tr><td>clearStoredBeacons</td><td>0x003C</td></tr>
@@ -6644,7 +6631,7 @@ source route at <i>index</i>.</td></tr>
 <tr><td>0x006A</td><td bgcolor="white">getMaxMacRetries</td></tr>
 <tr><td>0x006B</td><td bgcolor="white">clearTransientLinkKeys</td></tr>
 <tr><td>0x006C</td><td bgcolor="white">updateTcLinkKey</td></tr>
-<tr><td>0x006D</td><td bgcolor="white">clearBindingTableOnLeave</td></tr>
+<tr><td>0x006D</td><td bgcolor="lightgray">-- unassigned --</td></tr>
 <tr><td>0x006E</td><td bgcolor="white">switchNetworkKeyHandler</td></tr>
 <tr><td>0x006F</td><td bgcolor="white">aesMmoHash</td></tr>
 <tr><td>0x0070</td><td bgcolor="white">gpSinkTableInit</td></tr>

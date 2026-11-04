@@ -52,9 +52,10 @@
   @param[in]     nRows     number of rows in the matrix
   @param[in]     nColumns  number of columns in the matrix
   @param[in]     pData     points to the matrix data array
+  @return        none
  */
 
-ARM_DSP_ATTRIBUTE void arm_mat_init_f64(
+void arm_mat_init_f64(
     arm_matrix_instance_f64 * S,
     uint16_t nRows,
     uint16_t nColumns,

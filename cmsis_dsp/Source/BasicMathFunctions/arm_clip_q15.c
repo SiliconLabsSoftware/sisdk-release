@@ -45,11 +45,12 @@
   @param[in]     low           lower bound
   @param[in]     high          higher bound
   @param[in]     numSamples    number of samples to clip
+  @return        none
  */
 #if defined(ARM_MATH_MVEI) && !defined(ARM_MATH_AUTOVECTORIZE)
 
 #include "arm_helium_utils.h"
-ARM_DSP_ATTRIBUTE void arm_clip_q15(const q15_t * pSrc, 
+void arm_clip_q15(const q15_t * pSrc, 
   q15_t * pDst, 
   q15_t low, 
   q15_t high, 
@@ -109,7 +110,7 @@ ARM_DSP_ATTRIBUTE void arm_clip_q15(const q15_t * pSrc,
 }
 
 #else
-ARM_DSP_ATTRIBUTE void arm_clip_q15(const q15_t * pSrc, 
+void arm_clip_q15(const q15_t * pSrc, 
   q15_t * pDst, 
   q15_t low, 
   q15_t high, 

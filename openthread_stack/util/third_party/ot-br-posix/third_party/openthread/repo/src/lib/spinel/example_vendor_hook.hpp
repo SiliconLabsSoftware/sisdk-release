@@ -30,8 +30,8 @@
  *   This file shows how to implement the Radio Spinel vendor hook.
  */
 
-#ifndef OT_LIB_SPINEL_EXAMPLE_VENDOR_HOOK_HPP_
-#define OT_LIB_SPINEL_EXAMPLE_VENDOR_HOOK_HPP_
+#ifndef SPINEL_EXTENSION_H
+#define SPINEL_EXTENSION_H
 
 #if OPENTHREAD_SPINEL_CONFIG_VENDOR_HOOK_ENABLE
 
@@ -56,4 +56,4 @@ public:
 } // namespace ot
 
 #endif // OPENTHREAD_SPINEL_CONFIG_VENDOR_HOOK_ENABLE
-#endif // OT_LIB_SPINEL_EXAMPLE_VENDOR_HOOK_HPP_
+#endif // SPINEL_EXTENSION_H

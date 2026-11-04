@@ -51,11 +51,12 @@
   @param[in]     blockSize  number of samples in input vector
   @param[out]    pResult    minimum value returned here
   @param[out]    pIndex     index of minimum value returned here
+  @return        none
  */
 
 #if defined(ARM_MATH_MVE_FLOAT16) && !defined(ARM_MATH_AUTOVECTORIZE)
 
-ARM_DSP_ATTRIBUTE void arm_min_f16(
+void arm_min_f16(
   const float16_t * pSrc,
   uint32_t blockSize,
   float16_t * pResult,
@@ -132,7 +133,7 @@ ARM_DSP_ATTRIBUTE void arm_min_f16(
 
 #else
 
-ARM_DSP_ATTRIBUTE void arm_min_f16(
+void arm_min_f16(
   const float16_t * pSrc,
         uint32_t blockSize,
         float16_t * pResult,

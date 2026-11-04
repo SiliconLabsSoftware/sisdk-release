@@ -58,10 +58,6 @@ MessagePool::MessagePool(Instance &aInstance)
 #endif
 }
 
-#if OPENTHREAD_CONFIG_PLATFORM_MESSAGE_MANAGEMENT
-MessagePool::~MessagePool(void) { otPlatMessagePoolDeinit(&GetInstance()); }
-#endif
-
 Message *MessagePool::Allocate(Message::Type aType, uint16_t aReserveHeader, const Message::Settings &aSettings)
 {
     Error    error = kErrorNone;
@@ -157,10 +153,7 @@ void MessagePool::FreeBuffers(Buffer *aBuffer)
     }
 }
 
-Error MessagePool::ReclaimBuffers(Message::Priority aPriority)
-{
-    return Get<MeshForwarder>().EvictMessage(aPriority, MeshForwarder::kEvictReasonNoMessageBuffer);
-}
+Error MessagePool::ReclaimBuffers(Message::Priority aPriority) { return Get<MeshForwarder>().EvictMessage(aPriority); }
 
 uint16_t MessagePool::GetFreeBufferCount(void) const
 {
@@ -281,19 +274,10 @@ Error Message::SetLength(uint16_t aLength)
     GetMetadata().mLength = aLength;
 
     // Correct the offset in case shorter length is set.
-    SetOffset(GetOffset());
-
-exit:
-    return error;
-}
-
-Error Message::IncreaseLength(uint16_t aSize)
-{
-    Error    error;
-    uint16_t length = GetLength();
-
-    VerifyOrExit(CanAddSafely<uint16_t>(length, aSize), error = kErrorNoBufs);
-    error = SetLength(length + aSize);
+    if (GetOffset() > aLength)
+    {
+        SetOffset(aLength);
+    }
 
 exit:
     return error;
@@ -311,20 +295,17 @@ uint8_t Message::GetBufferCount(void) const
     return rval;
 }
 
-void Message::MoveOffset(int16_t aDelta)
+void Message::MoveOffset(int aDelta)
 {
-    int32_t newOffset = static_cast<int32_t>(GetOffset()) + aDelta;
-
-    newOffset = Clamp<int32_t>(newOffset, 0, NumericLimits<uint16_t>::kMax);
-
-    SetOffset(static_cast<uint16_t>(newOffset));
+    OT_ASSERT(GetOffset() + aDelta <= GetLength());
+    GetMetadata().mOffset += static_cast<int16_t>(aDelta);
+    OT_ASSERT(GetMetadata().mOffset <= GetLength());
 }
 
-void Message::SetOffset(uint16_t aOffset) { GetMetadata().mOffset = Min(aOffset, GetLength()); }
-
-uint16_t Message::DetermineLengthAfterOffset(void) const
+void Message::SetOffset(uint16_t aOffset)
 {
-    return (GetOffset() <= GetLength()) ? GetLength() - GetOffset() : 0;
+    OT_ASSERT(aOffset <= GetLength());
+    GetMetadata().mOffset = aOffset;
 }
 
 bool Message::IsMleCommand(Mle::Command aMleCommand) const
@@ -351,15 +332,23 @@ exit:
 
 const char *Message::PriorityToString(Priority aPriority)
 {
-#define PriorityMapList(_)       \
-    _(kPriorityLow, "low")       \
-    _(kPriorityNormal, "normal") \
-    _(kPriorityHigh, "high")     \
-    _(kPriorityNet, "net")
+    static const char *const kPriorityStrings[] = {
+        "low",    // (0) kPriorityLow
+        "normal", // (1) kPriorityNormal
+        "high",   // (2) kPriorityHigh
+        "net",    // (3) kPriorityNet
+    };
 
-    DefineEnumStringArray(PriorityMapList);
+    struct EnumCheck
+    {
+        InitEnumValidatorCounter();
+        ValidateNextEnum(kPriorityLow);
+        ValidateNextEnum(kPriorityNormal);
+        ValidateNextEnum(kPriorityHigh);
+        ValidateNextEnum(kPriorityNet);
+    };
 
-    return kStrings[aPriority];
+    return kPriorityStrings[aPriority];
 }
 
 void Message::RegisterTxCallback(TxCallback aCallback, void *aContext)
@@ -382,10 +371,12 @@ void Message::InvokeTxCallback(Error aError)
 Error Message::AppendBytes(const void *aBuf, uint16_t aLength)
 {
     Error    error;
-    uint16_t offset = GetLength();
+    uint16_t oldLength = GetLength();
 
-    SuccessOrExit(error = IncreaseLength(aLength));
-    WriteBytes(offset, aBuf, aLength);
+    VerifyOrExit(CanAddSafely<uint16_t>(oldLength, aLength), error = kErrorNoBufs);
+
+    SuccessOrExit(error = SetLength(oldLength + aLength));
+    WriteBytes(oldLength, aBuf, aLength);
 
 exit:
     return error;
@@ -398,7 +389,7 @@ Error Message::AppendBytesFromMessage(const Message &aMessage, const OffsetRange
 
 Error Message::AppendBytesFromMessage(const Message &aMessage, uint16_t aOffset, uint16_t aLength)
 {
-    Error    error;
+    Error    error       = kErrorNone;
     uint16_t writeOffset = GetLength();
     Chunk    chunk;
 
@@ -406,7 +397,8 @@ Error Message::AppendBytesFromMessage(const Message &aMessage, uint16_t aOffset,
 
     VerifyOrExit(aMessage.GetLength() >= aOffset + aLength, error = kErrorParse);
 
-    SuccessOrExit(error = IncreaseLength(aLength));
+    VerifyOrExit(CanAddSafely<uint16_t>(GetLength(), aLength), error = kErrorNoBufs);
+    SuccessOrExit(error = SetLength(GetLength() + aLength));
 
     aMessage.GetFirstChunk(aOffset, aLength, chunk);
 
@@ -663,17 +655,6 @@ exit:
     return error;
 }
 
-Error Message::ReadAtAndAdvanceOffset(void *aBuf, uint16_t aLength)
-{
-    Error error;
-
-    SuccessOrExit(error = Read(GetOffset(), aBuf, aLength));
-    MoveOffset(aLength);
-
-exit:
-    return error;
-}
-
 bool Message::CompareBytes(uint16_t aOffset, const void *aBuf, uint16_t aLength, ByteMatcher aMatcher) const
 {
     uint16_t       bytesToCompare = aLength;
@@ -785,50 +766,39 @@ void Message::WriteBytesFromMessage(uint16_t       aWriteOffset,
     }
 }
 
-Message *Message::Clone(uint16_t aLength, uint16_t aReserveHeader) const
+Message *Message::Clone(uint16_t aLength) const
 {
-    Error            error = kErrorNone;
-    Message         *clone;
-    LinkSecurityMode linkSecurityMode = IsLinkSecurityEnabled() ? kWithLinkSecurity : kNoLinkSecurity;
+    Error    error = kErrorNone;
+    Message *messageCopy;
+    Settings settings(IsLinkSecurityEnabled() ? kWithLinkSecurity : kNoLinkSecurity, GetPriority());
+    uint16_t offset;
 
-    clone = Get<MessagePool>().Allocate(GetType(), aReserveHeader, Settings(linkSecurityMode, GetPriority()));
-    VerifyOrExit(clone != nullptr, error = kErrorNoBufs);
-
-    aLength = Min(aLength, GetLength());
-
-    SuccessOrExit(error = clone->AppendBytesFromMessage(*this, 0, aLength));
+    aLength     = Min(GetLength(), aLength);
+    messageCopy = Get<MessagePool>().Allocate(GetType(), GetReserved(), settings);
+    VerifyOrExit(messageCopy != nullptr, error = kErrorNoBufs);
+    SuccessOrExit(error = messageCopy->AppendBytesFromMessage(*this, 0, aLength));
 
     // Copy selected message information.
 
-    clone->SetOffset(Min(GetOffset(), aLength));
+    offset = Min(GetOffset(), aLength);
+    messageCopy->SetOffset(offset);
 
-    clone->SetSubType(GetSubType());
-    clone->SetLoopbackToHostAllowed(IsLoopbackToHostAllowed());
-    clone->SetOrigin(GetOrigin());
-    clone->SetTimestamp(GetTimestamp());
-    clone->SetMeshDest(GetMeshDest());
-    clone->SetPanId(GetPanId());
-    clone->SetChannel(GetChannel());
-    clone->SetRssAverager(GetRssAverager());
-    clone->SetLqiAverager(GetLqiAverager());
+    messageCopy->SetSubType(GetSubType());
+    messageCopy->SetLoopbackToHostAllowed(IsLoopbackToHostAllowed());
+    messageCopy->SetOrigin(GetOrigin());
+    messageCopy->SetTimestamp(GetTimestamp());
+    messageCopy->SetMeshDest(GetMeshDest());
+    messageCopy->SetPanId(GetPanId());
+    messageCopy->SetChannel(GetChannel());
+    messageCopy->SetRssAverager(GetRssAverager());
+    messageCopy->SetLqiAverager(GetLqiAverager());
 #if OPENTHREAD_CONFIG_TIME_SYNC_ENABLE
-    clone->SetTimeSync(IsTimeSync());
+    messageCopy->SetTimeSync(IsTimeSync());
 #endif
 
 exit:
-    FreeAndNullMessageOnError(clone, error);
-    return clone;
-}
-
-template <> Message *Message::Clone<kNoReservedHeader>(void) const { return Clone(GetLength(), 0); }
-
-template <> Message *Message::Clone<kSameReservedHeader>(void) const { return Clone(GetLength(), GetReserved()); }
-
-template <> Message *Message::Clone<kNoReservedHeader>(uint16_t aLength) const { return Clone(aLength, 0); }
-
-template <> Message *Message::Clone<kSameReservedHeader>(uint16_t aLength) const
-{
-    return Clone(aLength, GetReserved());
+    FreeAndNullMessageOnError(messageCopy, error);
+    return messageCopy;
 }
 
 Error Message::GetLinkInfo(ThreadLinkInfo &aLinkInfo) const
@@ -978,30 +948,6 @@ void MessageQueue::DequeueAndFreeAll(void)
     {
         DequeueAndFree(*message);
     }
-}
-
-void MessageQueue::EnqueueAllFrom(MessageQueue &aOtherQueue)
-{
-    VerifyOrExit(&aOtherQueue != this);
-
-    VerifyOrExit(aOtherQueue.GetHead() != nullptr);
-
-    if (GetHead() == nullptr)
-    {
-        SetHead(aOtherQueue.GetHead());
-    }
-    else
-    {
-        GetTail()->Next()             = aOtherQueue.GetHead();
-        aOtherQueue.GetHead()->Prev() = GetTail();
-    }
-
-    SetTail(aOtherQueue.GetTail());
-
-    aOtherQueue.Clear();
-
-exit:
-    return;
 }
 
 Message::Iterator MessageQueue::begin(void) { return Message::Iterator(GetHead()); }

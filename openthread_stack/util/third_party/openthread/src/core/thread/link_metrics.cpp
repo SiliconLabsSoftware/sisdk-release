@@ -86,23 +86,29 @@ exit:
 
 Error Initiator::AppendLinkMetricsQueryTlv(Message &aMessage, const QueryInfo &aInfo)
 {
-    Error         error = kErrorNone;
-    Tlv::Bookmark tlvBookmark;
+    Error error = kErrorNone;
+    Tlv   tlv;
 
     // The MLE Link Metrics Query TLV has two sub-TLVs:
     // - Query ID sub-TLV with series ID as value.
     // - Query Options sub-TLV with Type IDs as value.
 
-    SuccessOrExit(error = Tlv::StartTlv(aMessage, Mle::Tlv::kLinkMetricsQuery, tlvBookmark));
+    tlv.SetType(Mle::Tlv::kLinkMetricsQuery);
+    tlv.SetLength(sizeof(Tlv) + sizeof(uint8_t) + ((aInfo.mTypeIdCount == 0) ? 0 : (sizeof(Tlv) + aInfo.mTypeIdCount)));
+
+    SuccessOrExit(error = aMessage.Append(tlv));
 
     SuccessOrExit(error = Tlv::Append<QueryIdSubTlv>(aMessage, aInfo.mSeriesId));
 
     if (aInfo.mTypeIdCount != 0)
     {
-        SuccessOrExit(error = Tlv::AppendTlv(aMessage, QueryOptionsSubTlv::kType, aInfo.mTypeIds, aInfo.mTypeIdCount));
-    }
+        QueryOptionsSubTlv queryOptionsTlv;
 
-    error = Tlv::EndTlv(aMessage, tlvBookmark);
+        queryOptionsTlv.Init();
+        queryOptionsTlv.SetLength(aInfo.mTypeIdCount);
+        SuccessOrExit(error = aMessage.Append(queryOptionsTlv));
+        SuccessOrExit(error = aMessage.AppendBytes(aInfo.mTypeIds, aInfo.mTypeIdCount));
+    }
 
 exit:
     return error;
@@ -110,14 +116,14 @@ exit:
 
 void Initiator::HandleReport(const Message &aMessage, OffsetRange &aOffsetRange, const Ip6::Address &aAddress)
 {
-    Error         error     = kErrorNone;
-    bool          hasStatus = false;
-    bool          hasReport = false;
-    Tlv::Info     tlvInfo;
-    ReportSubTlv  reportTlv;
-    MetricsValues values;
-    uint8_t       status;
-    uint8_t       typeId;
+    Error           error     = kErrorNone;
+    bool            hasStatus = false;
+    bool            hasReport = false;
+    Tlv::ParsedInfo tlvInfo;
+    ReportSubTlv    reportTlv;
+    MetricsValues   values;
+    uint8_t         status;
+    uint8_t         typeId;
 
     OT_UNUSED_VARIABLE(error);
 
@@ -129,7 +135,7 @@ void Initiator::HandleReport(const Message &aMessage, OffsetRange &aOffsetRange,
     {
         SuccessOrExit(error = tlvInfo.ParseFrom(aMessage, aOffsetRange));
 
-        if (tlvInfo.IsExtended())
+        if (tlvInfo.mIsExtended)
         {
             continue;
         }
@@ -138,11 +144,11 @@ void Initiator::HandleReport(const Message &aMessage, OffsetRange &aOffsetRange,
         // - One or more Report Sub-TLVs (in case of success), or
         // - A single Status Sub-TLV (in case of failure).
 
-        switch (tlvInfo.GetType())
+        switch (tlvInfo.mType)
         {
         case StatusSubTlv::kType:
             VerifyOrExit(!hasStatus && !hasReport, error = kErrorDrop);
-            SuccessOrExit(error = tlvInfo.Read<StatusSubTlv>(aMessage, status));
+            SuccessOrExit(error = Tlv::Read<StatusSubTlv>(aMessage, aOffsetRange.GetOffset(), status));
             hasStatus = true;
             break;
 
@@ -287,11 +293,11 @@ exit:
 
 Error Initiator::HandleManagementResponse(const Message &aMessage, const Ip6::Address &aAddress)
 {
-    Error       error = kErrorNone;
-    OffsetRange offsetRange;
-    Tlv::Info   tlvInfo;
-    uint8_t     status;
-    bool        hasStatus = false;
+    Error           error = kErrorNone;
+    OffsetRange     offsetRange;
+    Tlv::ParsedInfo tlvInfo;
+    uint8_t         status;
+    bool            hasStatus = false;
 
     VerifyOrExit(mMgmtResponseCallback.IsSet());
 
@@ -301,16 +307,16 @@ Error Initiator::HandleManagementResponse(const Message &aMessage, const Ip6::Ad
     {
         SuccessOrExit(error = tlvInfo.ParseFrom(aMessage, offsetRange));
 
-        if (tlvInfo.IsExtended())
+        if (tlvInfo.mIsExtended)
         {
             continue;
         }
 
-        switch (tlvInfo.GetType())
+        switch (tlvInfo.mType)
         {
         case StatusSubTlv::kType:
             VerifyOrExit(!hasStatus, error = kErrorParse);
-            SuccessOrExit(error = tlvInfo.Read<StatusSubTlv>(aMessage, status));
+            SuccessOrExit(error = Tlv::Read<StatusSubTlv>(aMessage, offsetRange.GetOffset(), status));
             hasStatus = true;
             break;
 
@@ -402,13 +408,15 @@ Subject::Subject(Instance &aInstance)
 
 Error Subject::AppendReport(Message &aMessage, const Message &aRequestMessage, Neighbor &aNeighbor)
 {
-    Error         error = kErrorNone;
-    Tlv::Info     tlvInfo;
-    uint8_t       queryId;
-    bool          hasQueryId = false;
-    OffsetRange   offsetRange;
-    Tlv::Bookmark tlvBookmark;
-    MetricsValues values;
+    Error           error = kErrorNone;
+    Tlv             tlv;
+    Tlv::ParsedInfo tlvInfo;
+    uint8_t         queryId;
+    bool            hasQueryId = false;
+    uint16_t        length;
+    uint16_t        offset;
+    OffsetRange     offsetRange;
+    MetricsValues   values;
 
     values.Clear();
 
@@ -423,21 +431,22 @@ Error Subject::AppendReport(Message &aMessage, const Message &aRequestMessage, N
     {
         SuccessOrExit(error = tlvInfo.ParseFrom(aRequestMessage, offsetRange));
 
-        if (tlvInfo.IsExtended())
+        if (tlvInfo.mIsExtended)
         {
             continue;
         }
 
-        switch (tlvInfo.GetType())
+        switch (tlvInfo.mType)
         {
         case SubTlv::kQueryId:
-            SuccessOrExit(error = tlvInfo.Read<QueryIdSubTlv>(aRequestMessage, queryId));
+            SuccessOrExit(error =
+                              Tlv::Read<QueryIdSubTlv>(aRequestMessage, tlvInfo.mTlvOffsetRange.GetOffset(), queryId));
             hasQueryId = true;
             break;
 
         case SubTlv::kQueryOptions:
-            SuccessOrExit(
-                error = ReadTypeIdsFromMessage(aRequestMessage, tlvInfo.GetValueOffsetRange(), values.GetMetrics()));
+            SuccessOrExit(error =
+                              ReadTypeIdsFromMessage(aRequestMessage, tlvInfo.mValueOffsetRange, values.GetMetrics()));
             break;
 
         default:
@@ -451,7 +460,9 @@ Error Subject::AppendReport(Message &aMessage, const Message &aRequestMessage, N
     // Append MLE Link Metrics Report TLV and its sub-TLVs to
     // `aMessage`.
 
-    SuccessOrExit(error = Tlv::StartTlv(aMessage, Mle::Tlv::kLinkMetricsReport, tlvBookmark));
+    offset = aMessage.GetLength();
+    tlv.SetType(Mle::Tlv::kLinkMetricsReport);
+    SuccessOrExit(error = aMessage.Append(tlv));
 
     if (queryId == kQueryIdSingleProbe)
     {
@@ -484,7 +495,10 @@ Error Subject::AppendReport(Message &aMessage, const Message &aRequestMessage, N
         }
     }
 
-    error = Tlv::EndTlv(aMessage, tlvBookmark);
+    // Update the TLV length in message.
+    length = aMessage.GetLength() - offset - sizeof(Tlv);
+    tlv.SetLength(static_cast<uint8_t>(length));
+    aMessage.Write(offset, tlv);
 
 exit:
     LogDebg("AppendReport, error:%s", ErrorToString(error));
@@ -495,7 +509,7 @@ Error Subject::HandleManagementRequest(const Message &aMessage, Neighbor &aNeigh
 {
     Error               error = kErrorNone;
     OffsetRange         offsetRange;
-    Tlv::Info           tlvInfo;
+    Tlv::ParsedInfo     tlvInfo;
     FwdProbingRegSubTlv fwdProbingSubTlv;
     EnhAckConfigSubTlv  enhAckConfigSubTlv;
     Metrics             metrics;
@@ -515,14 +529,14 @@ Error Subject::HandleManagementRequest(const Message &aMessage, Neighbor &aNeigh
 
         SuccessOrExit(error = tlvInfo.ParseFrom(aMessage, offsetRange));
 
-        if (tlvInfo.IsExtended())
+        if (tlvInfo.mIsExtended)
         {
             continue;
         }
 
-        tlvOffsetRange = tlvInfo.GetTlvOffsetRange();
+        tlvOffsetRange = tlvInfo.mTlvOffsetRange;
 
-        switch (tlvInfo.GetType())
+        switch (tlvInfo.mType)
         {
         case SubTlv::kFwdProbingReg:
             subTlv     = &fwdProbingSubTlv;

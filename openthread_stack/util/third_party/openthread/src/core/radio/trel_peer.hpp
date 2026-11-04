@@ -31,8 +31,8 @@
  *   This file includes definitions for Thread Radio Encapsulation Link (TREL) peer.
  */
 
-#ifndef OT_CORE_RADIO_TREL_PEER_HPP_
-#define OT_CORE_RADIO_TREL_PEER_HPP_
+#ifndef TREL_PEER_HPP_
+#define TREL_PEER_HPP_
 
 #include "openthread-core-config.h"
 
@@ -52,7 +52,6 @@
 #include "common/owning_list.hpp"
 #include "common/pool.hpp"
 #include "common/timer.hpp"
-#include "common/uptime.hpp"
 #include "mac/mac_types.hpp"
 #include "meshcop/extended_panid.hpp"
 #include "net/socket.hpp"
@@ -218,12 +217,12 @@ private:
 
     struct ExpireChecker // Matches if the peer is in `kDnssdRemoved` and already expired.
     {
-        explicit ExpireChecker(UptimeSec aUptimeNow)
+        explicit ExpireChecker(uint32_t aUptimeNow)
             : mUptimeNow(aUptimeNow)
         {
         }
 
-        UptimeSec mUptimeNow;
+        uint32_t mUptimeNow;
     };
 
 #if OPENTHREAD_CONFIG_TREL_MANAGE_DNSSD_ENABLE
@@ -254,7 +253,7 @@ private:
     bool     Matches(const OtherExtPanIdMatcher &aMatcher) const { return GetExtPanId() != aMatcher.mExtPanId; }
     bool     Matches(const NonNeighborMatcher &aMatcher) const;
     bool     Matches(const ExpireChecker &aChecker) const;
-    uint32_t DetermineExpirationDelay(UptimeSec aUptimeNow) const;
+    uint32_t DetermineExpirationDelay(uint32_t aUptimeNow) const;
 
 #if OPENTHREAD_CONFIG_TREL_MANAGE_DNSSD_ENABLE
     void SetPort(uint16_t aPort);
@@ -276,19 +275,13 @@ private:
 
     Peer      *mNext;
     DnssdState mDnssdState;
-    UptimeSec  mLastInteractionTime;
+    uint32_t   mLastInteractionTime;
 #if OPENTHREAD_CONFIG_TREL_MANAGE_DNSSD_ENABLE
-    bool mExtAddressSet : 1;
-    bool mResolvingService : 1;
-    bool mResolvingHost : 1;
-    bool mTxtDataValidated : 1;
-    bool mSockAddrUpdatedBasedOnRx : 1;
-#if OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
-    bool    mBrowseRemovePending : 1;
-    uint8_t mResolveEpoch;
-    uint8_t mSrvTxtResolveEpoch;
-    uint8_t mHostResolveEpoch;
-#endif
+    bool         mExtAddressSet : 1;
+    bool         mResolvingService : 1;
+    bool         mResolvingHost : 1;
+    bool         mTxtDataValidated : 1;
+    bool         mSockAddrUpdatedBasedOnRx : 1;
     uint16_t     mPort;
     Heap::String mServiceName;
     Heap::String mHostName;
@@ -383,4 +376,4 @@ private:
 
 #endif // #if OPENTHREAD_CONFIG_RADIO_LINK_TREL_ENABLE
 
-#endif // OT_CORE_RADIO_TREL_PEER_HPP_
+#endif // TREL_PEER_HPP_

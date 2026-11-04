@@ -1,5 +1,11 @@
+/**************************************************************************//**
+ * @file     cmsis_compiler.h
+ * @brief    CMSIS compiler generic header file
+ * @version  V5.1.0
+ * @date     09. October 2018
+ ******************************************************************************/
 /*
- * Copyright (c) 2009-2023 Arm Limited. All rights reserved.
+ * Copyright (c) 2009-2018 Arm Limited. All rights reserved.
  *
  * SPDX-License-Identifier: Apache-2.0
  *
@@ -16,33 +22,29 @@
  * limitations under the License.
  */
 
-/*
- * CMSIS Compiler Generic Header File
- */
-
 #ifndef __CMSIS_COMPILER_H
 #define __CMSIS_COMPILER_H
 
 #include <stdint.h>
 
 /*
+ * Arm Compiler 4/5
+ */
+#if   defined ( __CC_ARM )
+  #include "cmsis_armcc.h"
+
+
+/*
+ * Arm Compiler 6.6 LTM (armclang)
+ */
+#elif defined (__ARMCC_VERSION) && (__ARMCC_VERSION >= 6010050) && (__ARMCC_VERSION < 6100100)
+  #include "cmsis_armclang_ltm.h"
+
+  /*
  * Arm Compiler above 6.10.1 (armclang)
  */
-#if defined (__ARMCC_VERSION) && (__ARMCC_VERSION >= 6100100)
+#elif defined (__ARMCC_VERSION) && (__ARMCC_VERSION >= 6100100)
   #include "cmsis_armclang.h"
-
-/*
- * TI Arm Clang Compiler (tiarmclang)
- */
-#elif defined (__ti__)
-  #include "cmsis_tiarmclang.h"
-
-
-/*
- * LLVM/Clang Compiler
- */
-#elif defined ( __clang__ )
-  #include "cmsis_clang.h"
 
 
 /*
@@ -50,17 +52,17 @@
  */
 #elif defined ( __GNUC__ )
   #include "cmsis_gcc.h"
-  
+
 
 /*
  * IAR Compiler
  */
 #elif defined ( __ICCARM__ )
-  #include "cmsis_iccarm.h"
+  #include <cmsis_iccarm.h>
 
 
 /*
- * TI Arm Compiler (armcl)
+ * TI Arm Compiler
  */
 #elif defined ( __TI_ARM__ )
   #include <cmsis_ccs.h>
@@ -95,6 +97,10 @@
   #ifndef   __PACKED_UNION
     #define __PACKED_UNION                         union __attribute__((packed))
   #endif
+  #ifndef   __UNALIGNED_UINT32        /* deprecated */
+    struct __attribute__((packed)) T_UINT32 { uint32_t v; };
+    #define __UNALIGNED_UINT32(x)                  (((struct T_UINT32 *)(x))->v)
+  #endif
   #ifndef   __UNALIGNED_UINT16_WRITE
     __PACKED_STRUCT T_UINT16_WRITE { uint16_t v; };
     #define __UNALIGNED_UINT16_WRITE(addr, val)    (void)((((struct T_UINT16_WRITE *)(void*)(addr))->v) = (val))
@@ -121,12 +127,7 @@
     #warning No compiler specific solution for __COMPILER_BARRIER. __COMPILER_BARRIER is ignored.
     #define __COMPILER_BARRIER()                   (void)0
   #endif
-  #ifndef __NO_INIT
-    #define __NO_INIT                              __attribute__ ((section (".noinit")))
-  #endif
-  #ifndef __ALIAS
-    #define __ALIAS(x)                             __attribute__ ((alias(x)))
-  #endif
+
 
 /*
  * TASKING Compiler
@@ -168,6 +169,10 @@
   #ifndef   __PACKED_UNION
     #define __PACKED_UNION                         union __packed__
   #endif
+  #ifndef   __UNALIGNED_UINT32        /* deprecated */
+    struct __packed__ T_UINT32 { uint32_t v; };
+    #define __UNALIGNED_UINT32(x)                  (((struct T_UINT32 *)(x))->v)
+  #endif
   #ifndef   __UNALIGNED_UINT16_WRITE
     __PACKED_STRUCT T_UINT16_WRITE { uint16_t v; };
     #define __UNALIGNED_UINT16_WRITE(addr, val)    (void)((((struct T_UINT16_WRITE *)(void *)(addr))->v) = (val))
@@ -185,7 +190,7 @@
     #define __UNALIGNED_UINT32_READ(addr)          (((const struct T_UINT32_READ *)(const void *)(addr))->v)
   #endif
   #ifndef   __ALIGNED
-    #define __ALIGNED(x)                           __align(x)
+    #define __ALIGNED(x)              __align(x)
   #endif
   #ifndef   __RESTRICT
     #warning No compiler specific solution for __RESTRICT. __RESTRICT is ignored.
@@ -195,12 +200,7 @@
     #warning No compiler specific solution for __COMPILER_BARRIER. __COMPILER_BARRIER is ignored.
     #define __COMPILER_BARRIER()                   (void)0
   #endif
-  #ifndef __NO_INIT
-    #define __NO_INIT                              __attribute__ ((section (".noinit")))
-  #endif
-  #ifndef __ALIAS
-    #define __ALIAS(x)                             __attribute__ ((alias(x)))
-  #endif
+
 
 /*
  * COSMIC Compiler
@@ -240,6 +240,10 @@
   #ifndef   __PACKED_UNION
     #define __PACKED_UNION                         @packed union
   #endif
+  #ifndef   __UNALIGNED_UINT32        /* deprecated */
+    @packed struct T_UINT32 { uint32_t v; };
+    #define __UNALIGNED_UINT32(x)                  (((struct T_UINT32 *)(x))->v)
+  #endif
   #ifndef   __UNALIGNED_UINT16_WRITE
     __PACKED_STRUCT T_UINT16_WRITE { uint16_t v; };
     #define __UNALIGNED_UINT16_WRITE(addr, val)    (void)((((struct T_UINT16_WRITE *)(void *)(addr))->v) = (val))
@@ -268,12 +272,7 @@
     #warning No compiler specific solution for __COMPILER_BARRIER. __COMPILER_BARRIER is ignored.
     #define __COMPILER_BARRIER()                   (void)0
   #endif
-  #ifndef __NO_INIT
-    #define __NO_INIT                              __attribute__ ((section (".noinit")))
-  #endif
-  #ifndef __ALIAS
-    #define __ALIAS(x)                             __attribute__ ((alias(x)))
-  #endif
+
 
 #else
   #error Unknown compiler.

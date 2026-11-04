@@ -226,16 +226,9 @@ void DBusThreadObjectNcp::ActivateEphemeralKeyModeHandler(DBusRequest &aRequest)
     otbrLogInfo("Created Ephemeral Key: %s", ePskc.c_str());
 
     mHost.ActivateEphemeralKey(ePskc.c_str(), lifetime, OTBR_CONFIG_BORDER_AGENT_MESHCOP_E_UDP_PORT,
-                               [aRequest, ePskc](otError aError, const std::string &aErrorInfo) mutable {
+                               [aRequest](otError aError, const std::string &aErrorInfo) mutable {
                                    OT_UNUSED_VARIABLE(aErrorInfo);
-                                   if (aError != OT_ERROR_NONE)
-                                   {
-                                       aRequest.ReplyOtResult(aError);
-                                   }
-                                   else
-                                   {
-                                       aRequest.Reply(std::tie(ePskc));
-                                   }
+                                   aRequest.ReplyOtResult(aError);
                                });
 
 exit:

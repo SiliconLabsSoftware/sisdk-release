@@ -51,7 +51,7 @@
 
 #include "arm_helium_utils.h"
 #include "arm_vec_math.h"
-ARM_DSP_ATTRIBUTE float32_t arm_euclidean_distance_f32(const float32_t *pA,const float32_t *pB, uint32_t blockSize)
+float32_t arm_euclidean_distance_f32(const float32_t *pA,const float32_t *pB, uint32_t blockSize)
 {
     uint32_t        blkCnt;
     float32_t       tmp;
@@ -95,7 +95,7 @@ ARM_DSP_ATTRIBUTE float32_t arm_euclidean_distance_f32(const float32_t *pA,const
 
 #include "NEMath.h"
 
-ARM_DSP_ATTRIBUTE float32_t arm_euclidean_distance_f32(const float32_t *pA,const float32_t *pB, uint32_t blockSize)
+float32_t arm_euclidean_distance_f32(const float32_t *pA,const float32_t *pB, uint32_t blockSize)
 {
    float32_t accum=0.0f,tmp;
    uint32_t blkCnt;
@@ -122,7 +122,7 @@ ARM_DSP_ATTRIBUTE float32_t arm_euclidean_distance_f32(const float32_t *pA,const
    while(blkCnt > 0)
    {
       tmp = *pA++ - *pB++;
-      accum += ARM_SQ(tmp);
+      accum += SQ(tmp);
       blkCnt --;
    }
    arm_sqrt_f32(accum,&tmp);
@@ -130,14 +130,14 @@ ARM_DSP_ATTRIBUTE float32_t arm_euclidean_distance_f32(const float32_t *pA,const
 }
 
 #else
-ARM_DSP_ATTRIBUTE float32_t arm_euclidean_distance_f32(const float32_t *pA,const float32_t *pB, uint32_t blockSize)
+float32_t arm_euclidean_distance_f32(const float32_t *pA,const float32_t *pB, uint32_t blockSize)
 {
    float32_t accum=0.0f,tmp;
 
    while(blockSize > 0)
    {
       tmp = *pA++ - *pB++;
-      accum += ARM_SQ(tmp);
+      accum += SQ(tmp);
       blockSize --;
    }
    arm_sqrt_f32(accum,&tmp);

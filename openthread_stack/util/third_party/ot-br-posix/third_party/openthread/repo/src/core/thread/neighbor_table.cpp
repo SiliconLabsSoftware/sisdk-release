@@ -197,7 +197,7 @@ exit:
     return neighbor;
 }
 
-Error NeighborTable::GetNextNeighborInfo(Iterator &aIterator, Neighbor::Info &aNeighInfo)
+Error NeighborTable::GetNextNeighborInfo(otNeighborInfoIterator &aIterator, Neighbor::Info &aNeighInfo)
 {
     Error   error = kErrorNone;
     int16_t index;
@@ -230,7 +230,7 @@ Error NeighborTable::GetNextNeighborInfo(Iterator &aIterator, Neighbor::Info &aN
 
     // Negative iterator value gives the current index into mRouters array
 
-    for (index = static_cast<int16_t>(-aIterator); index <= Mle::kMaxRouterId; index++)
+    for (index = -aIterator; index <= Mle::kMaxRouterId; index++)
     {
         Router *router = Get<RouterTable>().FindRouterById(static_cast<uint8_t>(index));
 
@@ -239,12 +239,12 @@ Error NeighborTable::GetNextNeighborInfo(Iterator &aIterator, Neighbor::Info &aN
             aNeighInfo.SetFrom(*router);
             aNeighInfo.mIsChild = false;
             index++;
-            aIterator = static_cast<Iterator>(-index);
+            aIterator = -index;
             ExitNow();
         }
     }
 
-    aIterator = static_cast<Iterator>(-index);
+    aIterator = -index;
     error     = kErrorNotFound;
 
 exit:
@@ -255,11 +255,11 @@ exit:
 
 #if OPENTHREAD_MTD
 
-Error NeighborTable::GetNextNeighborInfo(Iterator &aIterator, Neighbor::Info &aNeighInfo)
+Error NeighborTable::GetNextNeighborInfo(otNeighborInfoIterator &aIterator, Neighbor::Info &aNeighInfo)
 {
     Error error = kErrorNotFound;
 
-    VerifyOrExit(aIterator == kIteratorInit);
+    VerifyOrExit(aIterator == OT_NEIGHBOR_INFO_ITERATOR_INIT);
 
     aIterator++;
     VerifyOrExit(Get<Mle::Mle>().GetParent().IsStateValid());
@@ -331,11 +331,8 @@ void NeighborTable::Signal(Event aEvent, const Neighbor &aNeighbor)
 
 #if OPENTHREAD_FTD
     case kRouterAdded:
-        Get<RouterTable>().SignalTableChanged(RouterTable::kEventNeighborAdded);
-        break;
-
     case kRouterRemoved:
-        Get<RouterTable>().SignalTableChanged(RouterTable::kEventNeighborRemoved);
+        Get<RouterTable>().SignalTableChanged();
         break;
 #endif
 

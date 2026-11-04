@@ -58,10 +58,7 @@ ApplicationInit(__attribute__((unused)) zpal_reset_reason_t eResetReason)
   SRadioConfig_t* RadioConfig;
 
 #ifdef SL_CATALOG_ZW_SHUTDOWN_MANAGER_PRESENT
-  zpal_status_t status = zw_shutdown_manager_init();
-  if (status != ZPAL_STATUS_OK) {
-    assert(false);
-  }
+  zw_shutdown_manager_init();
 #endif
   ZPAL_LOG_DEBUG(ZPAL_LOG_APP, "Enabling watchdog\n");
   zpal_watchdog_init();

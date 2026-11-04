@@ -21,11 +21,8 @@
 #include PLATFORM_HEADER
 #include "sl_status.h"
 
-/* Three slots: two primary stacks (0,1) + optional aux/manual (2). Override for 2-context legacy builds. */
-#ifndef SL_RAIL_MUX_SUPPORTED_PROTOCOL_COUNT
-#define SL_RAIL_MUX_SUPPORTED_PROTOCOL_COUNT 3
-#endif
-#define SUPPORTED_PROTOCOL_COUNT SL_RAIL_MUX_SUPPORTED_PROTOCOL_COUNT
+// TODO: possibly turn this into a CMSIS option
+#define SUPPORTED_PROTOCOL_COUNT 2
 
 // Global flags
 #define RAIL_MUX_FLAGS_IEEE802154_INIT_COMPLETED                          0x0004
@@ -71,9 +68,8 @@
 
 #include "sl_rail_types.h"
 #include "sl_rail_ieee802154.h"
-#include "sl_rail_util_ieee802154_stack_event.h"
-
-#include "coexistence-802154.h"
+#include "sl_rail_util_ieee802154/sl_rail_util_ieee802154_stack_event.h"
+#include "coexistence/protocol/ieee802154_uc/coexistence-802154.h"
 
 typedef enum {
   SLI_RAIL_MUX_SCHEDULED_TX_REQUEST,
@@ -122,9 +118,8 @@ typedef struct {
   sl_rail_tx_repeat_config_t tx_repeat_config;
 } sl_rail_mux_context_t;
 
-// System-wide initialization callbacks
+// System-wide initialization callback
 void sli_rail_mux_local_init(void);
-void sli_rail_mux_stack_init_callback(void);
 
 sl_rail_status_t sl_rail_mux_yield_radio(sl_rail_handle_t railHandle);
 
@@ -172,23 +167,6 @@ sl_rail_status_t sl_rail_mux_config_events(sl_rail_handle_t railHandle,
 sl_rail_status_t sl_rail_mux_init(sl_rail_handle_t *p_rail_handle,
                                   sl_rail_config_t *p_rail_config,
                                   sl_rail_init_complete_callback_t init_complete_callback);
-
-/** Like @ref sl_rail_mux_init but binds to a fixed @a context_index (must be free). */
-sl_rail_status_t sl_rail_mux_init_at_context_index(sl_rail_handle_t *p_rail_handle,
-                                                 sl_rail_config_t *p_rail_config,
-                                                 sl_rail_init_complete_callback_t init_complete_callback,
-                                                 uint8_t context_index);
-
-/**
- * @brief First logical context index mapped to RAIL fast channel-switching slot 0.
- *
- * Starts at @c 0. When the highest-index mux context is successfully initialized (e.g. optional
- * third client at index @c SUPPORTED_PROTOCOL_COUNT - 1), the base becomes @c 1 so logical
- * contexts @c 1 and @c 2 map to RAIL slots @c 0 and @c 1. Unregistering that client restores base
- * @c 0 (see Zigbee @c sl_zigbee_rail_mux_aux_unregister_protocol). Override with a strong
- * (non-weak) implementation if needed.
- */
-uint8_t sl_rail_mux_get_ieee802154_rx_channel_switching_slot_base(void);
 
 sl_rail_status_t sl_rail_mux_set_pti_protocol(sl_rail_handle_t railHandle,
                                             sl_rail_pti_protocol_t protocol);
@@ -405,7 +383,6 @@ sl_rail_status_t sl_rail_mux_ieee802154_enable_data_frame_pending(sl_rail_handle
                                                                bool enable);
 
 sl_rail_status_t sl_rail_mux_ieee802154_config_2p4_ghz_radio_2_mbps(sl_rail_handle_t railHandle);
-sl_rail_status_t sl_rail_mux_ieee802154_config_2p4_ghz_radio_rx_duty_cycling(sl_rail_handle_t railHandle);
 
 #ifdef HIGH_DATARATE_PHY
 void sl_rail_mux_set_high_datarate_phy_index(sl_rail_handle_t railHandle);
@@ -484,44 +461,6 @@ uint16_t sl_rail_mux_get_tx_fifo_space_available(sl_rail_handle_t railHandle);
 sl_rail_status_t sl_rail_mux_ieee802154_accept_frames(sl_rail_handle_t railHandle,
                                                      uint8_t framesMask);
 sl_rail_status_t sl_rail_mux_util_ieee802154_config_radio(sl_rail_handle_t railHandle);
-
-/**
- * @brief Runtime RX duty-cycling PHY selection for IEEE 802.15.4 PHY feature queries.
- *
- * When enabled, sl_rail_util_ieee802154_get_fast_channel_switching_phy_features()
- * requests the RX duty-cycling PHY on single-channel RX (DC/FCS+HDR). When disabled,
- * single-channel RX uses standard 2.4 GHz; multi-channel RX always uses FCS.
- *
- * get-active-phy reports SL_RAIL_IEEE802154_PHY_2P4_GHZ_RX_DUTY_CYCLING only while
- * HDR is disabled (high_speed PHY features are 2P4_GHZ). With HDR enabled, phy_select
- * integrates duty cycling into the HDR PHY (RX_DC + 1/2 MBPS) and get-active-phy
- * shows 2P4_GHZ_1_MBPS_FEC or 2P4_GHZ_2_MBPS instead.
- *
- * Evaluated on each PHY feature query. sl_rail_mux_set_rx_duty_cycling_phy_select_enabled()
- * reapplies the active radio configuration when the mux is already running.
- */
-bool sl_rail_mux_get_rx_duty_cycling_phy_select_enabled(void);
-void sl_rail_mux_set_rx_duty_cycling_phy_select_enabled(bool enabled);
-
-/**
- * @brief Product hook to select DC/FCS+HDR vs Standard/FCS+HDR at boot.
- *
- * Called from sli_rail_mux_stack_init_callback() after sli_rail_mux_token_init()
- * registers the NVM default. The default weak implementation reads
- * COMMON_TOKEN_RAIL_MUX_RXDC_PHY_SELECT; override to use different product config.
- * Return true for legislation DC/FCS+HDR, false for Standard/FCS+HDR.
- */
-bool sl_rail_mux_get_rx_duty_cycling_phy_select_from_product_config(void);
-
-/**
- * @brief Product hook to persist the RXDC PHY profile selected at runtime.
- *
- * sl_rail_mux_set_rx_duty_cycling_phy_select_enabled() calls this so a reboot
- * restores the profile through get_rx_duty_cycling_phy_select_from_product_config().
- * The default weak implementation writes COMMON_TOKEN_RAIL_MUX_RXDC_PHY_SELECT.
- */
-void sl_rail_mux_store_rx_duty_cycling_phy_select_to_product_config(bool enabled);
-
 sl_rail_status_t sl_rail_mux_ieee802154_config_2_mbps_rx_channel(sl_rail_handle_t railHandle,
                                                                  uint16_t channel);
 sl_rail_status_t sl_rail_mux_ieee802154_config_2p4_ghz_radio_ant_div_coex(sl_rail_handle_t railHandle);

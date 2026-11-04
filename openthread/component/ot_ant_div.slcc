@@ -1,7 +1,7 @@
 id: ot_ant_div
 label: Antenna Diversity
 package: openthread
-category: OpenThread|Radio
+category: OpenThread
 quality: production
 description: This component provides support for Antenna Diversity with OpenThread
 provides:

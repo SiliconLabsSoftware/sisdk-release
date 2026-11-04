@@ -43,9 +43,10 @@
   @param[in]     pSrc       points to the block of input data
   @param[out]    pDst       points to the block of output data
   @param[in]     blockSize  number of samples to process
+  @return        none
  */
 
-ARM_DSP_ATTRIBUTE void arm_fir_lattice_q15(
+void arm_fir_lattice_q15(
   const arm_fir_lattice_instance_q15 * S,
   const q15_t * pSrc,
         q15_t * pDst,

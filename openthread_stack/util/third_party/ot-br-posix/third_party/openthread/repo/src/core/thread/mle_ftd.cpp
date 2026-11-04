@@ -72,13 +72,13 @@ void Mle::HandlePartitionChange(void)
     mPreviousPartitionIdTimeout        = GetNetworkIdTimeout();
 
     Get<AddressResolver>().Clear();
-    IgnoreError(Get<Tmf::Agent>().AbortTransaction(HandleAddressSolicitResponse, this));
+    IgnoreError(Get<Tmf::Agent>().AbortTransaction(&Mle::HandleAddressSolicitResponse, this));
     mRouterTable.Clear();
 }
 
-bool Mle::DetermineIfRouterRoleAllowed(void) const
+bool Mle::IsRouterEligible(void) const
 {
-    bool                  allowed   = false;
+    bool                  rval      = false;
     const SecurityPolicy &secPolicy = Get<KeyManager>().GetSecurityPolicy();
 
     VerifyOrExit(mRouterEligible && IsFullThreadDevice());
@@ -86,7 +86,6 @@ bool Mle::DetermineIfRouterRoleAllowed(void) const
 #if OPENTHREAD_CONFIG_THREAD_VERSION == OT_THREAD_VERSION_1_1
     VerifyOrExit(secPolicy.mRoutersEnabled);
 #else
-
     if (secPolicy.mCommercialCommissioningEnabled)
     {
 #if OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
@@ -95,7 +94,6 @@ bool Mle::DetermineIfRouterRoleAllowed(void) const
         VerifyOrExit(secPolicy.mNonCcmRoutersEnabled);
 #endif
     }
-
     if (!secPolicy.mRoutersEnabled)
     {
 #if OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
@@ -107,73 +105,12 @@ bool Mle::DetermineIfRouterRoleAllowed(void) const
                      kThreadVersion);
 #endif
     }
+#endif
 
-#endif // #if OPENTHREAD_CONFIG_THREAD_VERSION == OT_THREAD_VERSION_1_1
-
-    allowed = true;
-
-exit:
-    return allowed;
-}
-
-void Mle::UpdateRouterRoleAllowed(UpdateRouterRoleAllowedReason aReason)
-{
-    bool allowed = DetermineIfRouterRoleAllowed();
-
-    VerifyOrExit(allowed != mRouterRoleAllowed);
-    mRouterRoleAllowed = allowed;
-
-    if (IsAttached())
-    {
-        Get<Mac::Mac>().SetBeaconEnabled(mRouterRoleAllowed);
-    }
-
-    // Take action based on the current role, the new `mRouterRoleAllowed`,
-    // and the reason for the change.
-
-    if (IsChild() && mRouterRoleAllowed && (aReason == kReasonConfigParameterChanged))
-    {
-        mRouterRoleTransition.StartTimeout();
-    }
-
-    if (IsRouterOrLeader())
-    {
-        // If currently acting as router or leader, but the config or
-        // security policy changes such that the router role is no
-        // longer allowed, we take action based on the reason. If the
-        // change is due to a security policy update, we start a jitter
-        // timeout to downgrade (per Section 5.9.9 in the Thread spec),
-        // adding an extra delay if acting as leader. If this is
-        // triggered due to parameter change (`SetRouterEligible(false)`
-        // was called by the user), we take immediate action and become
-        // detached.
-
-        VerifyOrExit(!mRouterRoleAllowed);
-
-        switch (aReason)
-        {
-        case kReasonMleInit:
-        case kReasonDeviceModeChanged:
-            break;
-
-        case kReasonConfigParameterChanged:
-            IgnoreError(BecomeDetached());
-            break;
-
-        case kReasonSecurityPolicyChanged:
-            VerifyOrExit(!mRouterRoleTransition.IsPending());
-            mRouterRoleTransition.StartTimeout();
-
-            if (IsLeader())
-            {
-                mRouterRoleTransition.IncreaseTimeout(kLeaderDowngradeExtraDelay);
-            }
-            break;
-        }
-    }
+    rval = true;
 
 exit:
-    return;
+    return rval;
 }
 
 Error Mle::SetRouterEligible(bool aEligible)
@@ -188,25 +125,56 @@ Error Mle::SetRouterEligible(bool aEligible)
     VerifyOrExit(aEligible != mRouterEligible);
 
     mRouterEligible = aEligible;
-    UpdateRouterRoleAllowed(kReasonConfigParameterChanged);
+
+    switch (mRole)
+    {
+    case kRoleDisabled:
+    case kRoleDetached:
+        break;
+
+    case kRoleChild:
+        if (mRouterEligible)
+        {
+            mRouterRoleTransition.StartTimeout();
+        }
+
+        Get<Mac::Mac>().SetBeaconEnabled(mRouterEligible);
+        break;
+
+    case kRoleRouter:
+    case kRoleLeader:
+        if (!mRouterEligible)
+        {
+            IgnoreError(BecomeDetached());
+        }
+
+        break;
+    }
 
 exit:
     return error;
 }
 
-#if OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
-void Mle::SetCcmEnabled(bool aEnabled)
+void Mle::HandleSecurityPolicyChanged(void)
 {
-    mCcmEnabled = aEnabled;
-    UpdateRouterRoleAllowed(kReasonConfigParameterChanged);
-}
+    // If we are currently router or leader and no longer eligible to
+    // be a router (due to security policy change), we start jitter
+    // timeout to downgrade.
 
-void Mle::SetThreadVersionCheckEnabled(bool aEnabled)
-{
-    mThreadVersionCheckEnabled = aEnabled;
-    UpdateRouterRoleAllowed(kReasonConfigParameterChanged);
+    VerifyOrExit(IsRouterOrLeader() && !IsRouterEligible());
+
+    VerifyOrExit(!mRouterRoleTransition.IsPending());
+
+    mRouterRoleTransition.StartTimeout();
+
+    if (IsLeader())
+    {
+        mRouterRoleTransition.IncreaseTimeout(kLeaderDowngradeExtraDelay);
+    }
+
+exit:
+    return;
 }
-#endif
 
 #if OPENTHREAD_CONFIG_MLE_DEVICE_PROPERTY_LEADER_WEIGHT_ENABLE
 void Mle::SetDeviceProperties(const DeviceProperties &aDeviceProperties)
@@ -236,7 +204,7 @@ Error Mle::BecomeRouter(RouterUpgradeReason aReason)
         ExitNow();
     }
 
-    VerifyOrExit(IsRouterRoleAllowed(), error = kErrorNotCapable);
+    VerifyOrExit(IsRouterEligible(), error = kErrorNotCapable);
 
     LogInfo("Attempt to become router, reason:%s", RouterUpgradeReasonToString(aReason));
 
@@ -262,7 +230,7 @@ Error Mle::BecomeLeader(LeaderWeightCheck aMode)
 #endif
     VerifyOrExit(!IsDisabled(), error = kErrorInvalidState);
     VerifyOrExit(!IsLeader(), error = kErrorNone);
-    VerifyOrExit(IsRouterRoleAllowed(), error = kErrorNotCapable);
+    VerifyOrExit(IsRouterEligible(), error = kErrorNotCapable);
 
     if ((aMode == kCheckLeaderWeight) && IsAttached())
     {
@@ -346,7 +314,10 @@ void Mle::HandleChildStart(void)
     StopLeader();
     Get<TimeTicker>().RegisterReceiver(TimeTicker::kMle);
 
-    Get<Mac::Mac>().SetBeaconEnabled(IsRouterRoleAllowed());
+    if (mRouterEligible)
+    {
+        Get<Mac::Mac>().SetBeaconEnabled(true);
+    }
 
     Get<ThreadNetif>().SubscribeAllRoutersMulticast();
 
@@ -451,9 +422,6 @@ void Mle::SetStateRouterOrLeader(DeviceRole aRole, uint16_t aRloc16, LeaderStart
     Get<Mac::Mac>().SetBeaconEnabled(true);
     Get<TimeTicker>().RegisterReceiver(TimeTicker::kMle);
 
-    // Avoid informing an old parent when attaching next as a child after becoming an active router
-    mPreviousParentRloc = kInvalidRloc16;
-
     if (aRole == kRoleLeader)
     {
         GetLeaderAloc(mLeaderAloc.GetAddress());
@@ -480,14 +448,12 @@ void Mle::HandleAdvertiseTrickleTimer(TrickleTimer &aTimer) { aTimer.Get<Mle>().
 
 void Mle::HandleAdvertiseTrickleTimer(void)
 {
-    if (!IsRouterRoleAllowed())
-    {
-        mAdvertiseTrickleTimer.Stop();
-    }
-    else
-    {
-        SendMulticastAdvertisement();
-    }
+    VerifyOrExit(IsRouterEligible(), mAdvertiseTrickleTimer.Stop());
+
+    SendMulticastAdvertisement();
+
+exit:
+    return;
 }
 
 void Mle::StopAdvertiseTrickleTimer(void) { mAdvertiseTrickleTimer.Stop(); }
@@ -509,15 +475,8 @@ uint32_t Mle::DetermineAdvertiseIntervalMax(void) const
     return interval;
 }
 
-void Mle::HandleRouterTableEvent(RouterTable::Events aEvents)
+void Mle::UpdateAdvertiseInterval(void)
 {
-    // Callback from `RouterTable` when there is a change.
-
-    if (aEvents & RouterTable::kEventRouterAdded)
-    {
-        mBlockDowngrade = false;
-    }
-
     if (IsRouterOrLeader() && mAdvertiseTrickleTimer.IsRunning())
     {
         mAdvertiseTrickleTimer.SetIntervalMax(DetermineAdvertiseIntervalMax());
@@ -541,11 +500,10 @@ exit:
 
 void Mle::SendMulticastAdvertisement(void)
 {
-    VerifyOrExit(IsRouterRoleAllowed());
-    SendAdvertisement(Ip6::Address::GetLinkLocalAllNodesMulticast());
+    Ip6::Address destination;
 
-exit:
-    return;
+    destination.SetToLinkLocalAllNodesMulticast();
+    SendAdvertisement(destination);
 }
 
 void Mle::ScheduleUnicastAdvertisementTo(const Router &aRouter)
@@ -577,7 +535,8 @@ void Mle::SendAdvertisement(const Ip6::Address &aDestination)
     VerifyOrExit(!mAddressSolicitPending);
 
     VerifyOrExit((message = NewMleMessage(kCommandAdvertisement)) != nullptr, error = kErrorNoBufs);
-    SuccessOrExit(error = message->AppendSourceAddressAndLeaderDataTlvs());
+    SuccessOrExit(error = message->AppendSourceAddressTlv());
+    SuccessOrExit(error = message->AppendLeaderDataTlv());
 
     switch (mRole)
     {
@@ -625,7 +584,8 @@ void Mle::SendLinkRequest(Router *aRouter)
         break;
 
     case kRoleChild:
-        SuccessOrExit(error = message->AppendSourceAddressAndLeaderDataTlvs());
+        SuccessOrExit(error = message->AppendSourceAddressTlv());
+        SuccessOrExit(error = message->AppendLeaderDataTlv());
         break;
 
     case kRoleRouter:
@@ -639,7 +599,8 @@ void Mle::SendLinkRequest(Router *aRouter)
             SuccessOrExit(error = message->AppendTlvRequestTlv(kValidNeighborTlvs));
         }
 
-        SuccessOrExit(error = message->AppendSourceAddressAndLeaderDataTlvs());
+        SuccessOrExit(error = message->AppendSourceAddressTlv());
+        SuccessOrExit(error = message->AppendLeaderDataTlv());
         break;
 
     case kRoleDisabled:
@@ -654,7 +615,7 @@ void Mle::SendLinkRequest(Router *aRouter)
     {
         mPrevRoleRestorer.GenerateRandomChallenge();
         SuccessOrExit(error = message->AppendChallengeTlv(mPrevRoleRestorer.GetChallenge()));
-        destination = Ip6::Address::GetLinkLocalAllRoutersMulticast();
+        destination.SetToLinkLocalAllRoutersMulticast();
     }
     else
     {
@@ -1111,7 +1072,7 @@ Error Mle::ProcessRouteTlv(const RouteTlv &aRouteTlv, RxInfo &aRxInfo)
         neighborRloc16 = aRxInfo.mNeighbor->GetRloc16();
     }
 
-    mRouterTable.UpdateRouterIdMask(aRouteTlv.GetRouterIdMask());
+    mRouterTable.UpdateRouterIdSet(aRouteTlv.GetRouterIdSequence(), aRouteTlv.GetRouterIdMask());
 
     if (IsAttached() && !mRouterTable.IsAllocated(RouterIdFromRloc16(GetRloc16())))
     {
@@ -1166,7 +1127,7 @@ bool Mle::IsSingleton(void) const
 {
     bool isSingleton = true;
 
-    VerifyOrExit(IsAttached() && IsRouterRoleAllowed());
+    VerifyOrExit(IsAttached() && IsRouterEligible());
     isSingleton = (mRouterTable.GetActiveRouterCount() <= 1);
 
 exit:
@@ -1459,7 +1420,7 @@ void Mle::HandleParentRequest(RxInfo &aRxInfo)
 
     Log(kMessageReceive, kTypeParentRequest, aRxInfo.mMessageInfo.GetPeerAddr());
 
-    VerifyOrExit(IsRouterRoleAllowed());
+    VerifyOrExit(IsRouterEligible());
     VerifyOrExit(!IsDetached() && !IsAttaching());
 
     VerifyOrExit(!mDetacher.IsDetaching());
@@ -1568,6 +1529,8 @@ exit:
 
 void Mle::HandleTimeTick(void)
 {
+    bool roleTransitionTimeoutExpired = false;
+
     VerifyOrExit(IsFullThreadDevice(), Get<TimeTicker>().UnregisterReceiver(TimeTicker::kMle));
 
     if (mPreviousPartitionIdTimeout > 0)
@@ -1588,18 +1551,16 @@ void Mle::HandleTimeTick(void)
     //- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
     // Role transitions
 
-    if (mRouterRoleTransition.HandleTimeTick())
+    roleTransitionTimeoutExpired = mRouterRoleTransition.HandleTimeTick();
+
+    switch (mRole)
     {
-        // `mRouterRoleTransition.HandleTimeTick()` returns `true`
-        // if role transition timeout expires.
+    case kRoleDetached:
+        break;
 
-        switch (mRole)
+    case kRoleChild:
+        if (roleTransitionTimeoutExpired)
         {
-        case kRoleDisabled:
-        case kRoleDetached:
-            break;
-
-        case kRoleChild:
             if (mRouterTable.GetActiveRouterCount() < mRouterUpgradeThreshold && HasNeighborWithGoodLinkQuality())
             {
                 IgnoreError(BecomeRouter(kReasonTooFewRouters));
@@ -1616,42 +1577,7 @@ void Mle::HandleTimeTick(void)
                 mAdvertiseTrickleTimer.Start(TrickleTimer::kModePlainTimer, kReedAdvIntervalMin, kReedAdvIntervalMax);
             }
 
-            break;
-
-        case kRoleRouter:
-            if (mRouterTable.GetActiveRouterCount() > mRouterDowngradeThreshold)
-            {
-                LogNote("Downgrade to REED");
-                mAttacher.Attach(kDowngradeToReed);
-            }
-
-            OT_FALL_THROUGH;
-
-        case kRoleLeader:
-            if (!IsRouterRoleAllowed())
-            {
-                LogInfo("Router role no longer allowed");
-                IgnoreError(BecomeDetached());
-            }
-
-            break;
-        }
-    }
-
-    //- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-    // Check Leader's age
-
-    switch (mRole)
-    {
-    case kRoleDisabled:
-    case kRoleDetached:
-    case kRoleLeader:
-        break;
-
-    case kRoleChild:
-        if (!IsRouterRoleAllowed())
-        {
-            break;
+            ExitNow();
         }
 
         OT_FALL_THROUGH;
@@ -1665,7 +1591,25 @@ void Mle::HandleTimeTick(void)
             mAttacher.Attach(kSamePartition);
         }
 
+        if (roleTransitionTimeoutExpired && mRouterTable.GetActiveRouterCount() > mRouterDowngradeThreshold)
+        {
+            LogNote("Downgrade to REED");
+            mAttacher.Attach(kDowngradeToReed);
+        }
+
+        OT_FALL_THROUGH;
+
+    case kRoleLeader:
+        if (roleTransitionTimeoutExpired && !IsRouterEligible())
+        {
+            LogInfo("No longer router eligible");
+            IgnoreError(BecomeDetached());
+        }
+
         break;
+
+    case kRoleDisabled:
+        OT_ASSERT(false);
     }
 
     //- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -1678,10 +1622,10 @@ void Mle::HandleTimeTick(void)
         switch (child.GetState())
         {
         case Neighbor::kStateInvalid:
+        case Neighbor::kStateChildIdRequest:
             continue;
 
         case Neighbor::kStateParentRequest:
-        case Neighbor::kStateChildIdRequest:
         case Neighbor::kStateValid:
         case Neighbor::kStateRestored:
         case Neighbor::kStateChildUpdateRequest:
@@ -1799,7 +1743,7 @@ void Mle::HandleTimeTick(void)
             continue;
         }
 
-        if (IsLeader() && (mRouterTable.FindNextHopTowards(router) == nullptr) &&
+        if (IsLeader() && (mRouterTable.FindNextHopOf(router) == nullptr) &&
             (mRouterTable.GetLinkCost(router) >= kMaxRouteCost) && (age >= kMaxLeaderToRouterTimeout))
         {
             LogInfo("Router 0x%04x ID timeout expired (no route)", router.GetRloc16());
@@ -1835,7 +1779,8 @@ void Mle::SendParentResponse(const ParentResponseInfo &aInfo)
     VerifyOrExit((message = NewMleMessage(kCommandParentResponse)) != nullptr, error = kErrorNoBufs);
     message->SetDirectTransmission();
 
-    SuccessOrExit(error = message->AppendSourceAddressAndLeaderDataTlvs());
+    SuccessOrExit(error = message->AppendSourceAddressTlv());
+    SuccessOrExit(error = message->AppendLeaderDataTlv());
     SuccessOrExit(error = message->AppendLinkAndMleFrameCounterTlvs());
     SuccessOrExit(error = message->AppendResponseTlv(aInfo.mRxChallenge));
 #if OPENTHREAD_CONFIG_TIME_SYNC_ENABLE
@@ -2008,8 +1953,8 @@ Error Mle::ProcessAddressRegistrationTlv(RxInfo &aRxInfo, Child &aChild)
         }
         else
         {
-            LogWarnOnError(error, "add IPv6 address %s to child 0x%04x", address.ToString().AsCString(),
-                           aChild.GetRloc16());
+            LogWarn("Error %s adding IPv6 address %s to child 0x%04x", ErrorToString(error),
+                    address.ToString().AsCString(), aChild.GetRloc16());
         }
 
         if (address.IsMulticast())
@@ -2122,7 +2067,7 @@ void Mle::HandleChildIdRequest(RxInfo &aRxInfo)
 
     Log(kMessageReceive, kTypeChildIdRequest, aRxInfo.mMessageInfo.GetPeerAddr());
 
-    VerifyOrExit(IsRouterRoleAllowed(), error = kErrorInvalidState);
+    VerifyOrExit(IsRouterEligible(), error = kErrorInvalidState);
 
     VerifyOrExit(IsAttached(), error = kErrorInvalidState);
 
@@ -2751,26 +2696,27 @@ void Mle::SetSteeringData(const Mac::ExtAddress *aExtAddress)
     {
         Mac::ExtAddress joinerId;
 
-        IgnoreError(mSteeringData.Init(MeshCoP::SteeringData::kMaxLength));
+        mSteeringData.Init();
         MeshCoP::ComputeJoinerId(*aExtAddress, joinerId);
-        IgnoreError(mSteeringData.UpdateBloomFilter(joinerId));
+        mSteeringData.UpdateBloomFilter(joinerId);
     }
 }
 #endif // OPENTHREAD_CONFIG_MLE_STEERING_DATA_SET_OOB_ENABLE
 
 void Mle::HandleDiscoveryRequest(RxInfo &aRxInfo)
 {
-    Error                             error                     = kErrorNone;
-    bool                              parsedDiscoveryRequestTlv = false;
-    Tlv::Info                         tlvInfo;
-    MeshCoP::DiscoveryRequestTlvValue discoveryRequestTlvValue;
-    MeshCoP::ExtendedPanId            extPanId;
-    OffsetRange                       offsetRange;
-    DiscoveryResponseInfo             responseInfo;
+    Error                        error = kErrorNone;
+    Tlv::ParsedInfo              tlvInfo;
+    MeshCoP::DiscoveryRequestTlv discoveryRequestTlv;
+    MeshCoP::ExtendedPanId       extPanId;
+    OffsetRange                  offsetRange;
+    DiscoveryResponseInfo        responseInfo;
 
     Log(kMessageReceive, kTypeDiscoveryRequest, aRxInfo.mMessageInfo.GetPeerAddr());
 
-    VerifyOrExit(IsRouterRoleAllowed(), error = kErrorInvalidState);
+    discoveryRequestTlv.SetLength(0);
+
+    VerifyOrExit(IsRouterEligible(), error = kErrorInvalidState);
 
     SuccessOrExit(error = Tlv::FindTlvValueOffsetRange(aRxInfo.mMessage, Tlv::kDiscovery, offsetRange));
 
@@ -2778,22 +2724,23 @@ void Mle::HandleDiscoveryRequest(RxInfo &aRxInfo)
     {
         SuccessOrExit(error = tlvInfo.ParseFrom(aRxInfo.mMessage, offsetRange));
 
-        if (tlvInfo.IsExtended())
+        if (tlvInfo.mIsExtended)
         {
             continue;
         }
 
-        switch (tlvInfo.GetType())
+        switch (tlvInfo.mType)
         {
         case MeshCoP::Tlv::kDiscoveryRequest:
-            SuccessOrExit(error =
-                              tlvInfo.Read<MeshCoP::DiscoveryRequestTlv>(aRxInfo.mMessage, discoveryRequestTlvValue));
-            parsedDiscoveryRequestTlv = true;
+            SuccessOrExit(error = aRxInfo.mMessage.Read(offsetRange, discoveryRequestTlv));
+            VerifyOrExit(discoveryRequestTlv.IsValid(), error = kErrorParse);
+
             break;
 
         case MeshCoP::Tlv::kExtendedPanId:
-            SuccessOrExit(error = tlvInfo.Read<MeshCoP::ExtendedPanIdTlv>(aRxInfo.mMessage, extPanId));
-            VerifyOrExit(Get<MeshCoP::NetworkIdentity>().GetExtPanId() != extPanId, error = kErrorDrop);
+            SuccessOrExit(
+                error = Tlv::Read<MeshCoP::ExtendedPanIdTlv>(aRxInfo.mMessage, offsetRange.GetOffset(), extPanId));
+            VerifyOrExit(Get<MeshCoP::ExtendedPanIdManager>().GetExtPanId() != extPanId, error = kErrorDrop);
 
             break;
 
@@ -2802,22 +2749,20 @@ void Mle::HandleDiscoveryRequest(RxInfo &aRxInfo)
         }
     }
 
-    if (parsedDiscoveryRequestTlv)
+    if (discoveryRequestTlv.IsValid())
     {
-#if OPENTHREAD_CONFIG_MLE_DISCOVERY_SCAN_REQUEST_CALLBACK_ENABLE
         if (mDiscoveryRequestCallback.IsSet())
         {
-            DiscoveryRequestInfo info;
+            otThreadDiscoveryRequestInfo info;
 
             AsCoreType(&info.mExtAddress).SetFromIid(aRxInfo.mMessageInfo.GetPeerAddr().GetIid());
-            info.mVersion  = discoveryRequestTlvValue.GetVersion();
-            info.mIsJoiner = discoveryRequestTlvValue.GetJoinerFlag();
+            info.mVersion  = discoveryRequestTlv.GetVersion();
+            info.mIsJoiner = discoveryRequestTlv.IsJoiner();
 
             mDiscoveryRequestCallback.Invoke(&info);
         }
-#endif
 
-        if (discoveryRequestTlvValue.GetJoinerFlag())
+        if (discoveryRequestTlv.IsJoiner())
         {
 #if OPENTHREAD_CONFIG_MLE_STEERING_DATA_SET_OOB_ENABLE
             if (!mSteeringData.IsEmpty())
@@ -2848,10 +2793,11 @@ exit:
 
 Error Mle::SendDiscoveryResponse(const Ip6::Address &aDestination, const DiscoveryResponseInfo &aInfo)
 {
-    Error                              error = kErrorNone;
-    TxMessage                         *message;
-    Tlv::Bookmark                      tlvBookmark;
-    MeshCoP::DiscoveryResponseTlvValue discoveryResponseTlvValue;
+    Error                         error = kErrorNone;
+    TxMessage                    *message;
+    uint16_t                      startOffset;
+    Tlv                           tlv;
+    MeshCoP::DiscoveryResponseTlv discoveryResponseTlv;
 
     VerifyOrExit((message = NewMleMessage(kCommandDiscoveryResponse)) != nullptr, error = kErrorNoBufs);
     message->SetDirectTransmission();
@@ -2860,10 +2806,13 @@ Error Mle::SendDiscoveryResponse(const Ip6::Address &aDestination, const Discove
     message->SetRadioType(aInfo.mRadioType);
 #endif
 
-    SuccessOrExit(error = Tlv::StartTlv(*message, Tlv::kDiscovery, tlvBookmark));
+    tlv.SetType(Tlv::kDiscovery);
+    SuccessOrExit(error = message->Append(tlv));
 
-    discoveryResponseTlvValue.Clear();
-    discoveryResponseTlvValue.SetVersion(kThreadVersion);
+    startOffset = message->GetLength();
+
+    discoveryResponseTlv.Init();
+    discoveryResponseTlv.SetVersion(kThreadVersion);
 
 #if OPENTHREAD_CONFIG_BORDER_AGENT_ENABLE
     if (Get<KeyManager>().GetSecurityPolicy().mNativeCommissioningEnabled)
@@ -2871,22 +2820,26 @@ Error Mle::SendDiscoveryResponse(const Ip6::Address &aDestination, const Discove
         SuccessOrExit(error = Tlv::Append<MeshCoP::CommissionerUdpPortTlv>(
                           *message, Get<MeshCoP::BorderAgent::Manager>().GetUdpPort()));
 
-        discoveryResponseTlvValue.SetNativeCommissionerFlag();
+        discoveryResponseTlv.SetNativeCommissioner(true);
     }
+    else
 #endif
+    {
+        discoveryResponseTlv.SetNativeCommissioner(false);
+    }
 
     if (Get<KeyManager>().GetSecurityPolicy().mCommercialCommissioningEnabled)
     {
-        discoveryResponseTlvValue.SetCcmFlag();
+        discoveryResponseTlv.SetCommercialCommissioningMode(true);
     }
 
-    SuccessOrExit(error = Tlv::Append<MeshCoP::DiscoveryResponseTlv>(*message, discoveryResponseTlvValue));
+    SuccessOrExit(error = discoveryResponseTlv.AppendTo(*message));
 
-    SuccessOrExit(error =
-                      Tlv::Append<MeshCoP::ExtendedPanIdTlv>(*message, Get<MeshCoP::NetworkIdentity>().GetExtPanId()));
+    SuccessOrExit(
+        error = Tlv::Append<MeshCoP::ExtendedPanIdTlv>(*message, Get<MeshCoP::ExtendedPanIdManager>().GetExtPanId()));
 
     SuccessOrExit(error = Tlv::Append<MeshCoP::NetworkNameTlv>(
-                      *message, Get<MeshCoP::NetworkIdentity>().GetNetworkName().GetAsCString()));
+                      *message, Get<MeshCoP::NetworkNameManager>().GetNetworkName().GetAsCString()));
 
     SuccessOrExit(error = message->AppendSteeringDataTlv());
 
@@ -2894,14 +2847,15 @@ Error Mle::SendDiscoveryResponse(const Ip6::Address &aDestination, const Discove
         error = Tlv::Append<MeshCoP::JoinerUdpPortTlv>(*message, Get<MeshCoP::JoinerRouter>().GetJoinerUdpPort()));
 
 #if (OPENTHREAD_CONFIG_THREAD_VERSION >= OT_THREAD_VERSION_1_4)
-    if (!Get<MeshCoP::NetworkIdentity>().IsDefaultDomainNameSet())
+    if (!Get<MeshCoP::NetworkNameManager>().IsDefaultDomainNameSet())
     {
         SuccessOrExit(error = Tlv::Append<MeshCoP::ThreadDomainNameTlv>(
-                          *message, Get<MeshCoP::NetworkIdentity>().GetDomainName().GetAsCString()));
+                          *message, Get<MeshCoP::NetworkNameManager>().GetDomainName().GetAsCString()));
     }
 #endif
 
-    SuccessOrExit(error = Tlv::EndTlv(*message, tlvBookmark));
+    tlv.SetLength(static_cast<uint8_t>(message->GetLength() - startOffset));
+    message->Write(startOffset - sizeof(tlv), tlv);
 
     SuccessOrExit(error = message->SendTo(aDestination));
 
@@ -2920,7 +2874,8 @@ Error Mle::SendChildIdResponse(Child &aChild)
     TxMessage   *message;
 
     VerifyOrExit((message = NewMleMessage(kCommandChildIdResponse)) != nullptr, error = kErrorNoBufs);
-    SuccessOrExit(error = message->AppendSourceAddressAndLeaderDataTlvs());
+    SuccessOrExit(error = message->AppendSourceAddressTlv());
+    SuccessOrExit(error = message->AppendLeaderDataTlv());
     SuccessOrExit(error = message->AppendActiveAndPendingTimestampTlvs());
 
     if ((aChild.GetRloc16() == 0) || !HasMatchingRouterIdWith(aChild.GetRloc16()))
@@ -2964,6 +2919,8 @@ Error Mle::SendChildIdResponse(Child &aChild)
         SuccessOrExit(error = message->AppendAddressRegistrationTlv(aChild));
     }
 
+    SetChildStateToValid(aChild);
+
     if (!aChild.IsRxOnWhenIdle())
     {
         Get<IndirectSender>().SetChildUseShortAddress(aChild, false);
@@ -2978,8 +2935,6 @@ Error Mle::SendChildIdResponse(Child &aChild)
 
     destination.SetToLinkLocalAddress(aChild.GetExtAddress());
     SuccessOrExit(error = message->SendTo(destination));
-
-    SetChildStateToValid(aChild);
 
     Log(kMessageSend, kTypeChildIdResponse, destination, aChild.GetRloc16());
 
@@ -3008,7 +2963,8 @@ Error Mle::SendChildUpdateRequestToChild(Child &aChild)
     Get<MeshForwarder>().RemoveMessagesForChild(aChild, IsMessageChildUpdateRequest);
 
     VerifyOrExit((message = NewMleMessage(kCommandChildUpdateRequest)) != nullptr, error = kErrorNoBufs);
-    SuccessOrExit(error = message->AppendSourceAddressAndLeaderDataTlvs());
+    SuccessOrExit(error = message->AppendSourceAddressTlv());
+    SuccessOrExit(error = message->AppendLeaderDataTlv());
     SuccessOrExit(error = message->AppendNetworkDataTlv(aChild.GetNetworkDataType()));
     SuccessOrExit(error = message->AppendActiveAndPendingTimestampTlvs());
 
@@ -3157,10 +3113,12 @@ exit:
 
 void Mle::SendMulticastDataResponse(void)
 {
-    TlvList tlvList;
+    Ip6::Address destination;
+    TlvList      tlvList;
 
+    destination.SetToLinkLocalAllNodesMulticast();
     tlvList.Add(Tlv::kNetworkData);
-    SendDataResponse(Ip6::Address::GetLinkLocalAllNodesMulticast(), tlvList);
+    SendDataResponse(destination, tlvList);
 }
 
 void Mle::SendDataResponse(const Ip6::Address &aDestination, const TlvList &aTlvList, const Message *aRequestMessage)
@@ -3180,7 +3138,8 @@ void Mle::SendDataResponse(const Ip6::Address &aDestination, const TlvList &aTlv
     }
 
     VerifyOrExit((message = NewMleMessage(kCommandDataResponse)) != nullptr, error = kErrorNoBufs);
-    SuccessOrExit(error = message->AppendSourceAddressAndLeaderDataTlvs());
+    SuccessOrExit(error = message->AppendSourceAddressTlv());
+    SuccessOrExit(error = message->AppendLeaderDataTlv());
     SuccessOrExit(error = message->AppendActiveAndPendingTimestampTlvs());
 
     for (uint8_t tlvType : aTlvList)
@@ -3296,7 +3255,6 @@ exit:
     return;
 }
 
-#if OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
 Error Mle::SetPreferredRouterId(uint8_t aRouterId)
 {
     Error error = kErrorNone;
@@ -3308,7 +3266,6 @@ Error Mle::SetPreferredRouterId(uint8_t aRouterId)
 exit:
     return error;
 }
-#endif
 
 void Mle::SetRouterId(uint8_t aRouterId)
 {
@@ -3318,13 +3275,13 @@ void Mle::SetRouterId(uint8_t aRouterId)
 
 Error Mle::SendAddressSolicit(RouterUpgradeReason aReason)
 {
-    Error          error   = kErrorNone;
-    Coap::Message *message = nullptr;
-    Ip6::Address   leaderRloc;
+    Error            error = kErrorNone;
+    Tmf::MessageInfo messageInfo(GetInstance());
+    Coap::Message   *message = nullptr;
 
     VerifyOrExit(!mAddressSolicitPending);
 
-    message = Get<Tmf::Agent>().AllocateAndInitPriorityConfirmablePostMessage(kUriAddressSolicit);
+    message = Get<Tmf::Agent>().NewPriorityConfirmablePostMessage(kUriAddressSolicit);
     VerifyOrExit(message != nullptr, error = kErrorNoBufs);
 
     SuccessOrExit(error = Tlv::Append<ThreadExtMacAddressTlv>(*message, Get<Mac::Mac>().GetExtAddress()));
@@ -3340,12 +3297,12 @@ Error Mle::SendAddressSolicit(RouterUpgradeReason aReason)
     SuccessOrExit(error = Tlv::Append<XtalAccuracyTlv>(*message, otPlatTimeGetXtalAccuracy()));
 #endif
 
-    GetLeaderRloc(leaderRloc);
+    messageInfo.SetSockAddrToRlocPeerAddrToLeaderRloc();
 
-    SuccessOrExit(error = Get<Tmf::Agent>().SendMessageTo(*message, leaderRloc, HandleAddressSolicitResponse, this));
+    SuccessOrExit(error = Get<Tmf::Agent>().SendMessage(*message, messageInfo, &HandleAddressSolicitResponse, this));
     mAddressSolicitPending = true;
 
-    Log(kMessageSend, kTypeAddressSolicit, leaderRloc);
+    Log(kMessageSend, kTypeAddressSolicit, messageInfo.GetPeerAddr());
 
 exit:
     FreeMessageOnError(message, error);
@@ -3354,44 +3311,53 @@ exit:
 
 void Mle::SendAddressRelease(void)
 {
-    Error          error = kErrorNone;
-    Coap::Message *message;
-    Ip6::Address   leaderRloc;
+    Error            error = kErrorNone;
+    Tmf::MessageInfo messageInfo(GetInstance());
+    Coap::Message   *message;
 
-    message = Get<Tmf::Agent>().AllocateAndInitPriorityConfirmablePostMessage(kUriAddressRelease);
+    message = Get<Tmf::Agent>().NewPriorityConfirmablePostMessage(kUriAddressRelease);
     VerifyOrExit(message != nullptr, error = kErrorNoBufs);
 
     SuccessOrExit(error = Tlv::Append<ThreadRloc16Tlv>(*message, Rloc16FromRouterId(mRouterId)));
     SuccessOrExit(error = Tlv::Append<ThreadExtMacAddressTlv>(*message, Get<Mac::Mac>().GetExtAddress()));
 
-    GetLeaderRloc(leaderRloc);
+    messageInfo.SetSockAddrToRlocPeerAddrToLeaderRloc();
 
-    SuccessOrExit(error = Get<Tmf::Agent>().SendMessageTo(*message, leaderRloc));
+    SuccessOrExit(error = Get<Tmf::Agent>().SendMessage(*message, messageInfo));
 
-    Log(kMessageSend, kTypeAddressRelease, leaderRloc);
+    Log(kMessageSend, kTypeAddressRelease, messageInfo.GetPeerAddr());
 
 exit:
     FreeMessageOnError(message, error);
     LogSendError(kTypeAddressRelease, error);
 }
 
-void Mle::HandleAddressSolicitResponse(Coap::Msg *aMsg, Error aResult)
+void Mle::HandleAddressSolicitResponse(void                *aContext,
+                                       otMessage           *aMessage,
+                                       const otMessageInfo *aMessageInfo,
+                                       otError              aResult)
 {
-    uint8_t      status;
-    uint16_t     rloc16;
-    RouterIdMask routerIdMask;
-    uint8_t      routerId;
-    Router      *router;
+    static_cast<Mle *>(aContext)->HandleAddressSolicitResponse(AsCoapMessagePtr(aMessage), AsCoreTypePtr(aMessageInfo),
+                                                               aResult);
+}
+
+void Mle::HandleAddressSolicitResponse(Coap::Message *aMessage, const Ip6::MessageInfo *aMessageInfo, Error aResult)
+{
+    uint8_t             status;
+    uint16_t            rloc16;
+    ThreadRouterMaskTlv routerMaskTlv;
+    uint8_t             routerId;
+    Router             *router;
 
     mAddressSolicitPending = false;
 
-    VerifyOrExit(aResult == kErrorNone && aMsg != nullptr);
+    VerifyOrExit(aResult == kErrorNone && aMessage != nullptr && aMessageInfo != nullptr);
 
-    VerifyOrExit(aMsg->GetCode() == Coap::kCodeChanged);
+    VerifyOrExit(aMessage->GetCode() == Coap::kCodeChanged);
 
-    Log(kMessageReceive, kTypeAddressReply, aMsg->mMessageInfo.GetPeerAddr());
+    Log(kMessageReceive, kTypeAddressReply, aMessageInfo->GetPeerAddr());
 
-    SuccessOrExit(Tlv::Find<ThreadStatusTlv>(aMsg->mMessage, status));
+    SuccessOrExit(Tlv::Find<ThreadStatusTlv>(*aMessage, status));
 
     if (status != kAddrSolicitSuccess)
     {
@@ -3410,11 +3376,11 @@ void Mle::HandleAddressSolicitResponse(Coap::Msg *aMsg, Error aResult)
         ExitNow();
     }
 
-    SuccessOrExit(Tlv::Find<ThreadRloc16Tlv>(aMsg->mMessage, rloc16));
+    SuccessOrExit(Tlv::Find<ThreadRloc16Tlv>(*aMessage, rloc16));
     routerId = RouterIdFromRloc16(rloc16);
 
-    SuccessOrExit(Tlv::Find<ThreadRouterMaskTlv>(aMsg->mMessage, routerIdMask));
-    VerifyOrExit(routerIdMask.IsValid());
+    SuccessOrExit(Tlv::FindTlv(*aMessage, routerMaskTlv));
+    VerifyOrExit(routerMaskTlv.IsValid());
 
     SetAlternateRloc16(GetRloc16());
 
@@ -3431,7 +3397,7 @@ void Mle::HandleAddressSolicitResponse(Coap::Msg *aMsg, Error aResult)
 
     mRouterTable.ClearNeighbors();
 
-    mRouterTable.UpdateRouterIdMask(routerIdMask);
+    mRouterTable.UpdateRouterIdSet(routerMaskTlv.GetIdSequence(), routerMaskTlv.GetAssignedRouterIdMask());
 
     router = mRouterTable.FindRouterById(routerId);
     VerifyOrExit(router != nullptr);
@@ -3477,20 +3443,6 @@ void Mle::HandleAddressSolicitResponse(Coap::Msg *aMsg, Error aResult)
     for (Child &child : Get<ChildTable>().Iterate(Child::kInStateChildIdRequest))
     {
         IgnoreError(SendChildIdResponse(child));
-
-        // The transition to the router role was triggered by a Child
-        // ID Request. This indicates that the child has no other
-        // parent option. We set the flags to prevent the parent
-        // router from downgrading back to a REED to ensure this
-        // child remains connected.
-        //
-        // The `mBlockDowngrade` is cleared in various situations:
-        // - From `SetStateDetached()` (e.g. partition change).
-        // - If a new router is added (new possible parent).
-        // - If all children blocking downgrade are disconnected.
-
-        child.SetBlockParentDowngrade(true);
-        mBlockDowngrade = true;
     }
 
 exit:
@@ -3513,7 +3465,7 @@ bool Mle::WillBecomeRouterSoon(void) const
 
     bool willBecomeRouter = false;
 
-    VerifyOrExit(IsRouterRoleAllowed() && IsChild());
+    VerifyOrExit(IsRouterEligible() && IsChild());
     VerifyOrExit(!mAddressSolicitRejected);
 
     if (!mAddressSolicitPending)
@@ -3527,18 +3479,18 @@ exit:
     return willBecomeRouter;
 }
 
-Error Mle::AddrSolicitInfo::ParseFrom(const Coap::Msg &aMsg)
+Error Mle::AddrSolicitInfo::ParseFrom(const Coap::Message &aMessage)
 {
     // Parses a `kUriAddressSolicit` request message.
 
     Error error;
 
-    VerifyOrExit(aMsg.IsConfirmable(), error = kErrorParse);
+    VerifyOrExit(aMessage.IsConfirmablePostRequest(), error = kErrorParse);
 
-    SuccessOrExit(error = Tlv::Find<ThreadExtMacAddressTlv>(aMsg.mMessage, mExtAddress));
-    SuccessOrExit(error = Tlv::Find<ThreadStatusTlv>(aMsg.mMessage, mReason));
+    SuccessOrExit(error = Tlv::Find<ThreadExtMacAddressTlv>(aMessage, mExtAddress));
+    SuccessOrExit(error = Tlv::Find<ThreadStatusTlv>(aMessage, mReason));
 
-    switch (Tlv::Find<ThreadRloc16Tlv>(aMsg.mMessage, mRequestedRloc16))
+    switch (Tlv::Find<ThreadRloc16Tlv>(aMessage, mRequestedRloc16))
     {
     case kErrorNone:
         break;
@@ -3550,7 +3502,7 @@ Error Mle::AddrSolicitInfo::ParseFrom(const Coap::Msg &aMsg)
     }
 
 #if OPENTHREAD_CONFIG_TIME_SYNC_ENABLE
-    switch (Tlv::Find<XtalAccuracyTlv>(aMsg.mMessage, mXtalAccuracy))
+    switch (Tlv::Find<XtalAccuracyTlv>(aMessage, mXtalAccuracy))
     {
     case kErrorNone:
         break;
@@ -3635,40 +3587,43 @@ exit:
     return;
 }
 
-template <> void Mle::HandleTmf<kUriAddressSolicit>(Coap::Msg &aMsg)
+template <> void Mle::HandleTmf<kUriAddressSolicit>(Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
     Coap::Message  *response = nullptr;
     AddrSolicitInfo info;
 
     VerifyOrExit(IsLeader() && !IsAttaching());
 
-    Log(kMessageReceive, kTypeAddressSolicit, aMsg.mMessageInfo.GetPeerAddr());
+    Log(kMessageReceive, kTypeAddressSolicit, aMessageInfo.GetPeerAddr());
 
-    SuccessOrExit(info.ParseFrom(aMsg));
+    SuccessOrExit(info.ParseFrom(aMessage));
 
     ProcessAddressSolicit(info);
 
     // Prepare and send response
 
-    response = Get<Tmf::Agent>().AllocateAndInitPriorityResponseFor(aMsg.mMessage);
+    response = Get<Tmf::Agent>().NewPriorityResponseMessage(aMessage);
     VerifyOrExit(response != nullptr);
 
     SuccessOrExit(Tlv::Append<ThreadStatusTlv>(*response, info.mResponse));
 
     if (info.mRouter != nullptr)
     {
-        RouterIdMask routerIdMask;
+        ThreadRouterMaskTlv routerMaskTlv;
 
         SuccessOrExit(Tlv::Append<ThreadRloc16Tlv>(*response, info.mRouter->GetRloc16()));
 
-        mRouterTable.GetRouterIdMask(routerIdMask);
-        SuccessOrExit(Tlv::Append<ThreadRouterMaskTlv>(*response, routerIdMask));
+        routerMaskTlv.Init();
+        routerMaskTlv.SetIdSequence(mRouterTable.GetRouterIdSequence());
+        mRouterTable.GetRouterIdSet(routerMaskTlv.GetAssignedRouterIdMask());
+
+        SuccessOrExit(routerMaskTlv.AppendTo(*response));
     }
 
-    SuccessOrExit(Get<Tmf::Agent>().SendMessage(*response, aMsg.mMessageInfo));
+    SuccessOrExit(Get<Tmf::Agent>().SendMessage(*response, aMessageInfo));
     response = nullptr;
 
-    Log(kMessageSend, kTypeAddressReply, aMsg.mMessageInfo.GetPeerAddr());
+    Log(kMessageSend, kTypeAddressReply, aMessageInfo.GetPeerAddr());
 
     // If assigning a new RLOC16 (e.g., on promotion of a child to
     // router role) we clear any address cache entries associated
@@ -3681,8 +3636,8 @@ template <> void Mle::HandleTmf<kUriAddressSolicit>(Coap::Msg &aMsg)
     {
         uint16_t oldRloc16;
 
-        VerifyOrExit(IsRoutingLocator(aMsg.mMessageInfo.GetPeerAddr()));
-        oldRloc16 = aMsg.mMessageInfo.GetPeerAddr().GetIid().GetLocator();
+        VerifyOrExit(IsRoutingLocator(aMessageInfo.GetPeerAddr()));
+        oldRloc16 = aMessageInfo.GetPeerAddr().GetIid().GetLocator();
 
         VerifyOrExit(oldRloc16 != info.mRouter->GetRloc16());
         VerifyOrExit(!RouterIdMatch(oldRloc16, GetRloc16()));
@@ -3693,7 +3648,7 @@ exit:
     FreeMessage(response);
 }
 
-template <> void Mle::HandleTmf<kUriAddressRelease>(Coap::Msg &aMsg)
+template <> void Mle::HandleTmf<kUriAddressRelease>(Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
     uint16_t        rloc16;
     Mac::ExtAddress extAddress;
@@ -3702,12 +3657,12 @@ template <> void Mle::HandleTmf<kUriAddressRelease>(Coap::Msg &aMsg)
 
     VerifyOrExit(mRole == kRoleLeader);
 
-    VerifyOrExit(aMsg.IsConfirmable());
+    VerifyOrExit(aMessage.IsConfirmablePostRequest());
 
-    Log(kMessageReceive, kTypeAddressRelease, aMsg.mMessageInfo.GetPeerAddr());
+    Log(kMessageReceive, kTypeAddressRelease, aMessageInfo.GetPeerAddr());
 
-    SuccessOrExit(Tlv::Find<ThreadRloc16Tlv>(aMsg.mMessage, rloc16));
-    SuccessOrExit(Tlv::Find<ThreadExtMacAddressTlv>(aMsg.mMessage, extAddress));
+    SuccessOrExit(Tlv::Find<ThreadRloc16Tlv>(aMessage, rloc16));
+    SuccessOrExit(Tlv::Find<ThreadExtMacAddressTlv>(aMessage, extAddress));
 
     routerId = RouterIdFromRloc16(rloc16);
     router   = mRouterTable.FindRouterById(routerId);
@@ -3716,38 +3671,46 @@ template <> void Mle::HandleTmf<kUriAddressRelease>(Coap::Msg &aMsg)
 
     IgnoreError(mRouterTable.Release(routerId));
 
-    SuccessOrExit(Get<Tmf::Agent>().SendAckResponse(aMsg));
+    SuccessOrExit(Get<Tmf::Agent>().SendEmptyAck(aMessage, aMessageInfo));
 
-    Log(kMessageSend, kTypeAddressReleaseReply, aMsg.mMessageInfo.GetPeerAddr());
+    Log(kMessageSend, kTypeAddressReleaseReply, aMessageInfo.GetPeerAddr());
 
 exit:
     return;
 }
 
-void Mle::DetermineConnectivity(Connectivity &aConnectivity) const
+void Mle::FillConnectivityTlv(ConnectivityTlv &aTlv)
 {
-    aConnectivity.Clear();
+    int8_t parentPriority = kParentPriorityMedium;
 
-    aConnectivity.mParentPriority = GetAssignParentPriority();
-
-    if (aConnectivity.mParentPriority == kParentPriorityUnspecified)
+    if (mParentPriority != kParentPriorityUnspecified)
+    {
+        parentPriority = mParentPriority;
+    }
+    else
     {
         uint16_t numChildren = mChildTable.GetNumChildren(Child::kInStateValid);
         uint16_t maxAllowed  = mChildTable.GetMaxChildrenAllowed();
 
         if ((maxAllowed - numChildren) < (maxAllowed / 3))
         {
-            aConnectivity.mParentPriority = kParentPriorityLow;
+            parentPriority = kParentPriorityLow;
         }
         else
         {
-            aConnectivity.mParentPriority = kParentPriorityMedium;
+            parentPriority = kParentPriorityMedium;
         }
     }
 
+    aTlv.SetParentPriority(parentPriority);
+
+    aTlv.SetLinkQuality1(0);
+    aTlv.SetLinkQuality2(0);
+    aTlv.SetLinkQuality3(0);
+
     if (IsChild())
     {
-        aConnectivity.IncrementNumForLinkQuality(mParent.GetLinkQualityIn());
+        aTlv.IncrementLinkQuality(mParent.GetLinkQualityIn());
     }
 
     for (const Router &router : Get<RouterTable>())
@@ -3762,22 +3725,14 @@ void Mle::DetermineConnectivity(Connectivity &aConnectivity) const
             continue;
         }
 
-        aConnectivity.IncrementNumForLinkQuality(router.GetTwoWayLinkQuality());
+        aTlv.IncrementLinkQuality(router.GetTwoWayLinkQuality());
     }
 
-    aConnectivity.mLeaderCost       = Min(mRouterTable.GetPathCostToLeader(), kMaxRouteCost);
-    aConnectivity.mIdSequence       = mRouterTable.GetRouterIdSequence();
-    aConnectivity.mActiveRouters    = mRouterTable.GetActiveRouterCount();
-    aConnectivity.mSedBufferSize    = Connectivity::kDefaultSedBufferSize;
-    aConnectivity.mSedDatagramCount = Connectivity::kDefaultSedDatagramCount;
-}
-
-void Mle::FillConnectivityTlvValue(ConnectivityTlvValue &aTlvValue) const
-{
-    Connectivity connectivity;
-
-    DetermineConnectivity(connectivity);
-    aTlvValue.InitFrom(connectivity);
+    aTlv.SetActiveRouters(mRouterTable.GetActiveRouterCount());
+    aTlv.SetLeaderCost(Min(mRouterTable.GetPathCostToLeader(), kMaxRouteCost));
+    aTlv.SetIdSequence(mRouterTable.GetRouterIdSequence());
+    aTlv.SetSedBufferSize(OPENTHREAD_CONFIG_DEFAULT_SED_BUFFER_SIZE);
+    aTlv.SetSedDatagramCount(OPENTHREAD_CONFIG_DEFAULT_SED_DATAGRAM_COUNT);
 }
 
 bool Mle::ShouldDowngrade(uint8_t aNeighborId, const RouteTlv &aRouteTlv) const
@@ -3792,7 +3747,6 @@ bool Mle::ShouldDowngrade(uint8_t aNeighborId, const RouteTlv &aRouteTlv) const
 
     VerifyOrExit(IsRouter());
     VerifyOrExit(mRouterTable.IsAllocated(aNeighborId));
-    VerifyOrExit(!mBlockDowngrade);
 
     VerifyOrExit(!mRouterRoleTransition.IsPending());
 
@@ -3977,7 +3931,7 @@ Error Mle::SendTimeSync(void)
 
     message->SetTimeSync(true);
 
-    destination = Ip6::Address::GetLinkLocalAllNodesMulticast();
+    destination.SetToLinkLocalAllNodesMulticast();
     SuccessOrExit(error = message->SendTo(destination));
 
     Log(kMessageSend, kTypeTimeSync, destination);

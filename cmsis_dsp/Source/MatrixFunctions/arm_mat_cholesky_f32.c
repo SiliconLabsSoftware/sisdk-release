@@ -60,17 +60,13 @@
    * @par
    * If the matrix is ill conditioned or only semi-definite, then it is better using the LDL^t decomposition.
    * The decomposition of A is returning a lower triangular matrix L such that A = L L^t
-   *
-   * @par
-   * The destination matrix should be set to 0 before calling the functions because
-   * the function may not overwrite all output elements.
    */
 
 #if defined(ARM_MATH_MVEF) && !defined(ARM_MATH_AUTOVECTORIZE)
 
 #include "arm_helium_utils.h"
 
-ARM_DSP_ATTRIBUTE arm_status arm_mat_cholesky_f32(
+arm_status arm_mat_cholesky_f32(
   const arm_matrix_instance_f32 * pSrc,
         arm_matrix_instance_f32 * pDst)
 {
@@ -190,7 +186,7 @@ ARM_DSP_ATTRIBUTE arm_status arm_mat_cholesky_f32(
 #else
 #if defined(ARM_MATH_NEON) && !defined(ARM_MATH_AUTOVECTORIZE)
 
-ARM_DSP_ATTRIBUTE arm_status arm_mat_cholesky_f32(
+arm_status arm_mat_cholesky_f32(
   const arm_matrix_instance_f32 * pSrc,
         arm_matrix_instance_f32 * pDst)
 {
@@ -365,7 +361,7 @@ ARM_DSP_ATTRIBUTE arm_status arm_mat_cholesky_f32(
 }
 
 #else
-ARM_DSP_ATTRIBUTE arm_status arm_mat_cholesky_f32(
+arm_status arm_mat_cholesky_f32(
   const arm_matrix_instance_f32 * pSrc,
         arm_matrix_instance_f32 * pDst)
 {

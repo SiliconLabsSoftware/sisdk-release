@@ -1,8 +1,11 @@
-id=com.silabs.sdk.rail_sdk
+# This file provides metadata for the stack directory, as part of ESF.
+id=com.silabs.stack.rail
 label=RAIL SDK
-version=3.1.2
 description=RAIL Software Development Kit
 
-prop.subLabel=RAIL\\ SDK\\ 3.1.2.0
+version=3.0.4
 
-
+# General properties are prepended with "prop."
+prop.file.templatesFile=
+prop.file.adapterPacks=
+prop.file.demosFile=

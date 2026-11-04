@@ -57,6 +57,7 @@
   @param[in]     pSrc       points to the input vector
   @param[out]    pDst       points to the output vector
   @param[in]     blockSize  number of samples in each vector
+  @return        none
  */
 
 
@@ -64,7 +65,7 @@
 
 #include "arm_helium_utils.h"
 
-ARM_DSP_ATTRIBUTE void arm_abs_f32(
+void arm_abs_f32(
   const float32_t * pSrc,
         float32_t * pDst,
         uint32_t blockSize)
@@ -109,7 +110,7 @@ ARM_DSP_ATTRIBUTE void arm_abs_f32(
 }
 
 #else
-ARM_DSP_ATTRIBUTE void arm_abs_f32(
+void arm_abs_f32(
   const float32_t * pSrc,
         float32_t * pDst,
         uint32_t blockSize)

@@ -33,27 +33,35 @@
 
 #include "nat64_translator.hpp"
 
+#if OPENTHREAD_CONFIG_NAT64_TRANSLATOR_ENABLE
+
 #include "instance/instance.hpp"
 
 namespace ot {
 namespace Nat64 {
 
+RegisterLogModule("Nat64");
+
 const char *StateToString(State aState)
 {
-#define StateMapList(_)               \
-    _(kStateDisabled, "Disabled")     \
-    _(kStateNotRunning, "NotRunning") \
-    _(kStateIdle, "Idle")             \
-    _(kStateActive, "Active")
+    static const char *const kStateString[] = {
+        "Disabled",
+        "NotRunning",
+        "Idle",
+        "Active",
+    };
 
-    DefineEnumStringArray(StateMapList);
+    struct EnumCheck
+    {
+        InitEnumValidatorCounter();
+        ValidateNextEnum(kStateDisabled);
+        ValidateNextEnum(kStateNotRunning);
+        ValidateNextEnum(kStateIdle);
+        ValidateNextEnum(kStateActive);
+    };
 
-    return kStrings[aState];
+    return kStateString[aState];
 }
-
-#if OPENTHREAD_CONFIG_NAT64_TRANSLATOR_ENABLE
-
-RegisterLogModule("Nat64");
 
 Translator::Translator(Instance &aInstance)
     : InstanceLocator(aInstance)
@@ -76,7 +84,7 @@ Translator::Translator(Instance &aInstance)
 
 Message *Translator::NewIp4Message(const Message::Settings &aSettings)
 {
-    Message *message = Get<Ip6::Ip6>().NewMessage(aSettings);
+    Message *message = Get<Ip6::Ip6>().NewMessage(sizeof(Ip6::Header) - sizeof(Ip4::Header), aSettings);
 
     if (message != nullptr)
     {
@@ -187,7 +195,7 @@ Error Translator::TranslateIp6ToIp4(Message &aMessage)
     }
 
     // TODO: Implement the logic for replying ICMP messages.
-    ip4Header.SetTotalLength(sizeof(Ip4::Header) + aMessage.DetermineLengthAfterOffset());
+    ip4Header.SetTotalLength(sizeof(Ip4::Header) + aMessage.GetLength() - aMessage.GetOffset());
 
     Checksum::UpdateMessageChecksum(aMessage, ip4Header.GetSource(), ip4Header.GetDestination(),
                                     ip4Header.GetProtocol());
@@ -249,7 +257,7 @@ Error Translator::TranslateIp4ToIp6(Message &aMessage)
     dstPortOrId = GetDestinationPortOrIcmp4Id(ip4Headers);
 #endif
 
-    aMessage.RemoveHeader(ip4Headers.GetIp4Header().GetHeaderLength());
+    aMessage.RemoveHeader(sizeof(Ip4::Header));
 
     ip6Header.Clear();
     ip6Header.InitVersionTrafficClassFlow();
@@ -285,7 +293,7 @@ Error Translator::TranslateIp4ToIp6(Message &aMessage)
     }
 
     // TODO: Implement the logic for replying ICMP datagrams.
-    ip6Header.SetPayloadLength(aMessage.DetermineLengthAfterOffset());
+    ip6Header.SetPayloadLength(aMessage.GetLength() - aMessage.GetOffset());
 
     Checksum::UpdateMessageChecksum(aMessage, ip6Header.GetSource(), ip6Header.GetDestination(),
                                     ip6Header.GetNextHeader());
@@ -343,7 +351,7 @@ void Translator::Mapping::CopyTo(AddressMapping &aMapping, TimeMilli aNow) const
     // might become active again before actually removed. Report the
     // mapping to be "just expired" to avoid confusion.
 
-    aMapping.mRemainingTimeMs = mExpirationTime.DetermineRemainingDurationFrom(aNow);
+    aMapping.mRemainingTimeMs = (mExpirationTime < aNow) ? 0 : mExpirationTime - aNow;
 }
 
 void Translator::Mapping::Free(void)
@@ -906,7 +914,7 @@ void Translator::SetEnabled(bool aEnable)
     }
 }
 
-#endif // OPENTHREAD_CONFIG_NAT64_TRANSLATOR_ENABLE
-
 } // namespace Nat64
 } // namespace ot
+
+#endif // OPENTHREAD_CONFIG_NAT64_TRANSLATOR_ENABLE

@@ -48,7 +48,10 @@
 // -----------------------------------------------------------------------------
 
 /*******************************************************************************
- * Application state machine, called infinitely
+ * The function is used for Application logic.
+ *
+ * The function is used for Application logic.
+ * It is called infinitely.
  ******************************************************************************/
 void app_process_action(void);
 

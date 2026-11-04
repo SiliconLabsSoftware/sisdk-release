@@ -1,8 +1,10 @@
 id=com.silabs.sdk.stack.zigbee
-version=9.1.2.0
+version=9.0.3.0
 label=Zigbee components
 description=Zigbee components
 
 
 prop.file.zcl.zigbeeZclJsonFile=app/zcl/zcl-zap.json
 prop.file.zcl.zigbeeTemplateJsonFile=app/framework/gen-template/gen-templates.json
+
+prop.file.docsFile=docs/slEmberZNet_docContent.xml

@@ -343,48 +343,13 @@ private:
 
         bool IsEmpty(void) { return mEntries.empty(); }
 
-        /**
-         * Returns how many registered callbacks should receive results for @p aReportedInfraIfIndex.
-         * A registered index of 0 matches any reported index (NCP may use 0 before infra-if is known).
-         */
-        size_t GetMatchCountForInfraIf(uint64_t aReportedInfraIfIndex) const
-        {
-            size_t n = 0;
-
-            for (const auto &entry : mEntries)
-            {
-                if (InfraIfIndexMatches(entry.first, aReportedInfraIfIndex))
-                {
-                    n++;
-                }
-            }
-            return n;
-        }
-
-        /** Comma-separated registered `mInfraIfIndex` values (0 means wildcard for matching; see
-         * `InfraIfIndexMatches`). */
-        std::string ListRegisteredInfraIfIndices(void) const
-        {
-            std::string s;
-
-            for (const auto &entry : mEntries)
-            {
-                if (!s.empty())
-                {
-                    s += ",";
-                }
-                s += std::to_string(entry.first);
-            }
-            return s.empty() ? std::string("(none)") : s;
-        }
-
         void InvokeAllCallbacks(uint64_t aInfraIfIndex, CallbackResultType &aResult)
         {
             std::vector<CallbackPtrType> copyCallbacks;
 
             for (auto &entry : mEntries)
             {
-                if (InfraIfIndexMatches(entry.first, aInfraIfIndex))
+                if (entry.first == aInfraIfIndex)
                 {
                     copyCallbacks.push_back(entry.second);
                 }
@@ -397,11 +362,6 @@ private:
         }
 
     private:
-        static bool InfraIfIndexMatches(uint64_t aRegisteredIfIndex, uint64_t aReportedIfIndex)
-        {
-            return aRegisteredIfIndex == aReportedIfIndex || aRegisteredIfIndex == 0;
-        }
-
         using IteratorType = typename std::vector<RequestType>::iterator;
 
         IteratorType FindEntry(uint64_t aInfraIfIndex, const CallbackType &aCallback)
@@ -428,8 +388,6 @@ private:
     void ProcessServiceResolvers(const std::string &aType, const Mdns::Publisher::DiscoveredInstanceInfo &aInfo);
     void ProcessTxtResolvers(const std::string &aType, const Mdns::Publisher::DiscoveredInstanceInfo &aInfo);
     void ProcessIpAddrResolvers(const std::string &aHostName, const Mdns::Publisher::DiscoveredHostInfo &aInfo);
-    void ReplayResolvedHostAddressesIfAny(const DnsName &aDnsName);
-    void ReplayResolvedServiceTxtIfAny(const DnsServiceName &aServiceName);
 
     void StartAddressResolver(const AddressResolver &aAddressResolver, AddressCallbackPtr aCallbackPtr);
     void StopAddressResolver(const AddressResolver &aAddressResolver, const AddressCallback &aCallback);
@@ -455,11 +413,9 @@ private:
     std::map<DnsServiceName, EntryList<TxtEntry>>    mTxtResolversMap;
     std::map<DnsName, EntryList<AddressEntry>>       mIpAddrResolversMap;
 
-    std::set<DnsServiceType>                                          mServiceTypeSubscriptions;
-    std::set<DnsServiceName>                                          mServiceNameSubscriptions;
-    std::set<DnsName>                                                 mHostSubscriptions;
-    std::map<DnsName, Mdns::Publisher::DiscoveredHostInfo>            mResolvedHostInfoCache;
-    std::map<DnsServiceName, Mdns::Publisher::DiscoveredInstanceInfo> mResolvedServiceInfoCache;
+    std::set<DnsServiceType> mServiceTypeSubscriptions;
+    std::set<DnsServiceName> mServiceNameSubscriptions;
+    std::set<DnsName>        mHostSubscriptions;
 };
 
 } // namespace otbr

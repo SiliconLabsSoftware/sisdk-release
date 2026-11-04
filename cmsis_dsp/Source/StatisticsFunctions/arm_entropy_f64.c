@@ -47,7 +47,7 @@
  *
  */
 
-ARM_DSP_ATTRIBUTE float64_t arm_entropy_f64(const float64_t * pSrcA, uint32_t blockSize)
+float64_t arm_entropy_f64(const float64_t * pSrcA, uint32_t blockSize)
 {
     const float64_t *pIn;
     uint32_t blkCnt;

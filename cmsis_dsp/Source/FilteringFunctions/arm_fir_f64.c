@@ -43,9 +43,10 @@
   @param[in]     pSrc       points to the block of input data
   @param[out]    pDst       points to the block of output data
   @param[in]     blockSize  number of samples to process
+  @return        none
  */
 #if defined(ARM_MATH_NEON) && defined(__aarch64__)
-ARM_DSP_ATTRIBUTE void arm_fir_f64(
+void arm_fir_f64(
     const arm_fir_instance_f64 * S,
     const float64_t * pSrc,
     float64_t * pDst,
@@ -141,7 +142,7 @@ ARM_DSP_ATTRIBUTE void arm_fir_f64(
 }
 
 #else
-ARM_DSP_ATTRIBUTE void arm_fir_f64(
+void arm_fir_f64(
     const arm_fir_instance_f64 * S,
     const float64_t * pSrc,
     float64_t * pDst,

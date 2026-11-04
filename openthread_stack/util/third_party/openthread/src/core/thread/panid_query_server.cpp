@@ -43,34 +43,42 @@ PanIdQueryServer::PanIdQueryServer(Instance &aInstance)
     : InstanceLocator(aInstance)
     , mChannelMask(0)
     , mPanId(Mac::kPanIdBroadcast)
-    , mIsRunning(false)
     , mTimer(aInstance)
 {
 }
 
-template <> void PanIdQueryServer::HandleTmf<kUriPanIdQuery>(Coap::Msg &aMsg)
+template <>
+void PanIdQueryServer::HandleTmf<kUriPanIdQuery>(Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
-    Error    error;
     uint16_t panId;
     uint32_t mask;
 
-    VerifyOrExit(!mIsRunning, error = kErrorBusy);
+    VerifyOrExit(aMessage.IsPostRequest());
+    SuccessOrExit(MeshCoP::ChannelMaskTlv::FindIn(aMessage, mask));
 
-    SuccessOrExit(error = MeshCoP::ChannelMaskTlv::FindIn(aMsg.mMessage, mask));
-
-    SuccessOrExit(error = Tlv::Find<MeshCoP::PanIdTlv>(aMsg.mMessage, panId));
+    SuccessOrExit(Tlv::Find<MeshCoP::PanIdTlv>(aMessage, panId));
 
     mChannelMask  = mask;
-    mCommissioner = aMsg.mMessageInfo.GetPeerAddr();
+    mCommissioner = aMessageInfo.GetPeerAddr();
     mPanId        = panId;
-    mIsRunning    = true;
     mTimer.Start(kScanDelay);
 
+    if (aMessage.IsConfirmable() && !aMessageInfo.GetSockAddr().IsMulticast())
+    {
+        SuccessOrExit(Get<Tmf::Agent>().SendEmptyAck(aMessage, aMessageInfo));
+        LogInfo("Sent %s ack", UriToString<kUriPanIdQuery>());
+    }
+
 exit:
-    IgnoreError(Get<Tmf::Agent>().SendAckResponseIfUnicastRequest(aMsg, error));
+    return;
 }
 
-void PanIdQueryServer::HandleScanResult(const ScanResult *aScanResult)
+void PanIdQueryServer::HandleScanResult(Mac::ActiveScanResult *aScanResult, void *aContext)
+{
+    static_cast<PanIdQueryServer *>(aContext)->HandleScanResult(aScanResult);
+}
+
+void PanIdQueryServer::HandleScanResult(Mac::ActiveScanResult *aScanResult)
 {
     if (aScanResult != nullptr)
     {
@@ -81,24 +89,26 @@ void PanIdQueryServer::HandleScanResult(const ScanResult *aScanResult)
     }
     else if (mChannelMask != 0)
     {
-        mIsRunning = false;
         SendConflict();
     }
 }
 
 void PanIdQueryServer::SendConflict(void)
 {
-    Error          error = kErrorNone;
-    Coap::Message *message;
+    Error            error = kErrorNone;
+    Tmf::MessageInfo messageInfo(GetInstance());
+    Coap::Message   *message;
 
-    message = Get<Tmf::Agent>().AllocateAndInitPriorityConfirmablePostMessage(kUriPanIdConflict);
+    message = Get<Tmf::Agent>().NewPriorityConfirmablePostMessage(kUriPanIdConflict);
     VerifyOrExit(message != nullptr, error = kErrorNoBufs);
 
     SuccessOrExit(error = MeshCoP::ChannelMaskTlv::AppendTo(*message, mChannelMask));
 
     SuccessOrExit(error = Tlv::Append<MeshCoP::PanIdTlv>(*message, mPanId));
 
-    SuccessOrExit(error = Get<Tmf::Agent>().SendMessageTo(*message, mCommissioner));
+    messageInfo.SetSockAddrToRlocPeerAddrTo(mCommissioner);
+
+    SuccessOrExit(error = Get<Tmf::Agent>().SendMessage(*message, messageInfo));
 
     LogInfo("Sent %s", UriToString<kUriPanIdConflict>());
 
@@ -109,11 +119,7 @@ exit:
 
 void PanIdQueryServer::HandleTimer(void)
 {
-    if (Get<Mac::Mac>().ActiveScan(mChannelMask, 0, HandleScanResult, this) != kErrorNone)
-    {
-        mIsRunning = false;
-    }
-
+    IgnoreError(Get<Mac::Mac>().ActiveScan(mChannelMask, 0, HandleScanResult, this));
     mChannelMask = 0;
 }
 

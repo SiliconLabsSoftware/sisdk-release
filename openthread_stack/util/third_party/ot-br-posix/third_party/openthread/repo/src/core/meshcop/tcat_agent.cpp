@@ -48,8 +48,11 @@ RegisterLogModule("TcatAgent");
 
 bool TcatAgent::VendorInfo::IsValid(void) const
 {
-    // Note: mProvisioningUrl can be nullptr, if not present
-    return mPskdString != nullptr && Tlv::ValidateStringValue<ProvisioningUrlTlv>(mProvisioningUrl) == kErrorNone;
+    return (mProvisioningUrl == nullptr ||
+            (IsValidUtf8String(mProvisioningUrl) &&
+             (static_cast<uint8_t>(StringLength(mProvisioningUrl, kProvisioningUrlMaxLength)) <
+              kProvisioningUrlMaxLength))) &&
+           mPskdString != nullptr;
 }
 
 TcatAgent::TcatAgent(Instance &aInstance)
@@ -251,50 +254,58 @@ uint8_t TcatAgent::CheckAuthorizationRequirements(CommandClassFlags aFlagsRequir
     {
         if (aFlagsRequired & flag)
         {
-            bool authorized = false;
-
             switch (flag)
             {
             case kPskdFlag:
-                authorized = mPskdVerified;
+                if (mPskdVerified)
+                {
+                    res |= flag;
+                }
                 break;
 
             case kNetworkNameFlag:
-                authorized = mCommissionerHasNetworkName && aDatasetInfo != nullptr &&
-                             aDatasetInfo->IsPresent<Dataset::kNetworkName>() &&
-                             aDatasetInfo->Get<Dataset::kNetworkName>() == mCommissionerNetworkName;
+                if (aDatasetInfo != nullptr && mCommissionerHasNetworkName &&
+                    aDatasetInfo->IsPresent<Dataset::kNetworkName>() &&
+                    (aDatasetInfo->Get<Dataset::kNetworkName>() == mCommissionerNetworkName))
+                {
+                    res |= flag;
+                }
                 break;
 
             case kExtendedPanIdFlag:
-                authorized = mCommissionerHasExtendedPanId && aDatasetInfo != nullptr &&
-                             aDatasetInfo->IsPresent<Dataset::kExtendedPanId>() &&
-                             aDatasetInfo->Get<Dataset::kExtendedPanId>() == mCommissionerExtendedPanId;
+                if (aDatasetInfo != nullptr && mCommissionerHasExtendedPanId &&
+                    aDatasetInfo->IsPresent<Dataset::kExtendedPanId>() &&
+                    (aDatasetInfo->Get<Dataset::kExtendedPanId>() == mCommissionerExtendedPanId))
+                {
+                    res |= flag;
+                }
                 break;
 
             case kThreadDomainFlag:
+
                 if (mCommissionerHasDomainName)
                 {
 #if (OPENTHREAD_CONFIG_THREAD_VERSION >= OT_THREAD_VERSION_1_4)
-                    authorized = Get<MeshCoP::NetworkIdentity>().GetDomainName() == mCommissionerDomainName;
+                    if (Get<MeshCoP::NetworkNameManager>().GetDomainName() == mCommissionerDomainName)
 #else
-                    authorized =
-                        StringMatch(mCommissionerDomainName.GetAsCString(), NetworkIdentity::kDefaultDomainName);
+                    if (StringMatch(mCommissionerDomainName.GetAsCString(), NetworkName::kDomainNameInit))
 #endif
+                    {
+                        res |= flag;
+                    }
                 }
                 break;
 
             case kPskcFlag:
-                authorized = mPskcVerified;
+                if (mPskcVerified)
+                {
+                    res |= flag;
+                }
                 break;
 
             default:
-                // A requirement for an unknown/future flag will always fail (see spec).
-                break;
-            }
-
-            if (authorized)
-            {
-                res |= flag;
+                LogCrit("Error in access flags. Unexpected flag %d", flag);
+                OT_ASSERT(false); // Should not get here
             }
         }
     }
@@ -302,36 +313,40 @@ uint8_t TcatAgent::CheckAuthorizationRequirements(CommandClassFlags aFlagsRequir
     return res;
 }
 
-bool TcatAgent::IsCommandClassAuthorizedWithFlags(CommandClassFlags aCommissionerCommandClassFlags,
-                                                  CommandClassFlags aDeviceCommandClassFlags,
-                                                  const Dataset    *aCommSuppliedDataset) const
+bool TcatAgent::CheckCommandClassAuthorizationFlags(CommandClassFlags aCommissionerCommandClassFlags,
+                                                    CommandClassFlags aDeviceCommandClassFlags,
+                                                    Dataset          *aDataset) const
 {
-    bool           authorized = false;
-    uint8_t        deviceRequirementMet;
-    uint8_t        commissionerRequirementMet;
-    Dataset::Info  datasetInfo;
-    Dataset::Info *datasetInfoPtr = nullptr;
+    bool          authorized = false;
+    uint8_t       deviceRequirementMet;
+    uint8_t       commissionerRequirementMet;
+    Dataset::Info datasetInfo;
+    Error         datasetError = kErrorNone;
 
     VerifyOrExit(IsConnected());
 
-    datasetInfo.Clear();
-    if (aCommSuppliedDataset != nullptr)
+    if (aDataset == nullptr)
     {
-        aCommSuppliedDataset->ConvertTo(datasetInfo);
-        datasetInfoPtr = &datasetInfo;
+        datasetError = Get<ActiveDatasetManager>().Read(datasetInfo);
     }
-    else if (Get<ActiveDatasetManager>().Read(datasetInfo) == kErrorNone)
+    else
     {
-        datasetInfoPtr = &datasetInfo;
+        aDataset->ConvertTo(datasetInfo);
     }
 
-    deviceRequirementMet       = CheckAuthorizationRequirements(aDeviceCommandClassFlags, datasetInfoPtr);
-    commissionerRequirementMet = CheckAuthorizationRequirements(aCommissionerCommandClassFlags, datasetInfoPtr);
-
-    if (aCommSuppliedDataset != nullptr)
+    if (datasetError == kErrorNone)
     {
-        // If Commissioner supplies a dataset (only for Set Active Operational Dataset TLV commands),
-        // then the PSKc check is always considered successful. Table 13-9, bit 5.
+        deviceRequirementMet       = CheckAuthorizationRequirements(aDeviceCommandClassFlags, &datasetInfo);
+        commissionerRequirementMet = CheckAuthorizationRequirements(aCommissionerCommandClassFlags, &datasetInfo);
+    }
+    else
+    {
+        deviceRequirementMet       = CheckAuthorizationRequirements(aDeviceCommandClassFlags, nullptr);
+        commissionerRequirementMet = CheckAuthorizationRequirements(aCommissionerCommandClassFlags, nullptr);
+    }
+
+    if (aDataset != nullptr) // For set active operational dataset TLV the PSKc check is always successful
+    {
         deviceRequirementMet |= kPskcFlag;
         commissionerRequirementMet |= (aCommissionerCommandClassFlags & kPskcFlag);
     }
@@ -347,8 +362,6 @@ bool TcatAgent::IsCommandClassAuthorized(CommandClass aCommandClass) const
 {
     bool authorized = false;
 
-    VerifyOrExit(IsConnected());
-
     switch (aCommandClass)
     {
     case kGeneral:
@@ -356,49 +369,40 @@ bool TcatAgent::IsCommandClassAuthorized(CommandClass aCommandClass) const
         break;
 
     case kCommissioning:
-        authorized = IsCommandClassAuthorizedWithFlags(mCommissionerAuthorizationField.mCommissioningFlags,
-                                                       mDeviceAuthorizationField.mCommissioningFlags, nullptr);
+        authorized = CheckCommandClassAuthorizationFlags(mCommissionerAuthorizationField.mCommissioningFlags,
+                                                         mDeviceAuthorizationField.mCommissioningFlags, nullptr);
         break;
 
     case kExtraction:
-        authorized = IsCommandClassAuthorizedWithFlags(mCommissionerAuthorizationField.mExtractionFlags,
-                                                       mDeviceAuthorizationField.mExtractionFlags, nullptr);
+        authorized = CheckCommandClassAuthorizationFlags(mCommissionerAuthorizationField.mExtractionFlags,
+                                                         mDeviceAuthorizationField.mExtractionFlags, nullptr);
         break;
 
     case kDecommissioning:
-        authorized = IsCommandClassAuthorizedWithFlags(mCommissionerAuthorizationField.mDecommissioningFlags,
-                                                       mDeviceAuthorizationField.mDecommissioningFlags, nullptr);
+        authorized = CheckCommandClassAuthorizationFlags(mCommissionerAuthorizationField.mDecommissioningFlags,
+                                                         mDeviceAuthorizationField.mDecommissioningFlags, nullptr);
         break;
 
     case kApplication:
-        authorized = IsCommandClassAuthorizedWithFlags(mCommissionerAuthorizationField.mApplicationFlags,
-                                                       mDeviceAuthorizationField.mApplicationFlags, nullptr);
+        authorized = CheckCommandClassAuthorizationFlags(mCommissionerAuthorizationField.mApplicationFlags,
+                                                         mDeviceAuthorizationField.mApplicationFlags, nullptr);
         break;
 
-    default:
+    case kInvalid:
+        authorized = false;
         break;
     }
 
-exit:
     return authorized;
-}
-
-bool TcatAgent::IsSetActiveDatasetAuthorized(const Dataset *aDataset) const
-{
-    return !mIsCommissioned &&
-           IsCommandClassAuthorizedWithFlags(mCommissionerAuthorizationField.mCommissioningFlags,
-                                             mDeviceAuthorizationField.mCommissioningFlags, aDataset);
 }
 
 Error TcatAgent::HandleSingleTlv(const Message &aIncomingMessage, Message &aOutgoingMessage)
 {
-    Error          error;
-    StatusCode     statusCode = kStatusGeneralError;
-    ot::Tlv        tlv;
-    uint16_t       offset                   = aIncomingMessage.GetOffset();
-    const uint16_t initialOutgoingMsgLength = aOutgoingMessage.GetLength();
-    uint16_t       length;
-    bool           response = false;
+    Error    error = kErrorParse;
+    ot::Tlv  tlv;
+    uint16_t offset = aIncomingMessage.GetOffset();
+    uint16_t length;
+    bool     response = false;
 
     VerifyOrExit(IsConnected(), error = kErrorInvalidState);
     SuccessOrExit(error = aIncomingMessage.Read(offset, tlv));
@@ -510,6 +514,8 @@ Error TcatAgent::HandleSingleTlv(const Message &aIncomingMessage, Message &aOutg
 
     if (!response)
     {
+        StatusCode statusCode;
+
         switch (error)
         {
         case kErrorNone:
@@ -551,21 +557,14 @@ Error TcatAgent::HandleSingleTlv(const Message &aIncomingMessage, Message &aOutg
             break;
 
         default:
-            // remains kStatusGeneralError
+            statusCode = kStatusGeneralError;
             break;
         }
-        error = kErrorNone; // reset the error - as it's now converted to statusCode
+
+        SuccessOrExit(error = ot::Tlv::Append<ResponseWithStatusTlv>(aOutgoingMessage, statusCode));
     }
 
 exit:
-    if (!response && error == kErrorNone) // skip initial-check error cases, where no TLV response must be sent.
-    {
-        // reset any partial TLV content that may have been appended already by failed Handle...() methods.
-        IgnoreError(aOutgoingMessage.SetLength(initialOutgoingMsgLength));
-        // Append a single Response with Status TLV to the response message; and ensure to only
-        // return error != kErrorNone if there was an issue appending this TLV.
-        error = ot::Tlv::Append<ResponseWithStatusTlv>(aOutgoingMessage, statusCode);
-    }
     return error;
 }
 
@@ -584,7 +583,12 @@ Error TcatAgent::HandleSetActiveOperationalDataset(const Message &aIncomingMessa
     SuccessOrExit(error = dataset.ValidateTlvs());
     VerifyOrExit(dataset.ContainsTlv(Tlv::kNetworkKey), error = kErrorInvalidArgs);
 
-    VerifyOrExit(IsSetActiveDatasetAuthorized(&dataset), error = kErrorRejected);
+    if (!CheckCommandClassAuthorizationFlags(mCommissionerAuthorizationField.mCommissioningFlags,
+                                             mDeviceAuthorizationField.mCommissioningFlags, &dataset))
+    {
+        error = kErrorRejected;
+        ExitNow();
+    }
 
     SuccessOrExit(error = Get<Ble::BleSecure>().GetPeerCertificateDer(buf, &bufLen, bufLen));
     Get<Settings>().SaveTcatCommissionerCertificate(buf, static_cast<uint16_t>(bufLen));
@@ -637,7 +641,12 @@ Error TcatAgent::HandleGetDiagnosticTlvs(const Message &aIncomingMessage,
     uint16_t        initialLength;
     uint16_t        length;
 
-    VerifyOrExit(IsCommandClassAuthorized(kCommissioning), error = kErrorRejected);
+    if (!CheckCommandClassAuthorizationFlags(mCommissionerAuthorizationField.mCommissioningFlags,
+                                             mDeviceAuthorizationField.mCommissioningFlags, nullptr))
+    {
+        error = kErrorRejected;
+        ExitNow();
+    }
 
     offsetRange.Init(aOffset, aLength);
     initialLength = aOutgoingMessage.GetLength();
@@ -743,7 +752,7 @@ exit:
 Error TcatAgent::HandleGetNetworkName(Message &aOutgoingMessage, bool &aResponse)
 {
     Error             error    = kErrorNone;
-    MeshCoP::NameData nameData = Get<MeshCoP::NetworkIdentity>().GetNetworkName().GetAsData();
+    MeshCoP::NameData nameData = Get<MeshCoP::NetworkNameManager>().GetNetworkName().GetAsData();
 
     VerifyOrExit(Get<ActiveDatasetManager>().IsCommissioned(), error = kErrorNotFound);
 #if !OPENTHREAD_CONFIG_ALLOW_EMPTY_NETWORK_NAME
@@ -796,7 +805,7 @@ Error TcatAgent::HandleGetExtPanId(Message &aOutgoingMessage, bool &aResponse)
     VerifyOrExit(Get<ActiveDatasetManager>().IsCommissioned(), error = kErrorNotFound);
 
     SuccessOrExit(error = Tlv::AppendTlv(aOutgoingMessage, kTlvResponseWithPayload,
-                                         &Get<MeshCoP::NetworkIdentity>().GetExtPanId(), sizeof(ExtendedPanId)));
+                                         &Get<MeshCoP::ExtendedPanIdManager>().GetExtPanId(), sizeof(ExtendedPanId)));
     aResponse = true;
 
 exit:
@@ -809,10 +818,10 @@ Error TcatAgent::HandleGetProvisioningUrl(Message &aOutgoingMessage, bool &aResp
     uint16_t length;
 
     VerifyOrExit(mVendorInfo != nullptr, error = kErrorInvalidState);
-    VerifyOrExit(mVendorInfo->mProvisioningUrl != nullptr, error = kErrorNotImplemented);
+    VerifyOrExit(mVendorInfo->mProvisioningUrl != nullptr, error = kErrorInvalidState);
 
     length = StringLength(mVendorInfo->mProvisioningUrl, kProvisioningUrlMaxLength);
-    VerifyOrExit(length > 0, error = kErrorNotImplemented);
+    VerifyOrExit(length > 0 && length <= Tlv::kBaseTlvMaxLength, error = kErrorNotFound);
 
     SuccessOrExit(error =
                       Tlv::AppendTlv(aOutgoingMessage, kTlvResponseWithPayload, mVendorInfo->mProvisioningUrl, length));
@@ -878,7 +887,6 @@ Error TcatAgent::HandleRequestRandomNumberChallenge(Message &aOutgoingMessage, b
     SuccessOrExit(
         error = Tlv::AppendTlv(aOutgoingMessage, kTlvResponseWithPayload, &mRandomChallenge, sizeof(mRandomChallenge)));
     aResponse = true;
-
 exit:
     return error;
 }
@@ -963,8 +971,10 @@ exit:
 
 Error TcatAgent::HandleGetApplicationLayers(Message &aOutgoingMessage, bool &aResponse)
 {
-    Error         error = kErrorNone;
-    Tlv::Bookmark tlvBookmark;
+    Error   error = kErrorNone;
+    ot::Tlv tlv;
+    uint8_t replyLen = 0;
+    uint8_t count    = 0;
 
     static_assert((kApplicationLayerMaxCount * (kServiceNameMaxLength + 2)) <= 250,
                   "Unsupported TCAT application layers configuration");
@@ -972,17 +982,23 @@ Error TcatAgent::HandleGetApplicationLayers(Message &aOutgoingMessage, bool &aRe
     VerifyOrExit(mVendorInfo != nullptr, error = kErrorInvalidState);
     VerifyOrExit(IsCommandClassAuthorized(kApplication), error = kErrorRejected);
 
-    SuccessOrExit(error = Tlv::StartTlv(aOutgoingMessage, kTlvResponseWithPayload, tlvBookmark));
-
     for (uint8_t i = 0; i < kApplicationLayerMaxCount && mVendorInfo->mApplicationServiceName[i] != nullptr; i++)
+    {
+        replyLen += sizeof(tlv);
+        replyLen += StringLength(mVendorInfo->mApplicationServiceName[i], kServiceNameMaxLength);
+        count++;
+    }
+
+    tlv.SetType(kTlvResponseWithPayload);
+    tlv.SetLength(replyLen);
+    SuccessOrExit(error = aOutgoingMessage.Append(tlv));
+
+    for (uint8_t i = 0; i < count; i++)
     {
         uint16_t length = StringLength(mVendorInfo->mApplicationServiceName[i], kServiceNameMaxLength);
         uint8_t  type   = mVendorInfo->mApplicationServiceIsTcp[i] ? kTlvServiceNameTcp : kTlvServiceNameUdp;
-
         SuccessOrExit(error = Tlv::AppendTlv(aOutgoingMessage, type, mVendorInfo->mApplicationServiceName[i], length));
     }
-
-    SuccessOrExit(error = Tlv::EndTlv(aOutgoingMessage, tlvBookmark));
 
     aResponse = true;
 
@@ -1095,7 +1111,7 @@ void TcatAgent::NotifyStateChange(void)
                                                    mState == kStateConnected);
 }
 
-template <> void TcatAgent::HandleTmf<kUriTcatEnable>(Coap::Msg &aMsg)
+template <> void TcatAgent::HandleTmf<kUriTcatEnable>(Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
     Error          error        = kErrorNone;
     Coap::Message *message      = nullptr;
@@ -1103,14 +1119,13 @@ template <> void TcatAgent::HandleTmf<kUriTcatEnable>(Coap::Msg &aMsg)
     uint16_t       durationSec  = 0;
     uint32_t       durationMs;
 
-    VerifyOrExit(aMsg.IsConfirmable());
-    LogInfo("Received %s from %s", UriToString<kUriTcatEnable>(),
-            aMsg.mMessageInfo.GetPeerAddr().ToString().AsCString());
-    message = Get<Tmf::Agent>().AllocateAndInitResponseFor(aMsg.mMessage);
+    VerifyOrExit(aMessage.IsConfirmablePostRequest());
+    LogInfo("Received %s from %s", UriToString<kUriTcatEnable>(), aMessageInfo.GetPeerAddr().ToString().AsCString());
+    message = Get<Tmf::Agent>().NewResponseMessage(aMessage);
     VerifyOrExit(message != nullptr, error = kErrorNoBufs);
 
-    SuccessOrExit(error = Tlv::Find<DelayTimerTlv>(aMsg.mMessage, delayTimerMs));
-    switch (Tlv::Find<DurationTlv>(aMsg.mMessage, durationSec))
+    SuccessOrExit(error = Tlv::Find<DelayTimerTlv>(aMessage, delayTimerMs));
+    switch (Tlv::Find<DurationTlv>(aMessage, durationSec))
     {
     case kErrorNone:
         break;
@@ -1134,7 +1149,7 @@ exit:
             Tlv::Append<StateTlv>(*message, error == kErrorNone ? StateTlv::State::kAccept : StateTlv::State::kReject);
         if (error == kErrorNone)
         {
-            error = Get<Tmf::Agent>().SendMessage(*message, aMsg.mMessageInfo);
+            error = Get<Tmf::Agent>().SendMessage(*message, aMessageInfo);
         }
         FreeMessageOnError(message, error);
     }
@@ -1153,9 +1168,7 @@ void TcatAgent::AdaptToExistingActivePeriod(uint32_t &aPeriodDelayMs, uint32_t &
     {
         TimeMilli now = TimerMilli::GetNow();
         uint32_t  remainingMs;
-
-        remainingMs = mActiveOrStandbyTimer.GetFireTime().DetermineRemainingDurationFrom(now);
-
+        remainingMs = (mActiveOrStandbyTimer.GetFireTime() > now) ? mActiveOrStandbyTimer.GetFireTime() - now : 0;
         if (mTimerSetsToActive)
         {
             aPeriodDelayMs    = Min(aPeriodDelayMs, remainingMs);
@@ -1183,7 +1196,7 @@ void SerializeTcatAdvertisementTlv(uint8_t                 *aBuffer,
     aOffset += aLength;
 }
 
-Error TcatAgent::GetAdvertisementData(uint16_t &aLen, uint8_t *aAdvertisementData) const
+Error TcatAgent::GetAdvertisementData(uint16_t &aLen, uint8_t *aAdvertisementData)
 {
     Error                 error = kErrorNone;
     DeviceTypeAndStatus   tas;

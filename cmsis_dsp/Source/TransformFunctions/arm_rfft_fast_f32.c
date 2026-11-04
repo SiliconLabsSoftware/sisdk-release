@@ -29,16 +29,16 @@
 #include "dsp/transform_functions.h"
 
 #if defined(ARM_MATH_MVEF) && !defined(ARM_MATH_AUTOVECTORIZE)
-static void stage_rfft_f32(
+void stage_rfft_f32(
   const arm_rfft_fast_instance_f32 * S,
-  const float32_t * p,
+        float32_t * p,
         float32_t * pOut)
 {
         int32_t  k;                                /* Loop Counter */
         float32_t twR, twI;                         /* RFFT Twiddle coefficients */
   const float32_t * pCoeff = S->pTwiddleRFFT;       /* Points to RFFT Twiddle factors */
-  const float32_t *pA = p;                          /* increasing pointer */
-  const float32_t *pB = p;                          /* decreasing pointer */
+        float32_t *pA = p;                          /* increasing pointer */
+        float32_t *pB = p;                          /* decreasing pointer */
         float32_t xAR, xAI, xBR, xBI;               /* temporary variables */
         float32_t t1a, t1b;                         /* temporary variables */
         float32_t p0, p1, p2, p3;                   /* temporary variables */
@@ -188,16 +188,16 @@ static void stage_rfft_f32(
 }
 
 /* Prepares data for inverse cfft */
-static void merge_rfft_f32(
+void merge_rfft_f32(
   const arm_rfft_fast_instance_f32 * S,
-  const float32_t * p,
+        float32_t * p,
         float32_t * pOut)
 {
         int32_t  k;                                /* Loop Counter */
         float32_t twR, twI;                         /* RFFT Twiddle coefficients */
   const float32_t *pCoeff = S->pTwiddleRFFT;        /* Points to RFFT Twiddle factors */
-  const float32_t *pA = p;                          /* increasing pointer */
-  const float32_t *pB = p;                          /* decreasing pointer */
+        float32_t *pA = p;                          /* increasing pointer */
+        float32_t *pB = p;                          /* decreasing pointer */
         float32_t xAR, xAI, xBR, xBI;               /* temporary variables */
         float32_t t1a, t1b, r, s, t, u;             /* temporary variables */
 
@@ -307,16 +307,16 @@ static void merge_rfft_f32(
 
 }
 #else
-static void stage_rfft_f32(
+void stage_rfft_f32(
   const arm_rfft_fast_instance_f32 * S,
-  const float32_t * p,
+        float32_t * p,
         float32_t * pOut)
 {
         int32_t  k;                                /* Loop Counter */
         float32_t twR, twI;                         /* RFFT Twiddle coefficients */
   const float32_t * pCoeff = S->pTwiddleRFFT;       /* Points to RFFT Twiddle factors */
-  const float32_t *pA = p;                          /* increasing pointer */
-  const float32_t *pB = p;                          /* decreasing pointer */
+        float32_t *pA = p;                          /* increasing pointer */
+        float32_t *pB = p;                          /* decreasing pointer */
         float32_t xAR, xAI, xBR, xBI;               /* temporary variables */
         float32_t t1a, t1b;                         /* temporary variables */
         float32_t p0, p1, p2, p3;                   /* temporary variables */
@@ -396,16 +396,16 @@ static void stage_rfft_f32(
 }
 
 /* Prepares data for inverse cfft */
-static void merge_rfft_f32(
+void merge_rfft_f32(
   const arm_rfft_fast_instance_f32 * S,
-  const float32_t * p,
+        float32_t * p,
         float32_t * pOut)
 {
         int32_t  k;                                /* Loop Counter */
         float32_t twR, twI;                         /* RFFT Twiddle coefficients */
   const float32_t *pCoeff = S->pTwiddleRFFT;        /* Points to RFFT Twiddle factors */
-  const float32_t *pA = p;                          /* increasing pointer */
-  const float32_t *pB = p;                          /* decreasing pointer */
+        float32_t *pA = p;                          /* increasing pointer */
+        float32_t *pB = p;                          /* decreasing pointer */
         float32_t xAR, xAI, xBR, xBI;               /* temporary variables */
         float32_t t1a, t1b, r, s, t, u;             /* temporary variables */
 
@@ -591,9 +591,10 @@ static void merge_rfft_f32(
   @param[in]     ifftFlag
                    - value = 0: RFFT
                    - value = 1: RIFFT
+  @return        none
 */
 
-ARM_DSP_ATTRIBUTE void arm_rfft_fast_f32(
+void arm_rfft_fast_f32(
   const arm_rfft_fast_instance_f32 * S,
   float32_t * p,
   float32_t * pOut,

@@ -24,8 +24,8 @@
  */
 
  
-#ifndef STATISTICS_FUNCTIONS_H_
-#define STATISTICS_FUNCTIONS_H_
+#ifndef _STATISTICS_FUNCTIONS_H_
+#define _STATISTICS_FUNCTIONS_H_
 
 #include "arm_math_types.h"
 #include "arm_math_memory.h"
@@ -780,6 +780,7 @@ float64_t arm_kullback_leibler_f64(const float64_t * pSrcA,
     @param[in]     pSrc       points to the input vector
     @param[in]     blockSize  number of samples in input vector
     @param[out]    pResult    maximum value returned here
+    @return        none
    */
   void arm_max_no_idx_f32(
       const float32_t *pSrc,
@@ -791,6 +792,7 @@ float64_t arm_kullback_leibler_f64(const float64_t * pSrcA,
     @param[in]     pSrc       points to the input vector
     @param[in]     blockSize  number of samples in input vector
     @param[out]    pResult    minimum value returned here
+    @return        none
    */
   void arm_min_no_idx_f32(
       const float32_t *pSrc,
@@ -802,6 +804,7 @@ float64_t arm_kullback_leibler_f64(const float64_t * pSrcA,
     @param[in]     pSrc       points to the input vector
     @param[in]     blockSize  number of samples in input vector
     @param[out]    pResult    maximum value returned here
+    @return        none
    */
   void arm_max_no_idx_f64(
       const float64_t *pSrc,
@@ -813,6 +816,7 @@ float64_t arm_kullback_leibler_f64(const float64_t * pSrcA,
     @param[in]     pSrc       points to the input vector
     @param[in]     blockSize  number of samples in input vector
     @param[out]    pResult    maximum value returned here
+    @return        none
    */
   void arm_max_no_idx_q31(
       const q31_t *pSrc,
@@ -824,6 +828,7 @@ float64_t arm_kullback_leibler_f64(const float64_t * pSrcA,
     @param[in]     pSrc       points to the input vector
     @param[in]     blockSize  number of samples in input vector
     @param[out]    pResult    maximum value returned here
+    @return        none
    */
   void arm_max_no_idx_q15(
       const q15_t *pSrc,
@@ -835,6 +840,7 @@ float64_t arm_kullback_leibler_f64(const float64_t * pSrcA,
     @param[in]     pSrc       points to the input vector
     @param[in]     blockSize  number of samples in input vector
     @param[out]    pResult    maximum value returned here
+    @return        none
    */
   void arm_max_no_idx_q7(
       const q7_t *pSrc,
@@ -846,6 +852,7 @@ float64_t arm_kullback_leibler_f64(const float64_t * pSrcA,
     @param[in]     pSrc       points to the input vector
     @param[in]     blockSize  number of samples in input vector
     @param[out]    pResult    minimum value returned here
+    @return        none
    */
   void arm_min_no_idx_f64(
       const float64_t *pSrc,
@@ -857,6 +864,7 @@ float64_t arm_kullback_leibler_f64(const float64_t * pSrcA,
     @param[in]     pSrc       points to the input vector
     @param[in]     blockSize  number of samples in input vector
     @param[out]    pResult    minimum value returned here
+    @return        none
    */
   void arm_min_no_idx_q31(
       const q31_t *pSrc,
@@ -868,6 +876,7 @@ float64_t arm_kullback_leibler_f64(const float64_t * pSrcA,
     @param[in]     pSrc       points to the input vector
     @param[in]     blockSize  number of samples in input vector
     @param[out]    pResult    minimum value returned here
+    @return        none
    */
   void arm_min_no_idx_q15(
       const q15_t *pSrc,
@@ -879,9 +888,10 @@ float64_t arm_kullback_leibler_f64(const float64_t * pSrcA,
     @param[in]     pSrc       points to the input vector
     @param[in]     blockSize  number of samples in input vector
     @param[out]    pResult    minimum value returned here
+    @return        none
    */
-void arm_min_no_idx_q7(
-     const q7_t *pSrc,
+  void arm_min_no_idx_q7(
+      const q7_t *pSrc,
       uint32_t   blockSize,
       q7_t *pResult);
 
@@ -891,6 +901,7 @@ void arm_min_no_idx_q7(
   @param[in]     pSrcB       points to the second input vector
   @param[in]     blockSize  number of samples in input vector
   @param[out]    pResult    mean square error
+  @return        none 
 */
   
 void arm_mse_q7(
@@ -905,6 +916,7 @@ void arm_mse_q7(
   @param[in]     pSrcB       points to the second input vector
   @param[in]     blockSize  number of samples in input vector
   @param[out]    pResult    mean square error
+  @return        none 
 */
   
 void arm_mse_q15(
@@ -919,6 +931,7 @@ void arm_mse_q15(
   @param[in]     pSrcB       points to the second input vector
   @param[in]     blockSize  number of samples in input vector
   @param[out]    pResult    mean square error
+  @return        none 
 */
   
 void arm_mse_q31(
@@ -933,6 +946,7 @@ void arm_mse_q31(
   @param[in]     pSrcB       points to the second input vector
   @param[in]     blockSize  number of samples in input vector
   @param[out]    pResult    mean square error
+  @return        none 
 */
   
 void arm_mse_f32(
@@ -947,6 +961,7 @@ void arm_mse_f32(
   @param[in]     pSrcB       points to the second input vector
   @param[in]     blockSize  number of samples in input vector
   @param[out]    pResult    mean square error
+  @return        none 
 */
   
 void arm_mse_f64(

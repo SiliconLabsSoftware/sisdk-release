@@ -25,11 +25,10 @@ provides:
 requires:
 - name: cpc_secondary
 - name: status
-- name: hal_eusart
-- name: hal_gpio
-- name: hal_ldma
-- name: dma_manager
+- name: dmadrv
 - name: device_manager
+- name: hal_generic_gpio
+- name: hal_generic_eusart
 - name: emlib_cmu
   condition: [device_series_2]
 - name: clock_manager_runtime

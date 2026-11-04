@@ -85,10 +85,7 @@ void I2CSPM_Init(I2CSPM_Init_TypeDef *init)
 
   // Get the instance from port number.
   i2cInstance = I2C_NUM(init->port);
-  if (i2cInstance < 0 || i2cInstance >= I2C_COUNT) {
-    EFM_ASSERT(false);
-    return;
-  }
+  EFM_ASSERT(i2cInstance >= 0 && i2cInstance < I2C_COUNT);
 
   // Get the handle for this instance
   handle = &i2cDeviceHandle[i2cInstance];

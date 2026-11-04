@@ -46,6 +46,7 @@
   @param[in]     pTapDelay  points to the array of offset times
   @param[in]     maxDelay   maximum offset time supported
   @param[in]     blockSize  number of samples that will be processed per block
+  @return        none
 
   @par           Details
                    <code>pCoeffs</code> holds the filter coefficients and has length <code>numTaps</code>.
@@ -56,7 +57,7 @@
                    number of samples processed by the <code>arm_fir_sparse_f32()</code> function.
  */
 
-ARM_DSP_ATTRIBUTE void arm_fir_sparse_init_f32(
+void arm_fir_sparse_init_f32(
         arm_fir_sparse_instance_f32 * S,
         uint16_t numTaps,
   const float32_t * pCoeffs,

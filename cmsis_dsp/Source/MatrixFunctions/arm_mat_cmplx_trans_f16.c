@@ -53,14 +53,14 @@
 
 #include "arm_helium_utils.h"
 
-ARM_DSP_ATTRIBUTE arm_status arm_mat_cmplx_trans_f16(const arm_matrix_instance_f16 * pSrc, arm_matrix_instance_f16 * pDst)
+arm_status arm_mat_cmplx_trans_f16(const arm_matrix_instance_f16 * pSrc, arm_matrix_instance_f16 * pDst)
 {
     return arm_mat_cmplx_trans_16bit(pSrc->numRows, pSrc->numCols, (uint16_t *) pSrc->pData,
                                    pDst->numRows, pDst->numCols, (uint16_t *) pDst->pData);
 }
 
 #else
-ARM_DSP_ATTRIBUTE arm_status arm_mat_cmplx_trans_f16(
+arm_status arm_mat_cmplx_trans_f16(
   const arm_matrix_instance_f16 * pSrc,
   arm_matrix_instance_f16 * pDst)
 {

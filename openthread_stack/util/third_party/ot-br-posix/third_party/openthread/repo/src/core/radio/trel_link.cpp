@@ -510,15 +510,23 @@ void Link::HandleNotifierEvents(Events aEvents)
 
 const char *Link::StateToString(State aState)
 {
-#define StateMapList(_)           \
-    _(kStateDisabled, "Disabled") \
-    _(kStateSleep, "Sleep")       \
-    _(kStateReceive, "Receive")   \
-    _(kStateTransmit, "Transmit")
+    static const char *const kStateStrings[] = {
+        "Disabled", // (0) kStateDisabled
+        "Sleep",    // (1) kStateSleep
+        "Receive",  // (2) kStateReceive
+        "Transmit", // (3) kStateTransmit
+    };
 
-    DefineEnumStringArray(StateMapList);
+    struct EnumCheck
+    {
+        InitEnumValidatorCounter();
+        ValidateNextEnum(kStateDisabled);
+        ValidateNextEnum(kStateSleep);
+        ValidateNextEnum(kStateReceive);
+        ValidateNextEnum(kStateTransmit);
+    };
 
-    return kStrings[aState];
+    return kStateStrings[aState];
 }
 
 // LCOV_EXCL_STOP

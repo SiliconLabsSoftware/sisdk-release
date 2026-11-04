@@ -49,6 +49,7 @@
   @param[in]     pInputQuaternions       points to the input vector of quaternions
   @param[out]    pNorms                  points to the output vector of norms
   @param[in]     nbQuaternions           number of quaternions in the input vector
+  @return        none
  */
 
 
@@ -56,7 +57,7 @@
 
 #include "arm_helium_utils.h"
 
-ARM_DSP_ATTRIBUTE void arm_quaternion_norm_f32(const float32_t *pInputQuaternions, 
+void arm_quaternion_norm_f32(const float32_t *pInputQuaternions, 
   float32_t *pNorms,
   uint32_t nbQuaternions)
 {
@@ -78,7 +79,7 @@ ARM_DSP_ATTRIBUTE void arm_quaternion_norm_f32(const float32_t *pInputQuaternion
 
 #else
 
-ARM_DSP_ATTRIBUTE void arm_quaternion_norm_f32(const float32_t *pInputQuaternions, 
+void arm_quaternion_norm_f32(const float32_t *pInputQuaternions, 
   float32_t *pNorms,
   uint32_t nbQuaternions)
 {
@@ -87,10 +88,10 @@ ARM_DSP_ATTRIBUTE void arm_quaternion_norm_f32(const float32_t *pInputQuaternion
 
    for(i=0; i < nbQuaternions; i++)
    {
-      temp = ARM_SQ(pInputQuaternions[4 * i + 0]) +
-             ARM_SQ(pInputQuaternions[4 * i + 1]) +
-             ARM_SQ(pInputQuaternions[4 * i + 2]) +
-             ARM_SQ(pInputQuaternions[4 * i + 3]);
+      temp = SQ(pInputQuaternions[4 * i + 0]) +
+             SQ(pInputQuaternions[4 * i + 1]) +
+             SQ(pInputQuaternions[4 * i + 2]) +
+             SQ(pInputQuaternions[4 * i + 3]);
       pNorms[i] = sqrtf(temp);
    }
 }

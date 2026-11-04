@@ -272,9 +272,7 @@ private:
     void    RandomFill(void *aBuf, size_t size);
     uint8_t RandomChannelFromChannelMask(uint32_t aChannelMask);
 
-    void    ActiveDatasetChangedCallback(void);
-    bool    AreDatasetTlvsEqualToLocalDatasetTlvs(const otOperationalDatasetTlvs &aDatasetTlvs) const;
-    otError StartThreadStack(void);
+    void ActiveDatasetChangedCallback(void);
 
 #if OTBR_ENABLE_DHCP6_PD
     static void BorderRoutingDhcp6PdCallback(otBorderRoutingDhcp6PdState aState, void *aThreadHelper);

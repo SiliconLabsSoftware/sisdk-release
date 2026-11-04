@@ -49,7 +49,7 @@
                    - \ref ARM_MATH_ARGUMENT_ERROR : input value is negative; *pOut is set to 0
  */
 
-ARM_DSP_ATTRIBUTE arm_status arm_sqrt_q15(
+arm_status arm_sqrt_q15(
   q15_t in,
   q15_t * pOut)
 {
@@ -115,14 +115,7 @@ ARM_DSP_ATTRIBUTE arm_status arm_sqrt_q15(
   {
     *pOut = 0;
 
-    if (number==0)
-    {
-       return (ARM_MATH_SUCCESS);
-    }
-    else
-    {
-       return (ARM_MATH_ARGUMENT_ERROR);
-    }
+    return (ARM_MATH_ARGUMENT_ERROR);
   }
 }
 

@@ -43,8 +43,9 @@
   @param[in]     blockSize  number of samples in input vector
   @param[out]    pResult    minimum value returned here
   @param[out]    pIndex     index of minimum value returned here
+  @return        none
  */
-ARM_DSP_ATTRIBUTE void arm_min_f64(
+void arm_min_f64(
   const float64_t * pSrc,
         uint32_t blockSize,
         float64_t * pResult,

@@ -42,13 +42,14 @@
  * @param[in]    S          Pointer to an instance of the linear SVM structure.
  * @param[in]    in         Pointer to input vector
  * @param[out]   pResult    Decision value
+ * @return none.
  *
  */
 #if defined(ARM_MATH_MVEF) && !defined(ARM_MATH_AUTOVECTORIZE)
 
 #include "arm_helium_utils.h"
 
-ARM_DSP_ATTRIBUTE void arm_svm_linear_predict_f32(
+void arm_svm_linear_predict_f32(
     const arm_svm_linear_instance_f32 *S,
     const float32_t * in,
     int32_t * pResult)
@@ -282,7 +283,7 @@ ARM_DSP_ATTRIBUTE void arm_svm_linear_predict_f32(
 
 #else
 #if defined(ARM_MATH_NEON)
-ARM_DSP_ATTRIBUTE void arm_svm_linear_predict_f32(
+void arm_svm_linear_predict_f32(
     const arm_svm_linear_instance_f32 *S,
     const float32_t * in,
     int32_t * pResult)
@@ -431,7 +432,7 @@ ARM_DSP_ATTRIBUTE void arm_svm_linear_predict_f32(
     *pResult=S->classes[STEP(sum)];
 }
 #else
-ARM_DSP_ATTRIBUTE void arm_svm_linear_predict_f32(
+void arm_svm_linear_predict_f32(
     const arm_svm_linear_instance_f32 *S,
     const float32_t * in,
     int32_t * pResult)

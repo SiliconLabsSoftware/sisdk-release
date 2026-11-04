@@ -266,6 +266,9 @@ void RoutingManager::Start(void)
 #if OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE
         mNat64PrefixManager.Start();
 #endif
+#if OPENTHREAD_CONFIG_BORDER_ROUTING_MULTI_AIL_DETECTION_ENABLE
+        Get<MultiAilDetector>().Start();
+#endif
     }
 }
 
@@ -280,6 +283,9 @@ void RoutingManager::Stop(void)
 #endif
 #if OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE
     mNat64PrefixManager.Stop();
+#endif
+#if OPENTHREAD_CONFIG_BORDER_ROUTING_MULTI_AIL_DETECTION_ENABLE
+    Get<MultiAilDetector>().Stop();
 #endif
 
     SendRouterAdvertisement(kInvalidateAllPrevPrefixes);
@@ -360,7 +366,6 @@ void RoutingManager::HandleNotifierEvents(Events aEvents)
 
     if (mIsRunning && aEvents.Contains(kEventThreadNetdataChanged))
     {
-        mOmrPrefixManager.HandleNetDataChange();
         mOnLinkPrefixManager.HandleNetDataChange();
         ScheduleRoutingPolicyEvaluation(kAfterRandomDelay);
     }
@@ -418,7 +423,7 @@ bool RoutingManager::IsInitialPolicyEvaluationDone(void) const
     // the emitted Router Advert message on infrastructure side
     // and published in the Thread Network Data.
 
-    return mIsRunning && mOmrPrefixManager.IsInitialEvaluationDone() && mOnLinkPrefixManager.IsInitialEvaluationDone();
+    return mIsRunning && mOmrPrefixManager.IsInitalEvaluationDone() && mOnLinkPrefixManager.IsInitalEvaluationDone();
 }
 
 void RoutingManager::ScheduleRoutingPolicyEvaluation(ScheduleMode aMode)
@@ -437,9 +442,9 @@ void RoutingManager::ScheduleRoutingPolicyEvaluation(ScheduleMode aMode)
         break;
 
     case kForNextRa:
-        if (mTxRaInfo.mTxCount <= kInitialRaTxCount)
+        if (mTxRaInfo.mTxCount <= kInitalRaTxCount)
         {
-            interval = kInitialRaInterval;
+            interval = kInitalRaInterval;
             jitter   = kInitialRaJitter;
         }
         else
@@ -478,9 +483,10 @@ void RoutingManager::ScheduleRoutingPolicyEvaluation(ScheduleMode aMode)
         }
         else
         {
-            LogInfo("Will evaluate routing policy in %s (%lu msec)",
-                    UptimeToString(duration, kUptimeStringIncludeMsec | kUptimeStringSkipHoursIfZero).AsCString(),
-                    ToUlong(duration));
+            String<Uptime::kStringSize> string;
+
+            Uptime::UptimeToString(duration, string, /* aIncludeMsec */ true);
+            LogInfo("Will evaluate routing policy in %s (%lu msec)", string.AsCString() + 3, ToUlong(duration));
         }
     }
 #endif
@@ -494,6 +500,7 @@ void RoutingManager::SendRouterAdvertisement(RouterAdvTxMode aRaTxMode)
     Error                     error = kErrorNone;
     RouterAdvert::TxMessage   raMsg;
     RouterAdvert::Header      header;
+    Ip6::Address              destAddress;
     InfraIf::Icmp6Packet      packet;
     InfraIf::LinkLayerAddress linkAddr;
 
@@ -544,11 +551,12 @@ void RoutingManager::SendRouterAdvertisement(RouterAdvTxMode aRaTxMode)
     // Exit when the size of packet is less than the size of header.
     VerifyOrExit(raMsg.ContainsAnyOptions());
 
+    destAddress.SetToLinkLocalAllNodesMulticast();
     raMsg.GetAsPacket(packet);
 
     mTxRaInfo.IncrementTxCountAndSaveHash(packet);
 
-    SuccessOrExit(error = Get<InfraIf>().Send(packet, Ip6::Address::GetLinkLocalAllNodesMulticast()));
+    SuccessOrExit(error = Get<InfraIf>().Send(packet, destAddress));
 
     mTxRaInfo.mLastTxTime = TimerMilli::GetNow();
     Get<Ip6::Ip6>().GetBorderRoutingCounters().mRaTxSuccess++;
@@ -559,9 +567,8 @@ exit:
     if (error != kErrorNone)
     {
         Get<Ip6::Ip6>().GetBorderRoutingCounters().mRaTxFailure++;
+        LogWarn("Failed to send RA on %s: %s", Get<InfraIf>().ToString().AsCString(), ErrorToString(error));
     }
-
-    LogWarnOnError(error, "send RA on %s", Get<InfraIf>().ToString().AsCString());
 }
 
 bool RoutingManager::IsValidBrUlaPrefix(const Ip6::Prefix &aBrUlaPrefix)
@@ -721,11 +728,8 @@ exit:
 RoutingManager::OmrPrefixManager::OmrPrefixManager(Instance &aInstance)
     : InstanceLocator(aInstance)
     , mConfig(kOmrConfigAuto)
-    , mTimer(aInstance)
-    , mLocalInNetDataState(kNotAdded)
+    , mIsLocalAddedInNetData(false)
     , mDefaultRoute(false)
-    , mIsInitialized(false)
-    , mIsRunning(false)
 {
 }
 
@@ -736,52 +740,30 @@ void RoutingManager::OmrPrefixManager::Init(const Ip6::Prefix &aBrUlaPrefix)
     mGeneratedPrefix.SetLength(kOmrPrefixLength);
 
     LogInfo("Generated local OMR prefix: %s", mGeneratedPrefix.ToString().AsCString());
-
-    mIsInitialized = true;
 }
 
 void RoutingManager::OmrPrefixManager::Start(void)
 {
-    VerifyOrExit(mIsInitialized && !mIsRunning);
+    FavoredOmrPrefix favoredPrefix;
 
-    mIsRunning = true;
-    Evaluate();
-
-exit:
-    return;
+    DetermineFavoredPrefixInNetData(favoredPrefix);
+    SetFavoredPrefix(favoredPrefix);
 }
 
 void RoutingManager::OmrPrefixManager::Stop(void)
 {
-    VerifyOrExit(mIsRunning);
-
     RemoveLocalFromNetData();
     ClearFavoredPrefix();
-
-    mIsRunning = false;
-
-exit:
-    return;
 }
 
-void RoutingManager::OmrPrefixManager::HandleNetDataChange(void) { Evaluate(); }
-
-#if OPENTHREAD_CONFIG_BORDER_ROUTING_DHCP6_PD_ENABLE
-void RoutingManager::OmrPrefixManager::HandlePdPrefixManagerEvent(void)
-{
-    // Callback from `PdPrefixManager`.
-    Evaluate();
-}
-#endif
-
-bool RoutingManager::OmrPrefixManager::IsInitialEvaluationDone(void) const
+bool RoutingManager::OmrPrefixManager::IsInitalEvaluationDone(void) const
 {
     // This method indicates whether or not we are done with the
     // initial policy evaluation of the OMR prefix, i.e., either
     // we have discovered a favored OMR  prefix (added by us or another BR)
     // or if `OmrConfig` is set to disable OMR prefix management.
 
-    return mIsRunning && (!mFavoredPrefix.IsEmpty() || (mConfig == kOmrConfigDisabled));
+    return !mFavoredPrefix.IsEmpty() || (mConfig == kOmrConfigDisabled);
 }
 
 RoutingManager::OmrConfig RoutingManager::OmrPrefixManager::GetConfig(Ip6::Prefix     *aPrefix,
@@ -830,7 +812,7 @@ Error RoutingManager::OmrPrefixManager::SetConfig(OmrConfig          aConfig,
     mConfig       = aConfig;
     mCustomPrefix = customPrefix;
 
-    Evaluate();
+    Get<RoutingManager>().ScheduleRoutingPolicyEvaluation(kImmediately);
 
 exit:
     return error;
@@ -882,74 +864,66 @@ void RoutingManager::OmrPrefixManager::DetermineFavoredPrefixInNetData(FavoredOm
 
 void RoutingManager::OmrPrefixManager::UpdateLocalPrefix(void)
 {
-    // Determine the local prefix, its origin and remove any outdated
-    // previous local prefix which may have been added in the Network
-    // Data.
-
-    const Ip6::Prefix *prefix = nullptr;
-    RoutePreference    preference;
-    PrefixOrigin       origin;
+    // Determine the local prefix and remove any outdated previous
+    // local prefix which may have been added in the Network Data.
 
     switch (mConfig)
     {
     case kOmrConfigAuto:
 #if OPENTHREAD_CONFIG_BORDER_ROUTING_DHCP6_PD_ENABLE
-        if (Get<RoutingManager>().mPdPrefixManager.HasPrefix() && !Get<RoutingManager>().mPdPrefixManager.HasConflict())
+        if (Get<RoutingManager>().mPdPrefixManager.HasPrefix())
         {
-            prefix     = &Get<RoutingManager>().mPdPrefixManager.GetPrefix();
-            preference = PdPrefixManager::kPdRoutePreference;
-            origin     = kDhcp6Pd;
-            break;
+            if (mLocalPrefix.GetPrefix() != Get<RoutingManager>().mPdPrefixManager.GetPrefix())
+            {
+                RemoveLocalFromNetData();
+                mLocalPrefix.SetPrefix(Get<RoutingManager>().mPdPrefixManager.GetPrefix(),
+                                       PdPrefixManager::kPdRoutePreference);
+                LogInfo("Setting local OMR prefix to PD prefix: %s", mLocalPrefix.GetPrefix().ToString().AsCString());
+            }
         }
+        else
 #endif
-        prefix     = &mGeneratedPrefix;
-        preference = RoutePreference::kRoutePreferenceLow;
-        origin     = kSelfGenerated;
+            if (mLocalPrefix.GetPrefix() != mGeneratedPrefix)
+        {
+            RemoveLocalFromNetData();
+            mLocalPrefix.SetPrefix(mGeneratedPrefix, RoutePreference::kRoutePreferenceLow);
+            LogInfo("Setting local OMR prefix to generated prefix: %s",
+                    mLocalPrefix.GetPrefix().ToString().AsCString());
+        }
+
         break;
 
     case kOmrConfigCustom:
-        prefix     = &mCustomPrefix.GetPrefix();
-        preference = mCustomPrefix.GetPreference();
-        origin     = kCustom;
+        if (mLocalPrefix != mCustomPrefix)
+        {
+            RemoveLocalFromNetData();
+            mLocalPrefix = mCustomPrefix;
+            LogInfo("Setting local OMR prefix to custom prefix: %s", mLocalPrefix.GetPrefix().ToString().AsCString());
+        }
+
         break;
 
     case kOmrConfigDisabled:
+        if (!mLocalPrefix.IsEmpty())
+        {
+            RemoveLocalFromNetData();
+            mLocalPrefix.Clear();
+        }
         break;
     }
-
-    if (prefix == nullptr)
-    {
-        VerifyOrExit(!mLocalPrefix.IsEmpty());
-        RemoveLocalFromNetData();
-        mLocalPrefix.Clear();
-        LogInfo("Cleared local OMR prefix");
-        ExitNow();
-    }
-
-    VerifyOrExit(!mLocalPrefix.Matches(*prefix, preference) || (origin != mLocalPrefixOrigin));
-
-    RemoveLocalFromNetData();
-    mLocalPrefix.SetPrefix(*prefix, preference);
-    mLocalPrefixOrigin = origin;
-
-    LogInfo("Set %s", LocalToString().AsCString());
-
-exit:
-    return;
 }
 
 void RoutingManager::OmrPrefixManager::Evaluate(void)
 {
     FavoredOmrPrefix favoredPrefix;
 
-    VerifyOrExit(mIsRunning);
+    OT_ASSERT(Get<RoutingManager>().IsRunning());
 
     DetermineFavoredPrefixInNetData(favoredPrefix);
 
     UpdateLocalPrefix();
 
-    // Determine whether to add or remove our local OMR prefix in the
-    // Network Data.
+    // Decide if we need to add or remove our local OMR prefix.
 
     if (mLocalPrefix.IsEmpty())
     {
@@ -957,72 +931,23 @@ void RoutingManager::OmrPrefixManager::Evaluate(void)
         ExitNow();
     }
 
-    if (favoredPrefix.GetPrefix() == mLocalPrefix.GetPrefix())
+    if (favoredPrefix.IsEmpty() || favoredPrefix.GetPreference() < mLocalPrefix.GetPreference())
     {
-        // If `favoredPrefix` matches our local prefix, add it to the
-        // Network Data (if not already added). This also handles the
-        // case where a restarting BR, which was previously publishing
-        // the OMR prefix, sees its own local prefix in the restored
-        // Network Data. In such cases, we want to re-add it quickly.
-
-        AddLocalToNetData();
+        SuccessOrExit(AddLocalToNetData());
+        SetFavoredPrefix(mLocalPrefix);
         ExitNow();
     }
-
-    if (favoredPrefix.IsEmpty())
-    {
-        if (mLocalPrefixOrigin != kSelfGenerated)
-        {
-            AddLocalToNetData();
-            ExitNow();
-        }
-
-        // Apply a random delay before adding a self-generated ULA OMR
-        // prefix. This allows other BRs time to publish their prefixes,
-        // or provides time for the `PdPrefixManager` to be delegated a
-        // prefix.
-
-        switch (mLocalInNetDataState)
-        {
-        case kNotAdded:
-        {
-            uint32_t delay = Random::NonCrypto::GetUint32InRange(kMinDelayToAdd, kMaxDelayToAdd);
-
-            mLocalInNetDataState = kToAdd;
-            mTimer.Start(delay);
-
-            LogInfo("Will add %s in %lu msec to NetData", LocalToString().AsCString(), ToUlong(delay));
-            break;
-        }
-
-        case kAdded:
-        case kToAdd:
-            break;
-        }
-
-        ExitNow();
-    }
-
-    if (favoredPrefix.GetPreference() < mLocalPrefix.GetPreference())
-    {
-        AddLocalToNetData();
-        ExitNow();
-    }
-
-    // Since there is a `favoredPrefix` different from our local prefix,
-    // we remove our local prefix if it is added or scheduled to be added.
 
     SetFavoredPrefix(favoredPrefix);
-    RemoveLocalFromNetData();
 
-exit:
-    return;
-}
-
-void RoutingManager::OmrPrefixManager::HandleTimer(void)
-{
-    VerifyOrExit(mLocalInNetDataState == kToAdd);
-    AddLocalToNetData();
+    if (favoredPrefix.GetPrefix() == mLocalPrefix.GetPrefix())
+    {
+        IgnoreError(AddLocalToNetData());
+    }
+    else if (mIsLocalAddedInNetData)
+    {
+        RemoveLocalFromNetData();
+    }
 
 exit:
     return;
@@ -1043,42 +968,19 @@ bool RoutingManager::OmrPrefixManager::ShouldAdvertiseLocalAsRio(void) const
     // may still be present in Network Data for a short interval due
     // to delays in registering changes with the leader.
 
-    bool shouldAdv = false;
-
-    switch (mLocalInNetDataState)
-    {
-    case kAdded:
-    case kToAdd:
-        shouldAdv = Get<NetworkData::Leader>().ContainsOmrPrefix(mLocalPrefix.GetPrefix());
-        break;
-    case kNotAdded:
-        break;
-    }
-
-    return shouldAdv;
+    return mIsLocalAddedInNetData && Get<NetworkData::Leader>().ContainsOmrPrefix(mLocalPrefix.GetPrefix());
 }
 
-void RoutingManager::OmrPrefixManager::AddLocalToNetData(void)
+Error RoutingManager::OmrPrefixManager::AddLocalToNetData(void)
 {
-    VerifyOrExit(mLocalInNetDataState != kAdded);
+    Error error = kErrorNone;
 
-    if (AddOrUpdateLocalInNetData() != kErrorNone)
-    {
-        uint32_t delay = Random::NonCrypto::AddJitter(kRetryDelay, kRetryJitter);
-
-        LogInfo("Will retry adding %s in %lu msec to NetData", LocalToString().AsCString(), ToUlong(delay));
-        mLocalInNetDataState = kToAdd;
-        mTimer.Start(delay);
-        ExitNow();
-    }
-
-    mLocalInNetDataState = kAdded;
-    mTimer.Stop();
-
-    SetFavoredPrefix(mLocalPrefix);
+    VerifyOrExit(!mIsLocalAddedInNetData);
+    SuccessOrExit(error = AddOrUpdateLocalInNetData());
+    mIsLocalAddedInNetData = true;
 
 exit:
-    return;
+    return error;
 }
 
 Error RoutingManager::OmrPrefixManager::AddOrUpdateLocalInNetData(void)
@@ -1098,36 +1000,42 @@ Error RoutingManager::OmrPrefixManager::AddOrUpdateLocalInNetData(void)
     config.mDefaultRoute = mDefaultRoute;
     config.mPreference   = mLocalPrefix.GetPreference();
 
-    SuccessOrExit(error = Get<NetworkData::Local>().AddOnMeshPrefix(config));
+    error = Get<NetworkData::Local>().AddOnMeshPrefix(config);
+
+    if (error != kErrorNone)
+    {
+        LogWarn("Failed to %s %s in Thread Network Data: %s", !mIsLocalAddedInNetData ? "add" : "update",
+                LocalToString().AsCString(), ErrorToString(error));
+        ExitNow();
+    }
+
     Get<NetworkData::Notifier>().HandleServerDataUpdated();
 
-    LogInfo("%s %s in NetData", !IsLocalAddedInNetData() ? "Added" : "Updated", LocalToString().AsCString());
+    LogInfo("%s %s in Thread Network Data", !mIsLocalAddedInNetData ? "Added" : "Updated", LocalToString().AsCString());
 
 exit:
-    LogWarnOnError(error, "%s %s in NetData", !IsLocalAddedInNetData() ? "add" : "update", LocalToString().AsCString());
     return error;
 }
 
 void RoutingManager::OmrPrefixManager::RemoveLocalFromNetData(void)
 {
-    switch (mLocalInNetDataState)
+    Error error = kErrorNone;
+
+    VerifyOrExit(mIsLocalAddedInNetData);
+
+    error = Get<NetworkData::Local>().RemoveOnMeshPrefix(mLocalPrefix.GetPrefix());
+
+    if (error != kErrorNone)
     {
-    case kAdded:
-        IgnoreError(Get<NetworkData::Local>().RemoveOnMeshPrefix(mLocalPrefix.GetPrefix()));
-        Get<NetworkData::Notifier>().HandleServerDataUpdated();
-        LogInfo("Removed %s from NetData", LocalToString().AsCString());
-        mLocalInNetDataState = kNotAdded;
-        break;
-
-    case kToAdd:
-        LogInfo("Canceled adding %s to NetData", LocalToString().AsCString());
-        mTimer.Stop();
-        mLocalInNetDataState = kNotAdded;
-        break;
-
-    case kNotAdded:
-        break;
+        LogWarn("Failed to remove %s from Thread Network Data: %s", LocalToString().AsCString(), ErrorToString(error));
     }
+
+    mIsLocalAddedInNetData = false;
+    Get<NetworkData::Notifier>().HandleServerDataUpdated();
+    LogInfo("Removed %s from Thread Network Data", LocalToString().AsCString());
+
+exit:
+    return;
 }
 
 void RoutingManager::OmrPrefixManager::UpdateDefaultRouteFlag(bool aDefaultRoute)
@@ -1136,7 +1044,7 @@ void RoutingManager::OmrPrefixManager::UpdateDefaultRouteFlag(bool aDefaultRoute
 
     mDefaultRoute = aDefaultRoute;
 
-    VerifyOrExit(IsLocalAddedInNetData());
+    VerifyOrExit(mIsLocalAddedInNetData);
     IgnoreError(AddOrUpdateLocalInNetData());
 
 exit:
@@ -1147,11 +1055,8 @@ RoutingManager::OmrPrefixManager::InfoString RoutingManager::OmrPrefixManager::L
 {
     InfoString string;
 
-    string.Append("local OMR prefix %s (prf:%s, def-route:%s, origin:%s)",
-                  mLocalPrefix.GetPrefix().ToString().AsCString(),
-                  RoutePreferenceToString(mLocalPrefix.GetPreference()), ToYesNo(mDefaultRoute),
-                  PrefixOriginToString(mLocalPrefixOrigin));
-
+    string.Append("local OMR prefix %s (def-route:%s)", mLocalPrefix.GetPrefix().ToString().AsCString(),
+                  ToYesNo(mDefaultRoute));
     return string;
 }
 
@@ -1187,26 +1092,21 @@ RoutingManager::OmrPrefixManager::InfoString RoutingManager::OmrPrefixManager::F
 
 const char *RoutingManager::OmrPrefixManager::OmrConfigToString(OmrConfig aConfig)
 {
-#define OmrConfigMapList(_)       \
-    _(kOmrConfigAuto, "auto")     \
-    _(kOmrConfigCustom, "custom") \
-    _(kOmrConfigDisabled, "disabled")
+    static const char *const kConfigStrings[] = {
+        "auto",     // (0) kOmrConfigAuto
+        "custom",   // (1) kOmrConfigCustom
+        "disabled", // (2) kOmrConfigDisabled
+    };
 
-    DefineEnumStringArray(OmrConfigMapList);
+    struct EnumCheck
+    {
+        InitEnumValidatorCounter();
+        ValidateNextEnum(kOmrConfigAuto);
+        ValidateNextEnum(kOmrConfigCustom);
+        ValidateNextEnum(kOmrConfigDisabled);
+    };
 
-    return kStrings[aConfig];
-}
-
-const char *RoutingManager::OmrPrefixManager::PrefixOriginToString(PrefixOrigin aOrigin)
-{
-#define PrefixOriginMapList(_)    \
-    _(kSelfGenerated, "self-gen") \
-    _(kCustom, "custom")          \
-    _(kDhcp6Pd, "dhcp6-pd")
-
-    DefineEnumStringArray(PrefixOriginMapList);
-
-    return kStrings[aOrigin];
+    return kConfigStrings[aConfig];
 }
 
 //---------------------------------------------------------------------------------------------------------------------
@@ -1303,7 +1203,7 @@ void RoutingManager::OnLinkPrefixManager::Init(void)
 
 void RoutingManager::OnLinkPrefixManager::GenerateLocalPrefix(void)
 {
-    const MeshCoP::ExtendedPanId &extPanId = Get<MeshCoP::NetworkIdentity>().GetExtPanId();
+    const MeshCoP::ExtendedPanId &extPanId = Get<MeshCoP::ExtendedPanIdManager>().GetExtPanId();
     OldPrefix                    *entry;
     Ip6::Prefix                   oldLocalPrefix = mLocalPrefix;
 
@@ -1450,7 +1350,7 @@ exit:
     return;
 }
 
-bool RoutingManager::OnLinkPrefixManager::IsInitialEvaluationDone(void) const
+bool RoutingManager::OnLinkPrefixManager::IsInitalEvaluationDone(void) const
 {
     // This method indicates whether or not we are done with the
     // initial policy evaluation of the on-link prefixes, i.e., either
@@ -1786,15 +1686,23 @@ void RoutingManager::OnLinkPrefixManager::HandleTimer(void)
 
 const char *RoutingManager::OnLinkPrefixManager::StateToString(State aState)
 {
-#define OnLinkPrefixManagerStateMapList(_) \
-    _(kIdle, "Removed")                    \
-    _(kPublishing, "Publishing")           \
-    _(kAdvertising, "Advertising")         \
-    _(kDeprecating, "Deprecating")
+    static const char *const kStateStrings[] = {
+        "Removed",     // (0) kIdle
+        "Publishing",  // (1) kPublishing
+        "Advertising", // (2) kAdvertising
+        "Deprecating", // (3) kDeprecating
+    };
 
-    DefineEnumStringArray(OnLinkPrefixManagerStateMapList);
+    struct EnumCheck
+    {
+        InitEnumValidatorCounter();
+        ValidateNextEnum(kIdle);
+        ValidateNextEnum(kPublishing);
+        ValidateNextEnum(kAdvertising);
+        ValidateNextEnum(kDeprecating);
+    };
 
-    return kStrings[aState];
+    return kStateStrings[aState];
 }
 
 //---------------------------------------------------------------------------------------------------------------------
@@ -2266,14 +2174,21 @@ exit:
 
 const char *RoutingManager::RoutePublisher::StateToString(State aState)
 {
-#define RoutePublisherStateMapList(_) \
-    _(kDoNotPublish, "none")          \
-    _(kPublishDefault, "def-route")   \
-    _(kPublishUla, "ula")
+    static const char *const kStateStrings[] = {
+        "none",      // (0) kDoNotPublish
+        "def-route", // (1) kPublishDefault
+        "ula",       // (2) kPublishUla
+    };
 
-    DefineEnumStringArray(RoutePublisherStateMapList)
+    struct EnumCheck
+    {
+        InitEnumValidatorCounter();
+        ValidateNextEnum(kDoNotPublish);
+        ValidateNextEnum(kPublishDefault);
+        ValidateNextEnum(kPublishUla);
+    };
 
-        return kStrings[aState];
+    return kStateStrings[aState];
 }
 
 #if OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE
@@ -2287,12 +2202,9 @@ RoutingManager::Nat64PrefixManager::Nat64PrefixManager(Instance &aInstance)
     , mTimer(aInstance)
 {
     mRaTrackerPrefix.Clear();
-    mPlatformPrefix.Clear();
+    mInfraIfPrefix.Clear();
     mLocalPrefix.Clear();
     mPublishedPrefix.Clear();
-#if OPENTHREAD_CONFIG_NAT64_FAVORED_PREFIX_NOTIFICATION_ENABLE
-    mNotifiedFavoredPrefix.Clear();
-#endif
 }
 
 void RoutingManager::Nat64PrefixManager::SetEnabled(bool aEnabled)
@@ -2331,7 +2243,7 @@ void RoutingManager::Nat64PrefixManager::Stop(void)
     LogInfo("Stopping Nat64PrefixManager");
 
     Unpublish();
-    mPlatformPrefix.Clear();
+    mInfraIfPrefix.Clear();
     mTimer.Stop();
 
 #if OPENTHREAD_CONFIG_NAT64_TRANSLATOR_ENABLE
@@ -2351,26 +2263,28 @@ void RoutingManager::Nat64PrefixManager::GenerateLocalPrefix(const Ip6::Prefix &
 
 const Ip6::Prefix &RoutingManager::Nat64PrefixManager::GetFavoredPrefix(RoutePreference &aPreference) const
 {
-    const Ip6::Prefix *favoredPrefix = &mLocalPrefix;
+    const Ip6::Prefix *favoredPrefix;
 
     aPreference = NetworkData::kRoutePreferenceLow;
 
-    // To ensure routing coherency, only use a discovered NAT64 prefix if the
-    // OMR prefix is also from the infrastructure.
-    if (Get<RoutingManager>().mOmrPrefixManager.GetFavoredPrefix().IsInfrastructureDerived())
+    if (mRaTrackerPrefix.IsValidNat64() &&
+        Get<RoutingManager>().mOmrPrefixManager.GetFavoredPrefix().IsInfrastructureDerived())
     {
         // Per RFC 8781 section 5, discovered NAT64 prefixes from RAs should be favored.
-        if (mRaTrackerPrefix.IsValidNat64())
-        {
-            favoredPrefix = &mRaTrackerPrefix;
-            aPreference   = NetworkData::kRoutePreferenceMedium;
-        }
-        // A valid NAT64 prefix from the platform (e.g. using DNS - RFC 7050) is the next choice.
-        else if (mPlatformPrefix.IsValidNat64())
-        {
-            favoredPrefix = &mPlatformPrefix;
-            aPreference   = NetworkData::kRoutePreferenceMedium;
-        }
+        favoredPrefix = &mRaTrackerPrefix;
+        aPreference   = NetworkData::kRoutePreferenceMedium;
+    }
+    else if (mInfraIfPrefix.IsValidNat64() &&
+             Get<RoutingManager>().mOmrPrefixManager.GetFavoredPrefix().IsInfrastructureDerived())
+    {
+        // We have a valid NAT64 prefix from infrastructure (e.g. using DNS - RFC 7050) and the network is aligned with
+        // an infrastructure-provided OMR prefix.
+        favoredPrefix = &mInfraIfPrefix;
+        aPreference   = NetworkData::kRoutePreferenceMedium;
+    }
+    else
+    {
+        favoredPrefix = &mLocalPrefix;
     }
 
     return *favoredPrefix;
@@ -2386,17 +2300,9 @@ void RoutingManager::Nat64PrefixManager::Evaluate(void)
 
     VerifyOrExit(mEnabled);
 
+    LogInfo("Evaluating NAT64 prefix");
+
     prefix = GetFavoredPrefix(preference);
-
-#if OPENTHREAD_CONFIG_NAT64_FAVORED_PREFIX_NOTIFICATION_ENABLE
-    if (prefix != mNotifiedFavoredPrefix)
-    {
-        mNotifiedFavoredPrefix = prefix;
-        otPlatBorderRoutingFavoredNat64PrefixChanged(&GetInstance());
-    }
-#endif
-
-    VerifyOrExit(prefix.IsValidNat64(), Unpublish());
 
     error = Get<NetworkData::Leader>().FindPreferredNat64Prefix(netdataPrefixConfig);
 
@@ -2409,11 +2315,11 @@ void RoutingManager::Nat64PrefixManager::Evaluate(void)
     // - The preferred NAT64 prefix in Network Data was published
     //   by this BR.
     // - The preferred NAT64 prefix in Network Data is same as the
-    //   platform-provided prefix.
+    //   discovered infrastructure prefix.
 
     shouldPublish =
         ((error == kErrorNotFound) || (netdataPrefixConfig.mPreference < preference) ||
-         (netdataPrefixConfig.GetPrefix() == mPublishedPrefix) || (netdataPrefixConfig.GetPrefix() == mPlatformPrefix));
+         (netdataPrefixConfig.GetPrefix() == mPublishedPrefix) || (netdataPrefixConfig.GetPrefix() == mInfraIfPrefix));
 
     if (shouldPublish)
     {
@@ -2443,20 +2349,6 @@ void RoutingManager::Nat64PrefixManager::Evaluate(void)
 exit:
     return;
 }
-
-#if OPENTHREAD_CONFIG_NAT64_FAVORED_PREFIX_NOTIFICATION_ENABLE
-void RoutingManager::Nat64PrefixManager::NotifyFavoredPrefix(void)
-{
-    VerifyOrExit(Get<InfraIf>().IsInitialized());
-    VerifyOrExit(mEnabled);
-
-    mNotifiedFavoredPrefix.Clear();
-    Evaluate();
-
-exit:
-    return;
-}
-#endif
 
 void RoutingManager::Nat64PrefixManager::Publish(const Ip6::Prefix &aPrefix, RoutePreference aPreference)
 {
@@ -2526,19 +2418,18 @@ void RoutingManager::Nat64PrefixManager::Discover(void)
     {
         if (error != kErrorNotImplemented)
         {
-            LogWarnOnError(error, "discover infraif NAT64 prefix");
+            LogWarn("Failed to discover infraif NAT64 prefix: %s", ErrorToString(error));
         }
-
         Get<RoutingManager>().ScheduleRoutingPolicyEvaluation(kAfterRandomDelay);
     }
 }
 
-void RoutingManager::Nat64PrefixManager::HandlePlatformDiscoveredPrefix(const Ip6::Prefix &aPrefix)
+void RoutingManager::Nat64PrefixManager::HandleInfraIfDiscoverDone(const Ip6::Prefix &aPrefix)
 {
-    mPlatformPrefix = aPrefix;
+    mInfraIfPrefix = aPrefix;
 
-    LogInfo("Platform Discovered NAT64 prefix: %s",
-            mPlatformPrefix.IsValidNat64() ? mPlatformPrefix.ToString().AsCString() : "none");
+    LogInfo("InfraIf Discovered NAT64 prefix: %s",
+            mInfraIfPrefix.IsValidNat64() ? mInfraIfPrefix.ToString().AsCString() : "none");
     Get<RoutingManager>().ScheduleRoutingPolicyEvaluation(kAfterRandomDelay);
 }
 
@@ -2643,14 +2534,13 @@ void RoutingManager::TxRaInfo::CalculateHash(const RouterAdvert::RxMessage &aRaM
 RoutingManager::PdPrefixManager::PdPrefixManager(Instance &aInstance)
     : InstanceLocator(aInstance)
     , mState(kDhcp6PdStateDisabled)
-    , mEvents(0)
-    , mOnLinkPrefixConflict(false)
-    , mRoutePrefixConflict(false)
     , mNumPlatformPioProcessed(0)
     , mNumPlatformRaReceived(0)
     , mLastPlatformRaTime(0)
     , mTimer(aInstance)
-    , mEventTask(aInstance)
+#if OPENTHREAD_CONFIG_HISTORY_TRACKER_ENABLE
+    , mRecordHistoryTask(aInstance)
+#endif
 {
 }
 
@@ -2665,15 +2555,6 @@ void RoutingManager::PdPrefixManager::SetEnabled(bool aEnabled)
     {
         SetState(kDhcp6PdStateDisabled);
     }
-
-exit:
-    return;
-}
-
-void RoutingManager::PdPrefixManager::Stop(void)
-{
-    VerifyOrExit(mState != kDhcp6PdStateDisabled);
-    SetState(kDhcp6PdStateStopped);
 
 exit:
     return;
@@ -2739,7 +2620,11 @@ void RoutingManager::PdPrefixManager::SetState(State aState)
         break;
     }
 
-    SignalEvent(kEventStateChanged);
+#if OPENTHREAD_CONFIG_HISTORY_TRACKER_ENABLE
+    mRecordHistoryTask.Post();
+#endif
+
+    mStateCallback.InvokeIfSet(MapEnum(mState));
 
 exit:
     return;
@@ -2781,12 +2666,13 @@ void RoutingManager::PdPrefixManager::WithdrawPrefix(void)
     LogInfo("Withdrew DHCPv6 PD prefix %s", mPrefix.GetPrefix().ToString().AsCString());
 
     mPrefix.Clear();
-    mOnLinkPrefixConflict = false;
-    mRoutePrefixConflict  = false;
-
     mTimer.Stop();
 
-    SignalEvent(kEventPdPrefixChanged);
+    Get<RoutingManager>().ScheduleRoutingPolicyEvaluation(kImmediately);
+
+#if OPENTHREAD_CONFIG_HISTORY_TRACKER_ENABLE
+    mRecordHistoryTask.Post();
+#endif
 
 exit:
     return;
@@ -2871,11 +2757,12 @@ void RoutingManager::PdPrefixManager::ApplyFavoredPrefix(const PdPrefix &aFavore
     if (aFavoredPrefix.IsFavoredOver(mPrefix))
     {
         mPrefix = aFavoredPrefix;
-
         LogInfo("DHCPv6 PD prefix set to %s", mPrefix.GetPrefix().ToString().AsCString());
-        CheckConflict(kPdPrefixChanged);
+        Get<RoutingManager>().ScheduleRoutingPolicyEvaluation(kImmediately);
 
-        SignalEvent(kEventPdPrefixChanged);
+#if OPENTHREAD_CONFIG_HISTORY_TRACKER_ENABLE
+        mRecordHistoryTask.Post();
+#endif
     }
 
     if (HasPrefix())
@@ -2926,113 +2813,14 @@ exit:
     return;
 }
 
-void RoutingManager::PdPrefixManager::CheckConflict(ConflictCheckEvent aEvent)
-{
-    // Checks if the delegated PD prefix is also seen as an on-link or
-    // route prefix. This protects against DHCPv6-PD server misbehavior
-    // assigning the same prefix to multiple requesters.
-    //
-    // If a conflict is detected, the delegated PD prefix is no longer
-    // used as OMR prefix, reverting back to using the local OMR
-    // prefix. Once the conflict is resolved, the PD prefix can be
-    // used as OMR prefix again.
-
-    bool hadConflict;
-
-    VerifyOrExit(HasPrefix());
-
-    hadConflict = HasConflict();
-
-    CheckConflictWithOnLinkPrefixes();
-    CheckConflictWithRoutePrefixes(aEvent);
-
-    if (hadConflict != HasConflict())
-    {
-        SignalEvent(kEventConflictStateChanged);
-    }
-
-exit:
-    return;
-}
-
-void RoutingManager::PdPrefixManager::CheckConflictWithOnLinkPrefixes(void)
-{
-    UpdateConflictFlag(mOnLinkPrefixConflict, Get<RxRaTracker>().IsPrefixOnLink(mPrefix.GetPrefix()), "on-link");
-}
-
-void RoutingManager::PdPrefixManager::CheckConflictWithRoutePrefixes(ConflictCheckEvent aEvent)
-{
-    // Conflict detection for route prefixes depends on the triggering
-    // event and the current state.
-    //
-    // If a new PD prefix is assigned (`kPdPrefixChanged`), any matching
-    // route prefix (RIO) is flagged as a conflict.
-    //
-    // If `RxRaTracker` is changed (`kRxRaPrefixTableChanged`), we check
-    // only for conflict resolution:
-    // - If conflicted, we check if the interfering RIO is removed.
-    // - We ignore any new RIO route matches. Once the PD prefix is
-    //   adopted, it is published in Thread Network Data as the OMR
-    //   prefix. Other BRs connected to the same mesh will see this and
-    //   advertise it as a RIO in their emitted RAs to announce
-    //   reachability to the Thread mesh. We must not treat these
-    //   expected advertisements as conflicts.
-
-    switch (aEvent)
-    {
-    case kPdPrefixChanged:
-        break;
-    case kRxRaPrefixTableChanged:
-        VerifyOrExit(mRoutePrefixConflict);
-        break;
-    }
-
-    UpdateConflictFlag(mRoutePrefixConflict, Get<RxRaTracker>().ContainsRoutePrefix(mPrefix.GetPrefix()), "route");
-
-exit:
-    return;
-}
-
-void RoutingManager::PdPrefixManager::UpdateConflictFlag(bool &aConflictFlag, bool aNewFlag, const char *aPrefixType)
-{
-    OT_UNUSED_VARIABLE(aPrefixType);
-
-    VerifyOrExit(aConflictFlag != aNewFlag);
-    aConflictFlag = aNewFlag;
-
-    LogInfo("DHCPv6 PD prefix %s %sconflicts with the advertised %s prefixes",
-            mPrefix.GetPrefix().ToString().AsCString(), aNewFlag ? "" : "no longer ", aPrefixType);
-
-exit:
-    return;
-}
-
-void RoutingManager::PdPrefixManager::SignalEvent(Event aEvent)
-{
-    mEvents |= aEvent;
-    mEventTask.Post();
-}
-
-void RoutingManager::PdPrefixManager::HandleEventTask(void)
-{
-    Events events = mEvents;
-
-    mEvents = 0;
-
-    Get<RoutingManager>().mOmrPrefixManager.HandlePdPrefixManagerEvent();
-
 #if OPENTHREAD_CONFIG_HISTORY_TRACKER_ENABLE
-    if (events & (kEventStateChanged | kEventPdPrefixChanged))
-    {
-        Get<HistoryTracker::Local>().RecordDhcp6Pd(mState, mPrefix.GetPrefix());
-    }
-#endif
 
-    if (events & kEventStateChanged)
-    {
-        mStateCallback.InvokeIfSet(MapEnum(mState));
-    }
+void RoutingManager::PdPrefixManager::HandleRecordHistoryTask(void)
+{
+    Get<HistoryTracker::Local>().RecordDhcp6Pd(mState, mPrefix.GetPrefix());
 }
+
+#endif
 
 bool RoutingManager::PdPrefixManager::PdPrefix::IsValidPdPrefix(void) const
 {
@@ -3071,15 +2859,23 @@ exit:
 
 const char *RoutingManager::PdPrefixManager::StateToString(State aState)
 {
-#define PdPrefixManagerStateMapList(_)   \
-    _(kDhcp6PdStateDisabled, "Disabled") \
-    _(kDhcp6PdStateStopped, "Stopped")   \
-    _(kDhcp6PdStateRunning, "Running")   \
-    _(kDhcp6PdStateIdle, "Idle")
+    static const char *const kStateStrings[] = {
+        "Disabled", // (0) kDisabled
+        "Stopped",  // (1) kStopped
+        "Running",  // (2) kRunning
+        "Idle",     // (3) kIdle
+    };
 
-    DefineEnumStringArray(PdPrefixManagerStateMapList);
+    struct EnumCheck
+    {
+        InitEnumValidatorCounter();
+        ValidateNextEnum(kDhcp6PdStateDisabled);
+        ValidateNextEnum(kDhcp6PdStateStopped);
+        ValidateNextEnum(kDhcp6PdStateRunning);
+        ValidateNextEnum(kDhcp6PdStateIdle);
+    };
 
-    return kStrings[aState];
+    return kStateStrings[aState];
 }
 
 #if !OPENTHREAD_CONFIG_BORDER_ROUTING_DHCP6_PD_CLIENT_ENABLE
@@ -3104,11 +2900,6 @@ extern "C" void otPlatBorderRoutingProcessDhcp6PdPrefix(otInstance              
 #endif // !OPENTHREAD_CONFIG_BORDER_ROUTING_DHCP6_PD_CLIENT_ENABLE
 
 #endif // OPENTHREAD_CONFIG_BORDER_ROUTING_DHCP6_PD_ENABLE
-
-extern "C" OT_TOOL_WEAK void otPlatBorderRoutingFavoredNat64PrefixChanged(otInstance *aInstance)
-{
-    OT_UNUSED_VARIABLE(aInstance);
-}
 
 } // namespace BorderRouter
 

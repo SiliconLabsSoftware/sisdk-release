@@ -506,7 +506,6 @@ void sl_mac_test_send_mac_command(uint8_t macCommandLength,
 
   if (macCommandLength > MAX_IPC_VEC_ARG_CAPACITY) {
     assert(false); // "vector macCommand length exceeds expected maximum
-    return;
   }
 
   memmove(msg.data.test_send_mac_command.request.macCommand, macCommand, sizeof(uint8_t) * macCommandLength);
@@ -514,7 +513,6 @@ void sl_mac_test_send_mac_command(uint8_t macCommandLength,
 
   if (macCommandLength > MAX_IPC_VEC_ARG_CAPACITY) {
     assert(false); // "vector macCommand length exceeds expected maximum
-    return;
   }
 
   memmove(macCommand, msg.data.test_send_mac_command.request.macCommand, sizeof(uint8_t) * macCommandLength);
@@ -749,7 +747,6 @@ void sl_zigbee_test_join_list_add(uint8_t command,
 
   if ((counts * EUI64_SIZE) > MAX_IPC_VEC_ARG_CAPACITY) {
     assert(false); // "vector eui64List length exceeds expected maximum
-    return;
   }
 
   memmove(msg.data.test_join_list_add.request.eui64List, eui64List, sizeof(uint8_t) * (counts * EUI64_SIZE));
@@ -758,7 +755,6 @@ void sl_zigbee_test_join_list_add(uint8_t command,
 
   if ((counts * EUI64_SIZE) > MAX_IPC_VEC_ARG_CAPACITY) {
     assert(false); // "vector eui64List length exceeds expected maximum
-    return;
   }
 
   memmove(eui64List, msg.data.test_join_list_add.request.eui64List, sizeof(uint8_t) * (counts * EUI64_SIZE));
@@ -782,7 +778,6 @@ bool sl_zigbee_test_network_send_command(sl_802154_short_addr_t destination,
 
   if (length > MAX_IPC_VEC_ARG_CAPACITY) {
     assert(false); // "vector commandFrame length exceeds expected maximum
-    return msg.data.test_network_send_command.response.result;
   }
 
   memmove(msg.data.test_network_send_command.request.commandFrame, commandFrame, sizeof(uint8_t) * length);
@@ -797,7 +792,6 @@ bool sl_zigbee_test_network_send_command(sl_802154_short_addr_t destination,
 
   if (length > MAX_IPC_VEC_ARG_CAPACITY) {
     assert(false); // "vector commandFrame length exceeds expected maximum
-    return msg.data.test_network_send_command.response.result;
   }
 
   memmove(commandFrame, msg.data.test_network_send_command.request.commandFrame, sizeof(uint8_t) * length);
@@ -997,7 +991,6 @@ void sl_zigbee_test_send_route_error_payload(sl_802154_short_addr_t destination,
 
   if (payload_len > MAX_IPC_VEC_ARG_CAPACITY) {
     assert(false); // "vector payload length exceeds expected maximum
-    return;
   }
 
   memmove(msg.data.test_send_route_error_payload.request.payload, payload, sizeof(uint8_t) * payload_len);
@@ -1006,7 +999,6 @@ void sl_zigbee_test_send_route_error_payload(sl_802154_short_addr_t destination,
 
   if (payload_len > MAX_IPC_VEC_ARG_CAPACITY) {
     assert(false); // "vector payload length exceeds expected maximum
-    return;
   }
 
   memmove(payload, msg.data.test_send_route_error_payload.request.payload, sizeof(uint8_t) * payload_len);
@@ -1025,7 +1017,6 @@ void sl_zigbee_test_send_route_error_payload_no_network_encryption(sl_802154_sho
 
   if (payload_len > MAX_IPC_VEC_ARG_CAPACITY) {
     assert(false); // "vector payload length exceeds expected maximum
-    return;
   }
 
   memmove(msg.data.test_send_route_error_payload_no_network_encryption.request.payload, payload, sizeof(uint8_t) * payload_len);
@@ -1034,7 +1025,6 @@ void sl_zigbee_test_send_route_error_payload_no_network_encryption(sl_802154_sho
 
   if (payload_len > MAX_IPC_VEC_ARG_CAPACITY) {
     assert(false); // "vector payload length exceeds expected maximum
-    return;
   }
 
   memmove(payload, msg.data.test_send_route_error_payload_no_network_encryption.request.payload, sizeof(uint8_t) * payload_len);
@@ -1122,7 +1112,6 @@ sl_status_t sl_zigbee_test_zdo_generate_clear_all_bindings_req(sl_802154_short_a
 
   if ((counts * EUI64_SIZE) > MAX_IPC_VEC_ARG_CAPACITY) {
     assert(false); // "vector eui64_list length exceeds expected maximum
-    return msg.data.test_zdo_generate_clear_all_bindings_req.response.result;
   }
 
   memmove(msg.data.test_zdo_generate_clear_all_bindings_req.request.eui64_list, eui64_list, sizeof(uint8_t) * (counts * EUI64_SIZE));
@@ -1131,7 +1120,6 @@ sl_status_t sl_zigbee_test_zdo_generate_clear_all_bindings_req(sl_802154_short_a
 
   if ((counts * EUI64_SIZE) > MAX_IPC_VEC_ARG_CAPACITY) {
     assert(false); // "vector eui64_list length exceeds expected maximum
-    return msg.data.test_zdo_generate_clear_all_bindings_req.response.result;
   }
 
   memmove(eui64_list, msg.data.test_zdo_generate_clear_all_bindings_req.request.eui64_list, sizeof(uint8_t) * (counts * EUI64_SIZE));
@@ -1170,7 +1158,6 @@ sl_status_t sl_zigbee_test_zdo_generate_security_decommission_req(sl_802154_shor
 
   if ((counts * EUI64_SIZE) > MAX_IPC_VEC_ARG_CAPACITY) {
     assert(false); // "vector eui64_list length exceeds expected maximum
-    return msg.data.test_zdo_generate_security_decommission_req.response.result;
   }
 
   memmove(msg.data.test_zdo_generate_security_decommission_req.request.eui64_list, eui64_list, sizeof(uint8_t) * (counts * EUI64_SIZE));
@@ -1179,7 +1166,6 @@ sl_status_t sl_zigbee_test_zdo_generate_security_decommission_req(sl_802154_shor
 
   if ((counts * EUI64_SIZE) > MAX_IPC_VEC_ARG_CAPACITY) {
     assert(false); // "vector eui64_list length exceeds expected maximum
-    return msg.data.test_zdo_generate_security_decommission_req.response.result;
   }
 
   memmove(eui64_list, msg.data.test_zdo_generate_security_decommission_req.request.eui64_list, sizeof(uint8_t) * (counts * EUI64_SIZE));

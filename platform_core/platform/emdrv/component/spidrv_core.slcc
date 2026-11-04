@@ -33,7 +33,7 @@ requires:
   - device_has_eusart
 - name: sleeptimer
 - name: ecode
-- name: dma_channel
+- name: dmadrv
 - name: enum
 - name: slist
 - name: component_catalog

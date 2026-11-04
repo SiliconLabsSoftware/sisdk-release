@@ -107,7 +107,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 
     Node &node = nexus.CreateNode();
 
-    SuccessOrQuit(node.GetInstance().SetLogLevel(kLogLevelInfo));
+    node.GetInstance().SetLogLevel(kLogLevelInfo);
 
     otCliInit(&node.GetInstance(), CliOutput, nullptr);
 

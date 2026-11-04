@@ -45,13 +45,14 @@
   @param[in]     low           lower bound
   @param[in]     high          higher bound
   @param[in]     numSamples    number of samples to clip
+  @return        none
  */
 
 #if defined(ARM_MATH_MVE_FLOAT16) && !defined(ARM_MATH_AUTOVECTORIZE)
 
 #include "arm_helium_utils.h"
 
-ARM_DSP_ATTRIBUTE void arm_clip_f16(const float16_t * pSrc, 
+void arm_clip_f16(const float16_t * pSrc, 
   float16_t * pDst, 
   float16_t low, 
   float16_t high, 
@@ -114,7 +115,7 @@ ARM_DSP_ATTRIBUTE void arm_clip_f16(const float16_t * pSrc,
 
 #if defined(ARM_FLOAT16_SUPPORTED)
 
-ARM_DSP_ATTRIBUTE void arm_clip_f16(const float16_t * pSrc, 
+void arm_clip_f16(const float16_t * pSrc, 
   float16_t * pDst, 
   float16_t low, 
   float16_t high, 

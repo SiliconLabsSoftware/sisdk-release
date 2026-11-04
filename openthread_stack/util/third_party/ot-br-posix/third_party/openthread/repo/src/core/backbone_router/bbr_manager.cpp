@@ -122,16 +122,16 @@ void Manager::HandleTimer(void)
 }
 
 #if OPENTHREAD_CONFIG_BACKBONE_ROUTER_MULTICAST_ROUTING_ENABLE
-template <> void Manager::HandleTmf<kUriMlr>(Coap::Msg &aMsg)
+template <> void Manager::HandleTmf<kUriMlr>(Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
     VerifyOrExit(Get<Local>().IsEnabled());
-    HandleMulticastListenerRegistration(aMsg);
+    HandleMulticastListenerRegistration(aMessage, aMessageInfo);
 
 exit:
     return;
 }
 
-void Manager::HandleMulticastListenerRegistration(const Coap::Msg &aMsg)
+void Manager::HandleMulticastListenerRegistration(const Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
     Error     error     = kErrorNone;
     bool      isPrimary = Get<Local>().IsPrimary();
@@ -140,7 +140,7 @@ void Manager::HandleMulticastListenerRegistration(const Coap::Msg &aMsg)
 
     OffsetRange  offsetRange;
     Ip6::Address address;
-    Ip6::Address addresses[kMlrMaxIp6Addresses];
+    Ip6::Address addresses[Ip6AddressesTlv::kMaxAddresses];
     uint8_t      failedAddressNum  = 0;
     uint8_t      successAddressNum = 0;
     TimeMilli    expireTime;
@@ -149,37 +149,22 @@ void Manager::HandleMulticastListenerRegistration(const Coap::Msg &aMsg)
     bool         hasCommissionerSessionIdTlv = false;
     bool         processTimeoutTlv           = false;
 
-    VerifyOrExit(aMsg.IsConfirmable(), error = kErrorParse);
-
-    VerifyOrExit(isPrimary, status = kMlrBbrNotPrimary);
-
-    VerifyOrExit(Tlv::FindTlvValueOffsetRange(aMsg.mMessage, Ip6AddressesTlv::kType, offsetRange) == kErrorNone,
-                 error = kErrorParse);
-    VerifyOrExit(offsetRange.GetLength() % sizeof(Ip6::Address) == 0, status = kMlrGeneralFailure);
-    VerifyOrExit(offsetRange.GetLength() / sizeof(Ip6::Address) <= kMlrMaxIp6Addresses, status = kMlrGeneralFailure);
+    VerifyOrExit(aMessage.IsConfirmablePostRequest(), error = kErrorParse);
 
 #if OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
-    // Required by Test Specification 5.10.22 MATN-TC-26, only for certification purpose
+    // Required by Test Specification 5.10.22 DUA-TC-26, only for certification purpose
     if (mMlrResponseIsSpecified)
     {
         mMlrResponseIsSpecified = false;
-        status                  = mMlrResponseStatus;
-
-        if (status != kMlrSuccess)
-        {
-            while (!offsetRange.IsEmpty())
-            {
-                IgnoreError(aMsg.mMessage.Read(offsetRange, address));
-                offsetRange.AdvanceOffset(sizeof(Ip6::Address));
-                addresses[failedAddressNum++] = address;
-            }
-        }
-
-        ExitNow();
+        ExitNow(status = mMlrResponseStatus);
     }
 #endif
 
-    if (Tlv::Find<ThreadCommissionerSessionIdTlv>(aMsg.mMessage, commissionerSessionId) == kErrorNone)
+    VerifyOrExit(isPrimary, status = kMlrBbrNotPrimary);
+
+    // TODO: (MLR) send configured MLR response for Reference Device
+
+    if (Tlv::Find<ThreadCommissionerSessionIdTlv>(aMessage, commissionerSessionId) == kErrorNone)
     {
         uint16_t localSessionId;
 
@@ -190,8 +175,13 @@ void Manager::HandleMulticastListenerRegistration(const Coap::Msg &aMsg)
         hasCommissionerSessionIdTlv = true;
     }
 
-    processTimeoutTlv =
-        hasCommissionerSessionIdTlv && (Tlv::Find<ThreadTimeoutTlv>(aMsg.mMessage, timeout) == kErrorNone);
+    processTimeoutTlv = hasCommissionerSessionIdTlv && (Tlv::Find<ThreadTimeoutTlv>(aMessage, timeout) == kErrorNone);
+
+    VerifyOrExit(Tlv::FindTlvValueOffsetRange(aMessage, Ip6AddressesTlv::kIp6Addresses, offsetRange) == kErrorNone,
+                 error = kErrorParse);
+    VerifyOrExit(offsetRange.GetLength() % sizeof(Ip6::Address) == 0, status = kMlrGeneralFailure);
+    VerifyOrExit(offsetRange.GetLength() / sizeof(Ip6::Address) <= Ip6AddressesTlv::kMaxAddresses,
+                 status = kMlrGeneralFailure);
 
     if (!processTimeoutTlv)
     {
@@ -220,7 +210,7 @@ void Manager::HandleMulticastListenerRegistration(const Coap::Msg &aMsg)
 
     while (!offsetRange.IsEmpty())
     {
-        IgnoreError(aMsg.mMessage.Read(offsetRange, address));
+        IgnoreError(aMessage.Read(offsetRange, address));
         offsetRange.AdvanceOffset(sizeof(Ip6::Address));
 
         if (timeout == 0)
@@ -228,7 +218,7 @@ void Manager::HandleMulticastListenerRegistration(const Coap::Msg &aMsg)
             mMulticastListenersTable.Remove(address);
 
             // Put successfully de-registered addresses at the end of `addresses`.
-            addresses[kMlrMaxIp6Addresses - (++successAddressNum)] = address;
+            addresses[Ip6AddressesTlv::kMaxAddresses - (++successAddressNum)] = address;
         }
         else
         {
@@ -262,7 +252,7 @@ void Manager::HandleMulticastListenerRegistration(const Coap::Msg &aMsg)
             else
             {
                 // Put successfully registered addresses at the end of `addresses`.
-                addresses[kMlrMaxIp6Addresses - (++successAddressNum)] = address;
+                addresses[Ip6AddressesTlv::kMaxAddresses - (++successAddressNum)] = address;
             }
         }
     }
@@ -270,44 +260,45 @@ void Manager::HandleMulticastListenerRegistration(const Coap::Msg &aMsg)
 exit:
     if (error == kErrorNone)
     {
-        SendMulticastListenerRegistrationResponse(aMsg, status, addresses, failedAddressNum);
+        SendMulticastListenerRegistrationResponse(aMessage, aMessageInfo, status, addresses, failedAddressNum);
     }
 
     if (successAddressNum > 0)
     {
-        SendBackboneMulticastListenerRegistration(&addresses[kMlrMaxIp6Addresses - successAddressNum],
+        SendBackboneMulticastListenerRegistration(&addresses[Ip6AddressesTlv::kMaxAddresses - successAddressNum],
                                                   successAddressNum, timeout);
     }
 }
 
-void Manager::SendMulticastListenerRegistrationResponse(const Coap::Msg &aMsg,
-                                                        MlrStatus        aStatus,
-                                                        Ip6::Address    *aFailedAddresses,
-                                                        uint8_t          aFailedAddressNum)
+void Manager::SendMulticastListenerRegistrationResponse(const Coap::Message    &aMessage,
+                                                        const Ip6::MessageInfo &aMessageInfo,
+                                                        MlrStatus               aStatus,
+                                                        Ip6::Address           *aFailedAddresses,
+                                                        uint8_t                 aFailedAddressNum)
 {
     Error          error = kErrorNone;
     Coap::Message *message;
 
-    message = Get<Tmf::Agent>().AllocateAndInitResponseFor(aMsg.mMessage);
+    message = Get<Tmf::Agent>().NewResponseMessage(aMessage);
     VerifyOrExit(message != nullptr, error = kErrorNoBufs);
 
     SuccessOrExit(Tlv::Append<ThreadStatusTlv>(*message, aStatus));
 
     if (aFailedAddressNum > 0)
     {
-        Tlv::Bookmark tlvBookmark;
+        Ip6AddressesTlv addressesTlv;
 
-        SuccessOrExit(error = Tlv::StartTlv(*message, Ip6AddressesTlv::kType, tlvBookmark));
+        addressesTlv.Init();
+        addressesTlv.SetLength(sizeof(Ip6::Address) * aFailedAddressNum);
+        SuccessOrExit(error = message->Append(addressesTlv));
 
         for (uint8_t i = 0; i < aFailedAddressNum; i++)
         {
             SuccessOrExit(error = message->Append(aFailedAddresses[i]));
         }
-
-        SuccessOrExit(error = Tlv::EndTlv(*message, tlvBookmark));
     }
 
-    SuccessOrExit(error = Get<Tmf::Agent>().SendMessage(*message, aMsg.mMessageInfo));
+    SuccessOrExit(error = Get<Tmf::Agent>().SendMessage(*message, aMessageInfo));
 
 exit:
     FreeMessageOnError(message, error);
@@ -321,17 +312,18 @@ void Manager::SendBackboneMulticastListenerRegistration(const Ip6::Address *aAdd
     Error             error   = kErrorNone;
     Coap::Message    *message = nullptr;
     Ip6::MessageInfo  messageInfo;
-    Tlv::Bookmark     tlvBookmark;
+    Ip6AddressesTlv   addressesTlv;
     BackboneTmfAgent &backboneTmf = Get<BackboneRouter::BackboneTmfAgent>();
 
-    OT_ASSERT(aAddressNum >= kMlrMinIp6Addresses && aAddressNum <= kMlrMaxIp6Addresses);
+    OT_ASSERT(aAddressNum >= Ip6AddressesTlv::kMinAddresses && aAddressNum <= Ip6AddressesTlv::kMaxAddresses);
 
-    message = backboneTmf.AllocateAndInitNonConfirmablePostMessage(kUriBackboneMlr);
+    message = backboneTmf.NewNonConfirmablePostMessage(kUriBackboneMlr);
     VerifyOrExit(message != nullptr, error = kErrorNoBufs);
 
-    SuccessOrExit(error = Tlv::StartTlv(*message, Ip6AddressesTlv::kType, tlvBookmark));
+    addressesTlv.Init();
+    addressesTlv.SetLength(sizeof(Ip6::Address) * aAddressNum);
+    SuccessOrExit(error = message->Append(addressesTlv));
     SuccessOrExit(error = message->AppendBytes(aAddresses, sizeof(Ip6::Address) * aAddressNum));
-    SuccessOrExit(error = Tlv::EndTlv(*message, tlvBookmark));
 
     SuccessOrExit(error = Tlv::Append<ThreadTimeoutTlv>(*message, aTimeout));
 
@@ -351,16 +343,17 @@ exit:
 
 #if OPENTHREAD_CONFIG_BACKBONE_ROUTER_DUA_NDPROXYING_ENABLE
 
-template <> void Manager::HandleTmf<kUriDuaRegistrationRequest>(Coap::Msg &aMsg)
+template <>
+void Manager::HandleTmf<kUriDuaRegistrationRequest>(Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
     VerifyOrExit(Get<Local>().IsEnabled());
-    HandleDuaRegistration(aMsg);
+    HandleDuaRegistration(aMessage, aMessageInfo);
 
 exit:
     return;
 }
 
-void Manager::HandleDuaRegistration(const Coap::Msg &aMsg)
+void Manager::HandleDuaRegistration(const Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
     Error                    error     = kErrorNone;
     DuaStatus                status    = kDuaSuccess;
@@ -373,11 +366,11 @@ void Manager::HandleDuaRegistration(const Coap::Msg &aMsg)
     Coap::Code duaRespCoapCode = Coap::kCodeEmpty;
 #endif
 
-    VerifyOrExit(aMsg.mMessageInfo.GetPeerAddr().GetIid().IsRoutingLocator(), error = kErrorDrop);
-    VerifyOrExit(aMsg.IsConfirmable(), error = kErrorParse);
+    VerifyOrExit(aMessageInfo.GetPeerAddr().GetIid().IsRoutingLocator(), error = kErrorDrop);
+    VerifyOrExit(aMessage.IsConfirmablePostRequest(), error = kErrorParse);
 
-    SuccessOrExit(error = Tlv::Find<ThreadTargetTlv>(aMsg.mMessage, target));
-    SuccessOrExit(error = Tlv::Find<ThreadMeshLocalEidTlv>(aMsg.mMessage, meshLocalIid));
+    SuccessOrExit(error = Tlv::Find<ThreadTargetTlv>(aMessage, target));
+    SuccessOrExit(error = Tlv::Find<ThreadMeshLocalEidTlv>(aMessage, meshLocalIid));
 
 #if OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
     if (mDuaResponseIsSpecified && (mDuaResponseTargetMlIid.IsUnspecified() || mDuaResponseTargetMlIid == meshLocalIid))
@@ -399,10 +392,9 @@ void Manager::HandleDuaRegistration(const Coap::Msg &aMsg)
     VerifyOrExit(Get<Leader>().HasDomainPrefix(), status = kDuaGeneralFailure);
     VerifyOrExit(Get<Leader>().IsDomainUnicast(target), status = kDuaInvalid);
 
-    hasLastTransactionTime =
-        (Tlv::Find<ThreadLastTransactionTimeTlv>(aMsg.mMessage, lastTransactionTime) == kErrorNone);
+    hasLastTransactionTime = (Tlv::Find<ThreadLastTransactionTimeTlv>(aMessage, lastTransactionTime) == kErrorNone);
 
-    switch (mNdProxyTable.Register(target.GetIid(), meshLocalIid, aMsg.mMessageInfo.GetPeerAddr().GetIid().GetLocator(),
+    switch (mNdProxyTable.Register(target.GetIid(), meshLocalIid, aMessageInfo.GetPeerAddr().GetIid().GetLocator(),
                                    hasLastTransactionTime ? &lastTransactionTime : nullptr))
     {
     case kErrorNone:
@@ -428,28 +420,31 @@ exit:
 #if OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
         if (duaRespCoapCode != Coap::kCodeEmpty)
         {
-            IgnoreError(Get<Tmf::Agent>().SendAckResponse(aMsg, duaRespCoapCode));
+            IgnoreError(Get<Tmf::Agent>().SendEmptyAck(aMessage, aMessageInfo, duaRespCoapCode));
         }
         else
 #endif
         {
-            SendDuaRegistrationResponse(aMsg, target, status);
+            SendDuaRegistrationResponse(aMessage, aMessageInfo, target, status);
         }
     }
 }
 
-void Manager::SendDuaRegistrationResponse(const Coap::Msg &aMsg, const Ip6::Address &aTarget, DuaStatus aStatus)
+void Manager::SendDuaRegistrationResponse(const Coap::Message    &aMessage,
+                                          const Ip6::MessageInfo &aMessageInfo,
+                                          const Ip6::Address     &aTarget,
+                                          DuaStatus               aStatus)
 {
     Error          error = kErrorNone;
     Coap::Message *message;
 
-    message = Get<Tmf::Agent>().AllocateAndInitResponseFor(aMsg.mMessage);
+    message = Get<Tmf::Agent>().NewResponseMessage(aMessage);
     VerifyOrExit(message != nullptr, error = kErrorNoBufs);
 
     SuccessOrExit(Tlv::Append<ThreadStatusTlv>(*message, aStatus));
     SuccessOrExit(Tlv::Append<ThreadTargetTlv>(*message, aTarget));
 
-    SuccessOrExit(error = Get<Tmf::Agent>().SendMessage(*message, aMsg.mMessageInfo));
+    SuccessOrExit(error = Get<Tmf::Agent>().SendMessage(*message, aMessageInfo));
 
 exit:
     FreeMessageOnError(message, error);
@@ -516,7 +511,7 @@ Error Manager::SendBackboneQuery(const Ip6::Address &aDua, uint16_t aRloc16)
 
     VerifyOrExit(Get<Local>().IsPrimary(), error = kErrorInvalidState);
 
-    message = mBackboneTmfAgent.AllocateAndInitPriorityNonConfirmablePostMessage(kUriBackboneQuery);
+    message = mBackboneTmfAgent.NewPriorityNonConfirmablePostMessage(kUriBackboneQuery);
     VerifyOrExit(message != nullptr, error = kErrorNoBufs);
 
     SuccessOrExit(error = Tlv::Append<ThreadTargetTlv>(*message, aDua));
@@ -540,36 +535,36 @@ exit:
     return error;
 }
 
-template <> void Manager::HandleTmf<kUriBackboneQuery>(Coap::Msg &aMsg)
+template <> void Manager::HandleTmf<kUriBackboneQuery>(Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
     Error                  error = kErrorNone;
     Ip6::Address           dua;
     uint16_t               rloc16 = Mle::kInvalidRloc16;
     NdProxyTable::NdProxy *ndProxy;
 
-    VerifyOrExit(aMsg.mMessageInfo.IsHostInterface(), error = kErrorDrop);
+    VerifyOrExit(aMessageInfo.IsHostInterface(), error = kErrorDrop);
 
     VerifyOrExit(Get<Local>().IsPrimary(), error = kErrorInvalidState);
-    VerifyOrExit(aMsg.IsNonConfirmable(), error = kErrorParse);
+    VerifyOrExit(aMessage.IsNonConfirmablePostRequest(), error = kErrorParse);
 
-    SuccessOrExit(error = Tlv::Find<ThreadTargetTlv>(aMsg.mMessage, dua));
+    SuccessOrExit(error = Tlv::Find<ThreadTargetTlv>(aMessage, dua));
 
-    error = Tlv::Find<ThreadRloc16Tlv>(aMsg.mMessage, rloc16);
+    error = Tlv::Find<ThreadRloc16Tlv>(aMessage, rloc16);
     VerifyOrExit(error == kErrorNone || error == kErrorNotFound);
 
-    LogInfo("Received BB.qry from %s for %s (rloc16=%04x)", aMsg.mMessageInfo.GetPeerAddr().ToString().AsCString(),
+    LogInfo("Received BB.qry from %s for %s (rloc16=%04x)", aMessageInfo.GetPeerAddr().ToString().AsCString(),
             dua.ToString().AsCString(), rloc16);
 
     ndProxy = mNdProxyTable.ResolveDua(dua);
     VerifyOrExit(ndProxy != nullptr && !ndProxy->GetDadFlag(), error = kErrorNotFound);
 
-    error = SendBackboneAnswer(aMsg.mMessageInfo, dua, rloc16, *ndProxy);
+    error = SendBackboneAnswer(aMessageInfo, dua, rloc16, *ndProxy);
 
 exit:
     LogInfo("HandleBackboneQuery: %s", ErrorToString(error));
 }
 
-template <> void Manager::HandleTmf<kUriBackboneAnswer>(Coap::Msg &aMsg)
+template <> void Manager::HandleTmf<kUriBackboneAnswer>(Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
     Error                    error = kErrorNone;
     bool                     proactive;
@@ -579,18 +574,19 @@ template <> void Manager::HandleTmf<kUriBackboneAnswer>(Coap::Msg &aMsg)
     uint32_t                 timeSinceLastTransaction;
     uint16_t                 srcRloc16 = Mle::kInvalidRloc16;
 
-    VerifyOrExit(aMsg.mMessageInfo.IsHostInterface(), error = kErrorDrop);
+    VerifyOrExit(aMessageInfo.IsHostInterface(), error = kErrorDrop);
 
     VerifyOrExit(Get<Local>().IsPrimary(), error = kErrorInvalidState);
+    VerifyOrExit(aMessage.IsPostRequest(), error = kErrorParse);
 
-    proactive = !aMsg.IsConfirmable();
+    proactive = !aMessage.IsConfirmable();
 
-    SuccessOrExit(error = Tlv::Find<ThreadTargetTlv>(aMsg.mMessage, dua));
-    SuccessOrExit(error = Tlv::Find<ThreadMeshLocalEidTlv>(aMsg.mMessage, meshLocalIid));
-    SuccessOrExit(error = Tlv::Find<ThreadLastTransactionTimeTlv>(aMsg.mMessage, timeSinceLastTransaction));
-    SuccessOrExit(error = Tlv::FindTlvValueOffsetRange(aMsg.mMessage, ThreadTlv::kNetworkName, offsetRange));
+    SuccessOrExit(error = Tlv::Find<ThreadTargetTlv>(aMessage, dua));
+    SuccessOrExit(error = Tlv::Find<ThreadMeshLocalEidTlv>(aMessage, meshLocalIid));
+    SuccessOrExit(error = Tlv::Find<ThreadLastTransactionTimeTlv>(aMessage, timeSinceLastTransaction));
+    SuccessOrExit(error = Tlv::FindTlvValueOffsetRange(aMessage, ThreadTlv::kNetworkName, offsetRange));
 
-    error = Tlv::Find<ThreadRloc16Tlv>(aMsg.mMessage, srcRloc16);
+    error = Tlv::Find<ThreadRloc16Tlv>(aMessage, srcRloc16);
     VerifyOrExit(error == kErrorNone || error == kErrorNotFound);
 
     if (proactive)
@@ -606,7 +602,7 @@ template <> void Manager::HandleTmf<kUriBackboneAnswer>(Coap::Msg &aMsg)
         HandleExtendedBackboneAnswer(dua, meshLocalIid, timeSinceLastTransaction, srcRloc16);
     }
 
-    SuccessOrExit(error = mBackboneTmfAgent.SendAckResponse(aMsg));
+    SuccessOrExit(error = mBackboneTmfAgent.SendEmptyAck(aMessage, aMessageInfo));
 
 exit:
     LogInfo("HandleBackboneAnswer: %s", ErrorToString(error));
@@ -638,9 +634,13 @@ Error Manager::SendBackboneAnswer(const Ip6::Address             &aDstAddr,
     Error            error   = kErrorNone;
     Coap::Message   *message = nullptr;
     Ip6::MessageInfo messageInfo;
+    bool             proactive = aDstAddr.IsMulticast();
 
-    message = mBackboneTmfAgent.AllocateAndInitPriorityPostMessageTo(kUriBackboneAnswer, aDstAddr);
-    VerifyOrExit(message != nullptr, error = kErrorNoBufs);
+    VerifyOrExit((message = mBackboneTmfAgent.NewPriorityMessage()) != nullptr, error = kErrorNoBufs);
+
+    SuccessOrExit(error = message->Init(proactive ? Coap::kTypeNonConfirmable : Coap::kTypeConfirmable, Coap::kCodePost,
+                                        kUriBackboneAnswer));
+    SuccessOrExit(error = message->SetPayloadMarker());
 
     SuccessOrExit(error = Tlv::Append<ThreadTargetTlv>(*message, aDua));
 
@@ -649,7 +649,7 @@ Error Manager::SendBackboneAnswer(const Ip6::Address             &aDstAddr,
     SuccessOrExit(error = Tlv::Append<ThreadLastTransactionTimeTlv>(*message, aTimeSinceLastTransaction));
 
     SuccessOrExit(error = Tlv::Append<ThreadNetworkNameTlv>(
-                      *message, Get<MeshCoP::NetworkIdentity>().GetNetworkName().GetAsCString()));
+                      *message, Get<MeshCoP::NetworkNameManager>().GetNetworkName().GetAsCString()));
 
     if (aSrcRloc16 != Mle::kInvalidRloc16)
     {
@@ -665,8 +665,8 @@ Error Manager::SendBackboneAnswer(const Ip6::Address             &aDstAddr,
     error = mBackboneTmfAgent.SendMessage(*message, messageInfo);
 
 exit:
-    LogInfo("Send %s for %s (rloc16=%04x): %s", aDstAddr.IsMulticast() ? "PRO_BB.ntf" : "BB.ans",
-            aDua.ToString().AsCString(), aSrcRloc16, ErrorToString(error));
+    LogInfo("Send %s for %s (rloc16=%04x): %s", proactive ? "PRO_BB.ntf" : "BB.ans", aDua.ToString().AsCString(),
+            aSrcRloc16, ErrorToString(error));
 
     FreeMessageOnError(message, error);
     return error;
@@ -689,7 +689,7 @@ void Manager::HandleDadBackboneAnswer(const Ip6::Address &aDua, const Ip6::Inter
         Ip6::Address dest;
 
         dest.SetToRoutingLocator(Get<Mle::Mle>().GetMeshLocalPrefix(), ndProxy->GetRloc16());
-        Get<AddressResolver>().SendAddressError(aDua, aMeshLocalIid, dest);
+        Get<AddressResolver>().SendAddressError(aDua, aMeshLocalIid, &dest);
     }
 
     ot::BackboneRouter::NdProxyTable::NotifyDadComplete(*ndProxy, duplicate);
@@ -742,7 +742,7 @@ void Manager::HandleProactiveBackboneNotification(const Ip6::Address            
     {
         // Duplicated address detected, send ADDR_ERR.ntf to ff03::2 in the Thread network
         BackboneRouter::NdProxyTable::Erase(*ndProxy);
-        Get<AddressResolver>().SendAddressError(aDua, aMeshLocalIid, Ip6::Address::GetRealmLocalAllRoutersMulticast());
+        Get<AddressResolver>().SendAddressError(aDua, aMeshLocalIid, nullptr);
     }
 
 exit:

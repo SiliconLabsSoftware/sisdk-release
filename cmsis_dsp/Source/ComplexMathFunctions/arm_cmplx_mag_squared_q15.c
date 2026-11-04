@@ -42,6 +42,7 @@
   @param[in]     pSrc        points to input vector
   @param[out]    pDst        points to output vector
   @param[in]     numSamples  number of samples in each vector
+  @return        none
 
   @par           Scaling and Overflow Behavior
                    The function implements 1.15 by 1.15 multiplications and finally output is converted into 3.13 format.
@@ -49,7 +50,7 @@
 
 #if defined(ARM_MATH_MVEI) && !defined(ARM_MATH_AUTOVECTORIZE)
 
-ARM_DSP_ATTRIBUTE void arm_cmplx_mag_squared_q15(
+void arm_cmplx_mag_squared_q15(
   const q15_t * pSrc,
         q15_t * pDst,
         uint32_t numSamples)
@@ -105,7 +106,7 @@ ARM_DSP_ATTRIBUTE void arm_cmplx_mag_squared_q15(
 }
 
 #else
-ARM_DSP_ATTRIBUTE void arm_cmplx_mag_squared_q15(
+void arm_cmplx_mag_squared_q15(
   const q15_t * pSrc,
         q15_t * pDst,
         uint32_t numSamples)

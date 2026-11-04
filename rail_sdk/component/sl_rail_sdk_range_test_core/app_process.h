@@ -60,7 +60,8 @@ typedef enum {
 //                          Public Function Declarations
 // -----------------------------------------------------------------------------
 /*******************************************************************************
- * Application state machine, called infinitely
+ * The function is used for Application logic.
+ * @brief Application state machine, called infinitely
  ******************************************************************************/
 void app_process_action(void);
 

@@ -52,68 +52,35 @@ namespace Ip6 {
 // "ff03::fc"
 const otNetifMulticastAddress Netif::kRealmLocalAllMplForwardersMulticastAddress = {
     {{{0xff, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xfc}}},
-    nullptr,
-    kOriginThread,
-    0};
+    nullptr};
 
 // "ff03::01"
 const otNetifMulticastAddress Netif::kRealmLocalAllNodesMulticastAddress = {
     {{{0xff, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01}}},
-    &Netif::kRealmLocalAllMplForwardersMulticastAddress,
-    Netif::kOriginThread,
-    0};
+    &Netif::kRealmLocalAllMplForwardersMulticastAddress};
 
 // "ff02::01"
 const otNetifMulticastAddress Netif::kLinkLocalAllNodesMulticastAddress = {
     {{{0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01}}},
-    &Netif::kRealmLocalAllNodesMulticastAddress,
-    Netif::kOriginThread,
-    0};
+    &Netif::kRealmLocalAllNodesMulticastAddress};
 
 // "ff03::02"
 const otNetifMulticastAddress Netif::kRealmLocalAllRoutersMulticastAddress = {
     {{{0xff, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02}}},
-    &Netif::kLinkLocalAllNodesMulticastAddress,
-    Netif::kOriginThread,
-    0};
+    &Netif::kLinkLocalAllNodesMulticastAddress};
 
 // "ff02::02"
 const otNetifMulticastAddress Netif::kLinkLocalAllRoutersMulticastAddress = {
     {{{0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02}}},
-    &Netif::kRealmLocalAllRoutersMulticastAddress,
-    Netif::kOriginThread,
-    0};
+    &Netif::kRealmLocalAllRoutersMulticastAddress};
 
 //---------------------------------------------------------------------------------------------------------------------
 // Netif
 
 Netif::Netif(Instance &aInstance)
     : InstanceLocator(aInstance)
-#if OPENTHREAD_CONFIG_IP6_INIT_EXT_ADDR_POOL_ENABLE
-    , mInitialized(false)
-#endif
 {
 }
-
-#if OPENTHREAD_CONFIG_IP6_INIT_EXT_ADDR_POOL_ENABLE
-
-Error Netif::Init(UnicastAddress   *aUnicastAddrPool,
-                  uint16_t          aUnicastAddrPoolSize,
-                  MulticastAddress *aMulticastAddrPool,
-                  uint16_t          aMulticastAddrPoolSize)
-{
-    Error error = kErrorNone;
-
-    VerifyOrExit(!mInitialized, error = kErrorAlready);
-    mInitialized = true;
-    SuccessOrExit(error = mExtUnicastAddressPool.Init(aUnicastAddrPool, aUnicastAddrPoolSize));
-    SuccessOrExit(error = mExtMulticastAddressPool.Init(aMulticastAddrPool, aMulticastAddrPoolSize));
-
-exit:
-    return error;
-}
-
-#endif // OPENTHREAD_CONFIG_IP6_INIT_EXT_ADDR_POOL_ENABLE
 
 bool Netif::IsMulticastSubscribed(const Address &aAddress) const
 {
@@ -263,15 +230,15 @@ exit:
     return;
 }
 
-void Netif::SignalMulticastAddressChange(AddressEvent aEvent, const MulticastAddress &aAddress)
+void Netif::SignalMulticastAddressChange(AddressEvent aEvent, const MulticastAddress &aAddress, AddressOrigin aOrigin)
 {
     Get<Notifier>().Signal(aEvent == kAddressAdded ? kEventIp6MulticastSubscribed : kEventIp6MulticastUnsubscribed);
 
 #if OPENTHREAD_CONFIG_HISTORY_TRACKER_ENABLE
-    Get<HistoryTracker::Local>().RecordAddressEvent(aEvent, aAddress);
+    Get<HistoryTracker::Local>().RecordAddressEvent(aEvent, aAddress, aOrigin);
 #endif
 
-    if ((aAddress.GetOrigin() == kOriginThread) && mAddressCallback.IsSet())
+    if ((aOrigin == kOriginThread) && mAddressCallback.IsSet())
     {
         AddressInfo info;
 
@@ -294,14 +261,19 @@ void Netif::SignalMulticastAddressesChange(AddressEvent            aEvent,
 
     for (const MulticastAddress *entry = aStart; entry != aEnd; entry = entry->GetNext())
     {
-        SignalMulticastAddressChange(aEvent, *entry);
+        SignalMulticastAddressChange(aEvent, *entry, kOriginThread);
     }
+}
+
+bool Netif::IsMulticastAddressExternal(const MulticastAddress &aAddress) const
+{
+    return mExtMulticastAddressPool.IsPoolEntry(static_cast<const ExternalMulticastAddress &>(aAddress));
 }
 
 void Netif::SubscribeMulticast(MulticastAddress &aAddress)
 {
     SuccessOrExit(mMulticastAddresses.Add(aAddress));
-    SignalMulticastAddressChange(kAddressAdded, aAddress);
+    SignalMulticastAddressChange(kAddressAdded, aAddress, kOriginThread);
 
 exit:
     return;
@@ -310,7 +282,7 @@ exit:
 void Netif::UnsubscribeMulticast(const MulticastAddress &aAddress)
 {
     SuccessOrExit(mMulticastAddresses.Remove(aAddress));
-    SignalMulticastAddressChange(kAddressRemoved, aAddress);
+    SignalMulticastAddressChange(kAddressRemoved, aAddress, kOriginThread);
 
 exit:
     return;
@@ -320,7 +292,7 @@ Error Netif::SubscribeExternalMulticast(const Address &aAddress)
 {
     Error             error                      = kErrorNone;
     MulticastAddress &linkLocalAllRoutersAddress = AsCoreType(&AsNonConst(kLinkLocalAllRoutersMulticastAddress));
-    MulticastAddress *entry;
+    ExternalMulticastAddress *entry;
 
     VerifyOrExit(aAddress.IsMulticast(), error = kErrorInvalidArgs);
     VerifyOrExit(!IsMulticastSubscribed(aAddress), error = kErrorAlready);
@@ -337,12 +309,13 @@ Error Netif::SubscribeExternalMulticast(const Address &aAddress)
     entry = mExtMulticastAddressPool.Allocate();
     VerifyOrExit(entry != nullptr, error = kErrorNoBufs);
 
-    entry->InitAsManualOrigin();
     entry->mAddress = aAddress;
-
+#if OPENTHREAD_CONFIG_MLR_ENABLE
+    entry->mMlrState = kMlrStateToRegister;
+#endif
     mMulticastAddresses.Push(*entry);
 
-    SignalMulticastAddressChange(kAddressAdded, *entry);
+    SignalMulticastAddressChange(kAddressAdded, *entry, kOriginManual);
 
 exit:
     return error;
@@ -357,13 +330,13 @@ Error Netif::UnsubscribeExternalMulticast(const Address &aAddress)
     entry = mMulticastAddresses.FindMatchingWithPrev(prev, aAddress);
     VerifyOrExit(entry != nullptr, error = kErrorNotFound);
 
-    VerifyOrExit(entry->GetOrigin() == kOriginManual, error = kErrorRejected);
+    VerifyOrExit(IsMulticastAddressExternal(*entry), error = kErrorRejected);
 
     mMulticastAddresses.PopAfter(prev);
 
-    SignalMulticastAddressChange(kAddressRemoved, *entry);
+    SignalMulticastAddressChange(kAddressRemoved, *entry, kOriginManual);
 
-    mExtMulticastAddressPool.Free(*entry);
+    mExtMulticastAddressPool.Free(static_cast<ExternalMulticastAddress &>(*entry));
 
 exit:
     return error;
@@ -377,7 +350,7 @@ void Netif::UnsubscribeAllExternalMulticastAddresses(void)
     {
         next = entry->GetNext();
 
-        if (entry->GetOrigin() == kOriginManual)
+        if (IsMulticastAddressExternal(*entry))
         {
             IgnoreError(UnsubscribeExternalMulticast(entry->GetAddress()));
         }
@@ -538,8 +511,6 @@ bool Netif::IsUnicastAddressExternal(const UnicastAddress &aAddress) const
     return mExtUnicastAddressPool.IsPoolEntry(aAddress);
 }
 
-bool Netif::HasAnyExternalMulticastAddress(void) const { return mMulticastAddresses.ContainsMatching(kOriginManual); }
-
 void Netif::ApplyNewMeshLocalPrefix(void)
 {
     for (UnicastAddress &address : mUnicastAddresses)
@@ -557,9 +528,9 @@ void Netif::ApplyNewMeshLocalPrefix(void)
     {
         if (Get<Mle::Mle>().IsMulticastAddressMeshLocalPrefixBased(address))
         {
-            SignalMulticastAddressChange(kAddressRemoved, address);
+            SignalMulticastAddressChange(kAddressRemoved, address, kOriginThread);
             address.GetAddress().SetMulticastNetworkPrefix(Get<Mle::Mle>().GetMeshLocalPrefix());
-            SignalMulticastAddressChange(kAddressAdded, address);
+            SignalMulticastAddressChange(kAddressAdded, address, kOriginThread);
         }
     }
 }
@@ -601,38 +572,26 @@ void Netif::UnicastAddress::InitAsSlaacOrigin(uint8_t aPrefixLength, bool aPrefe
 }
 
 //---------------------------------------------------------------------------------------------------------------------
-// Netif::MulticastAddress
+// Netif::ExternalMulticastAddress::Iterator
 
-void Netif::MulticastAddress::InitAsThreadOrigin(void)
+Netif::ExternalMulticastAddress::Iterator::Iterator(const Netif &aNetif, Address::TypeFilter aFilter)
+    : ItemPtrIterator(nullptr)
+    , mNetif(aNetif)
+    , mFilter(aFilter)
 {
-    Clear();
-    mAddressOrigin = kOriginThread;
+    AdvanceFrom(mNetif.GetMulticastAddresses().GetHead());
 }
 
-void Netif::MulticastAddress::InitAsManualOrigin(void)
+void Netif::ExternalMulticastAddress::Iterator::AdvanceFrom(const MulticastAddress *aAddr)
 {
-    Clear();
-    mAddressOrigin = kOriginManual;
+    while (aAddr != nullptr &&
+           !(mNetif.IsMulticastAddressExternal(*aAddr) && aAddr->GetAddress().MatchesFilter(mFilter)))
+    {
+        aAddr = aAddr->GetNext();
+    }
 
-#if OPENTHREAD_CONFIG_MLR_ENABLE
-    // Make sure `Clear()` sets the "MlrState" to `kMlrStateToRegister` value.
-    static_assert(kMlrStateToRegister == 0, "kMlrStateToRegister is not correct.");
-#endif
+    mItem = AsNonConst(static_cast<const ExternalMulticastAddress *>(aAddr));
 }
-
-#if OPENTHREAD_CONFIG_MLR_ENABLE
-
-bool Netif::MulticastAddress::IsMlrCandidate(void) const
-{
-    return (GetOrigin() == kOriginManual) && GetAddress().IsMulticastLargerThanRealmLocal();
-}
-
-bool Netif::MulticastAddress::Matches(MlrState aMlrState) const
-{
-    return IsMlrCandidate() && (GetMlrState() == aMlrState);
-}
-
-#endif
 
 } // namespace Ip6
 } // namespace ot

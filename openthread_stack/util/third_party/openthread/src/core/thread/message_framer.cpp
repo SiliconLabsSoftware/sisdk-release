@@ -278,7 +278,7 @@ start:
 
         frameBuilder.SetMaxLength(maxFrameLength);
 
-        payloadLength = aMessage.DetermineLengthAfterOffset();
+        payloadLength = aMessage.GetLength() - aMessage.GetOffset();
 
         if (aAddFragHeader || (payloadLength > frameBuilder.GetRemainingLength()))
         {
@@ -319,7 +319,7 @@ start:
                             aMessage.GetOffset());
         SuccessOrAssert(frameBuilder.Append(nextFragHeader));
 
-        payloadLength = aMessage.DetermineLengthAfterOffset();
+        payloadLength = aMessage.GetLength() - aMessage.GetOffset();
     }
 
     if (payloadLength > frameBuilder.GetRemainingLength())

@@ -32,7 +32,6 @@
 //                                   Includes
 // -----------------------------------------------------------------------------
 #include <stdint.h>
-#include <inttypes.h>
 
 #include "sl_component_catalog.h"
 #include "sl_common.h"
@@ -42,7 +41,6 @@
 #include "app_process.h"
 #include "sl_rail_sdk_simple_assistance.h"
 #include "sl_rail_sdk_channel_selector.h"
-#include "sl_clock_manager_oscillator_config.h"
 
 #if defined(SL_CATALOG_KERNEL_PRESENT)
 #include "app_task_init.h"
@@ -59,10 +57,6 @@
 // -----------------------------------------------------------------------------
 //                          Static Function Declarations
 // -----------------------------------------------------------------------------
-/******************************************************************************
- * Checks that HFXO and radio config crystal frequencies match when both are present.
- *****************************************************************************/
-static void xtal_frequency_validation_check(void);
 
 // -----------------------------------------------------------------------------
 //                                Global Variables
@@ -93,8 +87,6 @@ SL_WEAK void print_sample_app_name(const char* app_name)
  *****************************************************************************/
 void rail_app_init(void)
 {
-  xtal_frequency_validation_check();
-
   // Get RAIL handle, used later by the application
   sl_rail_handle_t rail_handle = sl_rail_util_get_handle(SL_RAIL_UTIL_HANDLE_INST0);
 
@@ -109,7 +101,7 @@ void rail_app_init(void)
   // Start reception
   sl_rail_status_t status = sl_rail_start_rx(rail_handle, get_selected_channel(), NULL);
   if (status != SL_RAIL_STATUS_NO_ERROR) {
-    app_log_warning("After initialization sl_rail_start_rx() result: 0x%08" PRIX32 " ", status);
+    app_log_warning("After initialization sl_rail_start_rx() result: %lu ", status);
   }
 }
 
@@ -125,13 +117,3 @@ void app_init(void)
 // -----------------------------------------------------------------------------
 //                          Static Function Definitions
 // -----------------------------------------------------------------------------
-/******************************************************************************
- * Checks that HFXO and radio config crystal frequencies match when both are present.
- *****************************************************************************/
-static void xtal_frequency_validation_check(void)
-{
-#if defined(SL_CLOCK_MANAGER_HFXO_FREQ) && defined(RADIO_CONFIG_XTAL_FREQUENCY)
-  _Static_assert(SL_CLOCK_MANAGER_HFXO_FREQ == RADIO_CONFIG_XTAL_FREQUENCY,
-                 "SL_CLOCK_MANAGER_HFXO_FREQ must match RADIO_CONFIG_XTAL_FREQUENCY.");
-#endif
-}

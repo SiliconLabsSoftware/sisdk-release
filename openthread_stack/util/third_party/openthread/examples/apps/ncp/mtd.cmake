@@ -49,7 +49,7 @@ target_link_libraries(ot-ncp-mtd PRIVATE
 )
 
 if(OT_LINKER_MAP)
-    if(APPLE)
+    if("${CMAKE_CXX_COMPILER_ID}" MATCHES "AppleClang")
         target_link_libraries(ot-ncp-mtd PRIVATE -Wl,-map,ot-ncp-mtd.map)
     else()
         target_link_libraries(ot-ncp-mtd PRIVATE -Wl,-Map=ot-ncp-mtd.map)

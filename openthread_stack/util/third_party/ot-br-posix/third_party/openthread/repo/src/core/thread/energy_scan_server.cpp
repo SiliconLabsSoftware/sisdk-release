@@ -50,68 +50,64 @@ EnergyScanServer::EnergyScanServer(Instance &aInstance)
 {
 }
 
-void EnergyScanServer::Stop(void)
+template <>
+void EnergyScanServer::HandleTmf<kUriEnergyScan>(Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
-    mReportMessage.Free();
-    mTimer.Stop();
-}
+    uint8_t      count;
+    uint16_t     period;
+    uint16_t     scanDuration;
+    uint32_t     mask;
+    MeshCoP::Tlv tlv;
 
-template <> void EnergyScanServer::HandleTmf<kUriEnergyScan>(Coap::Msg &aMsg)
-{
-    Error                   error;
-    OwnedPtr<Coap::Message> newMessage;
-    uint8_t                 count;
-    uint16_t                period;
-    uint16_t                scanDuration;
-    uint32_t                mask;
+    VerifyOrExit(aMessage.IsPostRequest());
 
-    VerifyOrExit(!IsRunning(), error = kErrorBusy);
-
-    SuccessOrExit(error = Tlv::Find<MeshCoP::CountTlv>(aMsg.mMessage, count));
+    SuccessOrExit(Tlv::Find<MeshCoP::CountTlv>(aMessage, count));
     count = Clamp(count, kMinCount, kMaxCount);
 
-    SuccessOrExit(error = Tlv::Find<MeshCoP::PeriodTlv>(aMsg.mMessage, period));
-    SuccessOrExit(error = Tlv::Find<MeshCoP::ScanDurationTlv>(aMsg.mMessage, scanDuration));
+    SuccessOrExit(Tlv::Find<MeshCoP::PeriodTlv>(aMessage, period));
+    SuccessOrExit(Tlv::Find<MeshCoP::ScanDurationTlv>(aMessage, scanDuration));
 
-    SuccessOrExit(error = MeshCoP::ChannelMaskTlv::FindIn(aMsg.mMessage, mask));
-    VerifyOrExit(mask != 0, error = kErrorInvalidArgs);
+    SuccessOrExit(MeshCoP::ChannelMaskTlv::FindIn(aMessage, mask));
+    VerifyOrExit(mask != 0);
 
-    newMessage.Reset(Get<Tmf::Agent>().AllocateAndInitPriorityConfirmablePostMessage(kUriEnergyReport));
-    VerifyOrExit(newMessage != nullptr, error = kErrorNoBufs);
+    mReportMessage.Reset(Get<Tmf::Agent>().NewPriorityConfirmablePostMessage(kUriEnergyReport));
+    VerifyOrExit(mReportMessage != nullptr);
 
-    SuccessOrExit(error = MeshCoP::ChannelMaskTlv::AppendTo(*newMessage, mask));
+    SuccessOrExit(MeshCoP::ChannelMaskTlv::AppendTo(*mReportMessage, mask));
 
-    SuccessOrExit(error = Tlv::StartTlv(*newMessage, MeshCoP::Tlv::kEnergyList, mEnergyListTlvBookmark));
+    tlv.SetType(MeshCoP::Tlv::kEnergyList);
+    SuccessOrExit(mReportMessage->Append(tlv));
 
+    mNumScanResults     = 0;
     mChannelMask        = mask;
     mChannelMaskCurrent = mChannelMask;
     mCount              = count;
     mPeriod             = period;
     mScanDuration       = scanDuration;
-    mCommissioner       = aMsg.mMessageInfo.GetPeerAddr();
-
-    mReportMessage = newMessage.PassOwnership();
     mTimer.Start(kScanDelay);
 
-    LogInfo("Received %s", UriToString<kUriEnergyScan>());
+    mCommissioner = aMessageInfo.GetPeerAddr();
+
+    if (aMessage.IsConfirmable() && !aMessageInfo.GetSockAddr().IsMulticast())
+    {
+        SuccessOrExit(Get<Tmf::Agent>().SendEmptyAck(aMessage, aMessageInfo));
+        LogInfo("Sent %s ack", UriToString<kUriEnergyScan>());
+    }
 
 exit:
-    IgnoreError(Get<Tmf::Agent>().SendAckResponseIfUnicastRequest(aMsg, error));
+    return;
 }
 
 void EnergyScanServer::HandleTimer(void)
 {
     VerifyOrExit(mReportMessage != nullptr);
 
-    if (mCount != 0)
+    if (mCount)
     {
         // grab the lowest channel to scan
         uint32_t channelMask = mChannelMaskCurrent & ~(mChannelMaskCurrent - 1);
 
-        if (Get<Mac::Mac>().EnergyScan(channelMask, mScanDuration, HandleScanResult, this) != kErrorNone)
-        {
-            Stop();
-        }
+        IgnoreError(Get<Mac::Mac>().EnergyScan(channelMask, mScanDuration, HandleScanResult, this));
     }
     else
     {
@@ -135,7 +131,19 @@ void EnergyScanServer::HandleScanResult(Mac::EnergyScanResult *aResult)
     {
         if (mReportMessage->Append<int8_t>(aResult->mMaxRssi) != kErrorNone)
         {
-            Stop();
+            mReportMessage.Free();
+            ExitNow();
+        }
+
+        mNumScanResults++;
+
+        if (mNumScanResults == NumericLimits<uint8_t>::kMax)
+        {
+            // If we reach the max length that fit in the Energy List
+            // TLV we send the current set of energy scan data.
+
+            mCount = 0;
+            mTimer.Start(kReportDelay);
         }
     }
     else
@@ -149,7 +157,14 @@ void EnergyScanServer::HandleScanResult(Mac::EnergyScanResult *aResult)
             mCount--;
         }
 
-        mTimer.Start((mCount > 0) ? mPeriod : kReportDelay);
+        if (mCount)
+        {
+            mTimer.Start(mPeriod);
+        }
+        else
+        {
+            mTimer.Start(kReportDelay);
+        }
     }
 
 exit:
@@ -158,11 +173,17 @@ exit:
 
 void EnergyScanServer::SendReport(void)
 {
-    Error error;
+    Error            error = kErrorNone;
+    Tmf::MessageInfo messageInfo(GetInstance());
+    uint16_t         offset;
 
-    SuccessOrExit(error = Tlv::EndTlv(*mReportMessage, mEnergyListTlvBookmark));
+    // Update the Energy List TLV length in Report message
+    offset = mReportMessage->GetLength() - mNumScanResults - sizeof(uint8_t);
+    mReportMessage->Write(offset, mNumScanResults);
 
-    SuccessOrExit(error = Get<Tmf::Agent>().SendMessageTo(*mReportMessage, mCommissioner));
+    messageInfo.SetSockAddrToRlocPeerAddrTo(mCommissioner);
+
+    SuccessOrExit(error = Get<Tmf::Agent>().SendMessage(*mReportMessage, messageInfo));
     mReportMessage.Release();
 
     LogInfo("Sent %s", UriToString<kUriEnergyReport>());
@@ -179,7 +200,8 @@ void EnergyScanServer::HandleNotifierEvents(Events aEvents)
     if (aEvents.Contains(kEventThreadNetdataChanged) && (mReportMessage != nullptr) &&
         Get<NetworkData::Leader>().FindBorderAgentRloc(borderAgentRloc) != kErrorNone)
     {
-        Stop();
+        mReportMessage.Free();
+        mTimer.Stop();
     }
 }
 

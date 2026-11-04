@@ -935,7 +935,7 @@ template <> otError NetworkData::Process<Cmd("full")>(Arg aArgs[])
      */
     if (aArgs[0].IsEmpty())
     {
-        OutputLine("%s", ToYesNo(mFullCallbackWasCalled));
+        OutputLine(mFullCallbackWasCalled ? "yes" : "no");
     }
     /**
      * @cli netdata full reset

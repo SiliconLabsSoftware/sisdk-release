@@ -42,6 +42,7 @@
   @param[in]     pSrc       points to the input vector
   @param[in]     blockSize  number of samples in input vector
   @param[out]    pResult    sum of the squares value returned here
+  @return        none
 
   @par           Scaling and Overflow Behavior
                    The function is implemented using a 64-bit internal accumulator.
@@ -54,7 +55,7 @@
  */
 #if defined(ARM_MATH_MVEI) && !defined(ARM_MATH_AUTOVECTORIZE)
 
-ARM_DSP_ATTRIBUTE void arm_power_q15(
+void arm_power_q15(
   const q15_t * pSrc,
         uint32_t blockSize,
         q63_t * pResult)
@@ -97,7 +98,7 @@ ARM_DSP_ATTRIBUTE void arm_power_q15(
     *pResult = sum;
 }
 #else
-ARM_DSP_ATTRIBUTE void arm_power_q15(
+void arm_power_q15(
   const q15_t * pSrc,
         uint32_t blockSize,
         q63_t * pResult)

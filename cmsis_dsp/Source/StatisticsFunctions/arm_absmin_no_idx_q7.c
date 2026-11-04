@@ -43,6 +43,7 @@
   @param[in]     pSrc       points to the input vector
   @param[in]     blockSize  number of samples in input vector
   @param[out]    pResult    minimum value returned here
+  @return        none
  */
 #if defined(ARM_MATH_MVEI) && !defined(ARM_MATH_AUTOVECTORIZE)
 
@@ -51,7 +52,7 @@
 
 
 
-ARM_DSP_ATTRIBUTE void arm_absmin_no_idx_q7(
+void arm_absmin_no_idx_q7(
   const q7_t * pSrc,
         uint32_t blockSize,
         q7_t * pResult)
@@ -104,7 +105,7 @@ ARM_DSP_ATTRIBUTE void arm_absmin_no_idx_q7(
 
 #else
 #if defined(ARM_MATH_DSP)
-ARM_DSP_ATTRIBUTE void arm_absmin_no_idx_q7(
+void arm_absmin_no_idx_q7(
   const q7_t * pSrc,
         uint32_t blockSize,
         q7_t * pResult)
@@ -179,7 +180,7 @@ ARM_DSP_ATTRIBUTE void arm_absmin_no_idx_q7(
   *pResult = out;                                                                                           \
 }
 #else
-ARM_DSP_ATTRIBUTE void arm_absmin_no_idx_q7(
+void arm_absmin_no_idx_q7(
   const q7_t * pSrc,
         uint32_t blockSize,
         q7_t * pResult)

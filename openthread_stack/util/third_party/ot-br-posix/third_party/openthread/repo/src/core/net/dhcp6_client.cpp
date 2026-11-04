@@ -266,7 +266,7 @@ void Client::Solicit(uint16_t aRloc16)
     SuccessOrExit(error = AppendRapidCommitOption(*message));
 
 #if OPENTHREAD_ENABLE_DHCP6_MULTICAST_SOLICIT
-    messageInfo.SetPeerAddr(Ip6::Address::GetRealmLocalAllRoutersMulticast());
+    messageInfo.GetPeerAddr().SetToRealmLocalAllRoutersMulticast();
 #else
     messageInfo.GetPeerAddr().SetToRoutingLocator(Get<Mle::Mle>().GetMeshLocalPrefix(), aRloc16);
 #endif
@@ -358,7 +358,8 @@ void Client::HandleUdpReceive(Message &aMessage, const Ip6::MessageInfo &aMessag
 
     Header header;
 
-    SuccessOrExit(aMessage.ReadAtAndAdvanceOffset(header));
+    SuccessOrExit(aMessage.Read(aMessage.GetOffset(), header));
+    aMessage.MoveOffset(sizeof(header));
 
     if ((header.GetMsgType() == kMsgTypeReply) && (header.GetTransactionId() == mTransactionId))
     {

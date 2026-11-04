@@ -31,8 +31,8 @@
  *   This file contains definitions for the CLI interpreter for Mesh Diagnostics function.
  */
 
-#ifndef OT_CLI_CLI_MESH_DIAG_HPP_
-#define OT_CLI_CLI_MESH_DIAG_HPP_
+#ifndef CLI_MESH_DIAG_HPP_
+#define CLI_MESH_DIAG_HPP_
 
 #include "openthread-core-config.h"
 
@@ -113,4 +113,4 @@ private:
 
 #endif // OPENTHREAD_CONFIG_MESH_DIAG_ENABLE && OPENTHREAD_FTD
 
-#endif // OT_CLI_CLI_MESH_DIAG_HPP_
+#endif // CLI_MESH_DIAG_HPP_

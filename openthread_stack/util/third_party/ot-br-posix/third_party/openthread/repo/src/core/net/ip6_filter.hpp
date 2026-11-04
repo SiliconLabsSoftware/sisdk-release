@@ -31,8 +31,8 @@
  *   This file includes definitions for IPv6 datagram filtering.
  */
 
-#ifndef OT_CORE_NET_IP6_FILTER_HPP_
-#define OT_CORE_NET_IP6_FILTER_HPP_
+#ifndef IP6_FILTER_HPP_
+#define IP6_FILTER_HPP_
 
 #include "openthread-core-config.h"
 
@@ -148,4 +148,4 @@ private:
 } // namespace Ip6
 } // namespace ot
 
-#endif // OT_CORE_NET_IP6_FILTER_HPP_
+#endif // IP6_FILTER_HPP_

@@ -49,6 +49,7 @@
   @param[in]     pInputQuaternions            points to the input vector of quaternions
   @param[out]    pInverseQuaternions          points to the output vector of inverse quaternions
   @param[in]     nbQuaternions                number of quaternions in each vector
+  @return        none
  */
 
 
@@ -56,7 +57,7 @@
 
 #include "arm_helium_utils.h"
 
-ARM_DSP_ATTRIBUTE void arm_quaternion_inverse_f32(const float32_t *pInputQuaternions, 
+void arm_quaternion_inverse_f32(const float32_t *pInputQuaternions, 
   float32_t *pInverseQuaternions,
   uint32_t nbQuaternions)
 {
@@ -85,7 +86,7 @@ ARM_DSP_ATTRIBUTE void arm_quaternion_inverse_f32(const float32_t *pInputQuatern
 }
 
 #else
-ARM_DSP_ATTRIBUTE void arm_quaternion_inverse_f32(const float32_t *pInputQuaternions, 
+void arm_quaternion_inverse_f32(const float32_t *pInputQuaternions, 
   float32_t *pInverseQuaternions,
   uint32_t nbQuaternions)
 {
@@ -95,10 +96,10 @@ ARM_DSP_ATTRIBUTE void arm_quaternion_inverse_f32(const float32_t *pInputQuatern
    for(i=0; i < nbQuaternions; i++)
    {
 
-      temp = ARM_SQ(pInputQuaternions[4 * i + 0]) +
-             ARM_SQ(pInputQuaternions[4 * i + 1]) +
-             ARM_SQ(pInputQuaternions[4 * i + 2]) +
-             ARM_SQ(pInputQuaternions[4 * i + 3]);
+      temp = SQ(pInputQuaternions[4 * i + 0]) +
+             SQ(pInputQuaternions[4 * i + 1]) +
+             SQ(pInputQuaternions[4 * i + 2]) +
+             SQ(pInputQuaternions[4 * i + 3]);
 
       pInverseQuaternions[4 * i + 0] = pInputQuaternions[4 * i + 0] / temp;
       pInverseQuaternions[4 * i + 1] = -pInputQuaternions[4 * i + 1] / temp;

@@ -31,8 +31,8 @@
  *   This file includes definitions for Border Agent Tracker.
  */
 
-#ifndef OT_CORE_MESHCOP_BORDER_AGENT_TRACKER_HPP_
-#define OT_CORE_MESHCOP_BORDER_AGENT_TRACKER_HPP_
+#ifndef BORDER_AGENT_TRACKER_HPP_
+#define BORDER_AGENT_TRACKER_HPP_
 
 #include "openthread-core-config.h"
 
@@ -52,7 +52,6 @@
 #include "common/locator.hpp"
 #include "common/owning_list.hpp"
 #include "common/retain_ptr.hpp"
-#include "common/uptime.hpp"
 #include "net/dnssd.hpp"
 #include "net/ip6_address.hpp"
 
@@ -106,8 +105,8 @@ public:
     private:
         const Agent *GetAgentEntry(void) const { return static_cast<const Agent *>(mPtr); }
         void         SetAgentEntry(const Agent *aEntry) { mPtr = aEntry; }
-        UptimeMsec   GetInitUptime(void) const { return mData; }
-        void         SetInitUptime(UptimeMsec aUptime) { mData = aUptime; }
+        uint64_t     GetInitUptime(void) const { return mData; }
+        void         SetInitUptime(uint64_t aUptime) { mData = aUptime; }
     };
 
     /**
@@ -181,14 +180,14 @@ private:
         void  ClearTxtData(void);
         void  SetUpdateTimeToNow(void);
         bool  Matches(MatchType aType, const char *aName) const;
-        void  CopyInfoTo(AgentInfo &aInfo, UptimeMsec aUptimeNow) const;
+        void  CopyInfoTo(AgentInfo &aInfo, uint64_t aUptimeNow) const;
 
         Agent          *mNext;
         Heap::String    mServiceName;
         RetainPtr<Host> mHost;
         Heap::Data      mTxtData;
-        UptimeMsec      mDiscoverUptime;
-        UptimeMsec      mLastUpdateUptime;
+        uint64_t        mDiscoverUptime;
+        uint64_t        mLastUpdateUptime;
         uint16_t        mPort;
     };
 
@@ -225,6 +224,7 @@ private:
     static void HandleAddressResult(otInstance *aInstance, const otPlatDnssdAddressResult *aResult);
 
     static bool        NameMatch(const Heap::String &aHeapString, const char *aName);
+    static void        LogOnError(Error aError, const char *aText, const char *aName);
     static const char *StateToString(State aState);
 
     static const char kServiceType[];
@@ -244,4 +244,4 @@ DefineCoreType(otBorderAgentTrackerIterator, MeshCoP::BorderAgent::Tracker::Iter
 
 #endif // OPENTHREAD_CONFIG_BORDER_AGENT_TRACKER_ENABLE
 
-#endif // OT_CORE_MESHCOP_BORDER_AGENT_TRACKER_HPP_
+#endif // BORDER_AGENT_TRACKER_HPP_

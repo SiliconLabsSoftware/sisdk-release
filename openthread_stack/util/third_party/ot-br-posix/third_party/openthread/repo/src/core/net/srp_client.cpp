@@ -241,17 +241,27 @@ uint32_t Client::TxJitter::DetermineDelay(void)
 #if OT_SHOULD_LOG_AT(OT_LOG_LEVEL_INFO)
 const char *Client::TxJitter::ReasonToString(Reason aReason)
 {
-#define ReasonMapList(_)                   \
-    _(kOnDeviceReboot, "OnDeviceReboot")   \
-    _(kOnServerStart, "OnServerStart")     \
-    _(kOnServerRestart, "OnServerRestart") \
-    _(kOnServerSwitch, "OnServerSwitch")   \
-    _(kOnSlaacAddrAdd, "OnSlaacAddrAdd")   \
-    _(kOnSlaacAddrRemove, "OnSlaacAddrRemove")
+    static const char *const kReasonStrings[] = {
+        "OnDeviceReboot",    // (0) kOnDeviceReboot
+        "OnServerStart",     // (1) kOnServerStart
+        "OnServerRestart",   // (2) kOnServerRestart
+        "OnServerSwitch",    // (3) kOnServerSwitch
+        "OnSlaacAddrAdd",    // (4) kOnSlaacAddrAdd
+        "OnSlaacAddrRemove", // (5) kOnSlaacAddrRemove
+    };
 
-    DefineEnumStringArray(ReasonMapList);
+    struct EnumCheck
+    {
+        InitEnumValidatorCounter();
+        ValidateNextEnum(kOnDeviceReboot);
+        ValidateNextEnum(kOnServerStart);
+        ValidateNextEnum(kOnServerRestart);
+        ValidateNextEnum(kOnServerSwitch);
+        ValidateNextEnum(kOnSlaacAddrAdd);
+        ValidateNextEnum(kOnSlaacAddrRemove);
+    };
 
-    return kStrings[aReason];
+    return kReasonStrings[aReason];
 }
 #endif
 
@@ -304,17 +314,27 @@ void Client::AutoStart::InvokeCallback(const Ip6::SockAddr *aServerSockAddr) con
 #if OT_SHOULD_LOG_AT(OT_LOG_LEVEL_INFO)
 const char *Client::AutoStart::StateToString(State aState)
 {
-#define AutoStartStateMapList(_)                \
-    _(kDisabled, "Disabled")                    \
-    _(kFirstTimeSelecting, "1stTimeSelect")     \
-    _(kReselecting, "Reselect")                 \
-    _(kSelectedUnicastPreferred, "Unicast-prf") \
-    _(kSelectedAnycast, "Anycast")              \
-    _(kSelectedUnicast, "Unicast")
+    static const char *const kStateStrings[] = {
+        "Disabled",      // (0) kDisabled
+        "1stTimeSelect", // (1) kFirstTimeSelecting
+        "Reselect",      // (2) kReselecting
+        "Unicast-prf",   // (3) kSelectedUnicastPreferred
+        "Anycast",       // (4) kSelectedAnycast
+        "Unicast",       // (5) kSelectedUnicast
+    };
 
-    DefineEnumStringArray(AutoStartStateMapList);
+    struct EnumCheck
+    {
+        InitEnumValidatorCounter();
+        ValidateNextEnum(kDisabled);
+        ValidateNextEnum(kFirstTimeSelecting);
+        ValidateNextEnum(kReselecting);
+        ValidateNextEnum(kSelectedUnicastPreferred);
+        ValidateNextEnum(kSelectedAnycast);
+        ValidateNextEnum(kSelectedUnicast);
+    };
 
-    return kStrings[aState];
+    return kStateStrings[aState];
 }
 #endif
 
@@ -332,7 +352,6 @@ Client::Client(Instance &aInstance)
     , mShouldRemoveKeyLease(false)
 #if OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
     , mServiceKeyRecordEnabled(false)
-    , mHostKeyRecordEnabled(true)
     , mUseShortLeaseOption(false)
 #endif
     , mCurMessageId(0)
@@ -385,7 +404,8 @@ Error Client::Start(const Ip6::SockAddr &aServerSockAddr, Requester aRequester)
 
     if (error != kErrorNone)
     {
-        LogInfoOnError(error, "connect to server %s", aServerSockAddr.GetAddress().ToString().AsCString());
+        LogInfo("Failed to connect to server %s: %s", aServerSockAddr.GetAddress().ToString().AsCString(),
+                ErrorToString(error));
         IgnoreError(mSocket.Close());
         ExitNow();
     }
@@ -1049,7 +1069,7 @@ exit:
         // continue to retry using the `mRetryWaitInterval` (which keeps
         // growing on each failure).
 
-        LogInfoOnError(error, "send update");
+        LogInfo("Failed to send update: %s", ErrorToString(error));
 
         SetState(kStateToRetry);
 
@@ -1546,12 +1566,7 @@ Error Client::AppendHostDescriptionInstruction(MsgInfo &aInfo)
     // KEY RR
 
     SuccessOrExit(error = AppendHostName(aInfo));
-#if OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
-    if (mHostKeyRecordEnabled)
-#endif
-    {
-        SuccessOrExit(error = AppendKeyRecord(aInfo));
-    }
+    SuccessOrExit(error = AppendKeyRecord(aInfo));
 
 exit:
     return error;
@@ -1933,7 +1948,10 @@ void Client::ProcessResponse(Message &aMessage)
     UpdateState();
 
 exit:
-    LogInfoOnError(error, "process response");
+    if (error != kErrorNone)
+    {
+        LogInfo("Failed to process response %s", ErrorToString(error));
+    }
 }
 
 void Client::SelectNewMessageId(void)
@@ -2047,11 +2065,9 @@ void Client::UpdateState(void)
 
         mHostInfo.SetState(kToRefresh);
 
-        OT_FALL_THROUGH;
+        // Fall through
 
     case kToAdd:
-        OT_FALL_THROUGH;
-
     case kToRefresh:
         // Make sure we have at least one service and at least one
         // host address, otherwise no need to send SRP update message.
@@ -2059,7 +2075,7 @@ void Client::UpdateState(void)
         // for empty service list.
         VerifyOrExit(!mServices.IsEmpty() && (mHostInfo.IsAutoAddressEnabled() || (mHostInfo.GetNumAddresses() > 0)));
 
-        OT_FALL_THROUGH;
+        // Fall through
 
     case kToRemove:
         shouldUpdate = true;
@@ -2560,36 +2576,45 @@ exit:
 
 const char *Client::ItemStateToString(ItemState aState)
 {
-#define ItemStateMapList(_)      \
-    _(kToAdd, "ToAdd")           \
-    _(kAdding, "Adding")         \
-    _(kToRefresh, "ToRefresh")   \
-    _(kRefreshing, "Refreshing") \
-    _(kToRemove, "ToRemove")     \
-    _(kRemoving, "Removing")     \
-    _(kRegistered, "Registered") \
-    _(kRemoved, "Removed")
+    static const char *const kItemStateStrings[] = {
+        "ToAdd",      // kToAdd      (0)
+        "Adding",     // kAdding     (1)
+        "ToRefresh",  // kToRefresh  (2)
+        "Refreshing", // kRefreshing (3)
+        "ToRemove",   // kToRemove   (4)
+        "Removing",   // kRemoving   (5)
+        "Registered", // kRegistered (6)
+        "Removed",    // kRemoved    (7)
+    };
 
-    DefineEnumStringArray(ItemStateMapList);
-
-    return kStrings[aState];
+    return kItemStateStrings[aState];
 }
 
 #if OT_SHOULD_LOG_AT(OT_LOG_LEVEL_INFO)
 
 const char *Client::StateToString(State aState)
 {
-#define StateMapList(_)           \
-    _(kStateStopped, "Stopped")   \
-    _(kStatePaused, "Paused")     \
-    _(kStateToUpdate, "ToUpdate") \
-    _(kStateUpdating, "Updating") \
-    _(kStateUpdated, "Updated")   \
-    _(kStateToRetry, "ToRetry")
+    static const char *const kStateStrings[] = {
+        "Stopped",  // kStateStopped  (0)
+        "Paused",   // kStatePaused   (1)
+        "ToUpdate", // kStateToUpdate (2)
+        "Updating", // kStateUpdating (3)
+        "Updated",  // kStateUpdated  (4)
+        "ToRetry",  // kStateToRetry  (5)
+    };
 
-    DefineEnumStringArray(StateMapList);
+    struct EnumCheck
+    {
+        InitEnumValidatorCounter();
+        ValidateNextEnum(kStateStopped);
+        ValidateNextEnum(kStatePaused);
+        ValidateNextEnum(kStateToUpdate);
+        ValidateNextEnum(kStateUpdating);
+        ValidateNextEnum(kStateUpdated);
+        ValidateNextEnum(kStateToRetry);
+    };
 
-    return kStrings[aState];
+    return kStateStrings[aState];
 }
 
 void Client::LogRetryWaitInterval(void) const

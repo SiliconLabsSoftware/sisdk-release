@@ -611,15 +611,18 @@ exit:
 
 Error AddressResolver::SendAddressQuery(const Ip6::Address &aEid)
 {
-    Error          error;
-    Coap::Message *message;
+    Error            error;
+    Coap::Message   *message;
+    Tmf::MessageInfo messageInfo(GetInstance());
 
-    message = Get<Tmf::Agent>().AllocateAndInitPriorityNonConfirmablePostMessage(kUriAddressQuery);
+    message = Get<Tmf::Agent>().NewPriorityNonConfirmablePostMessage(kUriAddressQuery);
     VerifyOrExit(message != nullptr, error = kErrorNoBufs);
 
     SuccessOrExit(error = Tlv::Append<ThreadTargetTlv>(*message, aEid));
 
-    SuccessOrExit(error = Get<Tmf::Agent>().SendMessageTo(*message, Ip6::Address::GetRealmLocalAllRoutersMulticast()));
+    messageInfo.SetSockAddrToRlocPeerAddrToRealmLocalAllRoutersMulticast();
+
+    SuccessOrExit(error = Get<Tmf::Agent>().SendMessage(*message, messageInfo));
 
     LogInfo("Sent %s for %s", UriToString<kUriAddressQuery>(), aEid.ToString().AsCString());
 
@@ -642,7 +645,8 @@ exit:
     return error;
 }
 
-template <> void AddressResolver::HandleTmf<kUriAddressNotify>(Coap::Msg &aMsg)
+template <>
+void AddressResolver::HandleTmf<kUriAddressNotify>(Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
     Ip6::Address             target;
     Ip6::InterfaceIdentifier meshLocalIid;
@@ -652,13 +656,13 @@ template <> void AddressResolver::HandleTmf<kUriAddressNotify>(Coap::Msg &aMsg)
     CacheEntry              *entry;
     CacheEntry              *prev;
 
-    VerifyOrExit(aMsg.IsConfirmable());
+    VerifyOrExit(aMessage.IsConfirmablePostRequest());
 
-    SuccessOrExit(Tlv::Find<ThreadTargetTlv>(aMsg.mMessage, target));
-    SuccessOrExit(Tlv::Find<ThreadMeshLocalEidTlv>(aMsg.mMessage, meshLocalIid));
-    SuccessOrExit(Tlv::Find<ThreadRloc16Tlv>(aMsg.mMessage, rloc16));
+    SuccessOrExit(Tlv::Find<ThreadTargetTlv>(aMessage, target));
+    SuccessOrExit(Tlv::Find<ThreadMeshLocalEidTlv>(aMessage, meshLocalIid));
+    SuccessOrExit(Tlv::Find<ThreadRloc16Tlv>(aMessage, rloc16));
 
-    switch (Tlv::Find<ThreadLastTransactionTimeTlv>(aMsg.mMessage, lastTransactionTime))
+    switch (Tlv::Find<ThreadLastTransactionTimeTlv>(aMessage, lastTransactionTime))
     {
     case kErrorNone:
         break;
@@ -670,25 +674,24 @@ template <> void AddressResolver::HandleTmf<kUriAddressNotify>(Coap::Msg &aMsg)
     }
 
     LogInfo("Received %s from 0x%04x for %s to 0x%04x", UriToString<kUriAddressNotify>(),
-            aMsg.mMessageInfo.GetPeerAddr().GetIid().GetLocator(), target.ToString().AsCString(), rloc16);
+            aMessageInfo.GetPeerAddr().GetIid().GetLocator(), target.ToString().AsCString(), rloc16);
 
     entry = FindCacheEntry(target, list, prev);
     VerifyOrExit(entry != nullptr);
 
-    if ((list == &mCachedList) && entry->IsLastTransactionTimeValid())
+    if (list == &mCachedList)
     {
-        // Receiving multiple Address Notification for an EID from
-        // different mesh-local IIDs indicates address is in use
-        // by more than one device. Try to resolve the duplicate
-        // address by sending an Address Error message.
-
-        if (entry->GetMeshLocalIid() != meshLocalIid)
+        if (entry->IsLastTransactionTimeValid())
         {
-            SendAddressError(target, meshLocalIid, Ip6::Address::GetRealmLocalAllRoutersMulticast());
-            ExitNow();
-        }
+            // Receiving multiple Address Notification for an EID from
+            // different mesh-local IIDs indicates address is in use
+            // by more than one device. Try to resolve the duplicate
+            // address by sending an Address Error message.
 
-        VerifyOrExit(lastTransactionTime < entry->GetLastTransactionTime());
+            VerifyOrExit(entry->GetMeshLocalIid() == meshLocalIid, SendAddressError(target, meshLocalIid, nullptr));
+
+            VerifyOrExit(lastTransactionTime < entry->GetLastTransactionTime());
+        }
     }
 
     entry->SetRloc16(rloc16);
@@ -702,7 +705,7 @@ template <> void AddressResolver::HandleTmf<kUriAddressNotify>(Coap::Msg &aMsg)
 
     LogCacheEntryChange(kEntryUpdated, kReasonReceivedNotification, *entry);
 
-    if (Get<Tmf::Agent>().SendAckResponse(aMsg) == kErrorNone)
+    if (Get<Tmf::Agent>().SendEmptyAck(aMessage, aMessageInfo) == kErrorNone)
     {
         LogInfo("Sent %s ack", UriToString<kUriAddressNotify>());
     }
@@ -715,29 +718,47 @@ exit:
 
 void AddressResolver::SendAddressError(const Ip6::Address             &aTarget,
                                        const Ip6::InterfaceIdentifier &aMeshLocalIid,
-                                       const Ip6::Address             &aDestination)
+                                       const Ip6::Address             *aDestination)
 {
-    Error          error;
-    Coap::Message *message;
+    Error            error;
+    Coap::Message   *message;
+    Tmf::MessageInfo messageInfo(GetInstance());
 
-    message = Get<Tmf::Agent>().AllocateAndInitPostMessageTo(kUriAddressError, aDestination);
-    VerifyOrExit(message != nullptr, error = kErrorNoBufs);
+    VerifyOrExit((message = Get<Tmf::Agent>().NewMessage()) != nullptr, error = kErrorNoBufs);
+
+    message->Init(aDestination == nullptr ? Coap::kTypeNonConfirmable : Coap::kTypeConfirmable, Coap::kCodePost);
+    SuccessOrExit(error = message->AppendUriPathOptions(PathForUri(kUriAddressError)));
+    SuccessOrExit(error = message->SetPayloadMarker());
 
     SuccessOrExit(error = Tlv::Append<ThreadTargetTlv>(*message, aTarget));
     SuccessOrExit(error = Tlv::Append<ThreadMeshLocalEidTlv>(*message, aMeshLocalIid));
 
-    SuccessOrExit(error = Get<Tmf::Agent>().SendMessageTo(*message, aDestination));
+    if (aDestination == nullptr)
+    {
+        messageInfo.SetSockAddrToRlocPeerAddrToRealmLocalAllRoutersMulticast();
+    }
+    else
+    {
+        messageInfo.SetSockAddrToRlocPeerAddrTo(*aDestination);
+    }
+
+    SuccessOrExit(error = Get<Tmf::Agent>().SendMessage(*message, messageInfo));
 
     LogInfo("Sent %s for target %s", UriToString<kUriAddressError>(), aTarget.ToString().AsCString());
 
 exit:
-    FreeMessageOnError(message, error);
-    LogInfoOnError(error, "send %s", UriToString<kUriAddressError>());
+
+    if (error != kErrorNone)
+    {
+        FreeMessage(message);
+        LogInfo("Failed to send %s: %s", UriToString<kUriAddressError>(), ErrorToString(error));
+    }
 }
 
 #endif // OPENTHREAD_FTD
 
-template <> void AddressResolver::HandleTmf<kUriAddressError>(Coap::Msg &aMsg)
+template <>
+void AddressResolver::HandleTmf<kUriAddressError>(Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
     Error                    error = kErrorNone;
     Ip6::Address             target;
@@ -747,18 +768,20 @@ template <> void AddressResolver::HandleTmf<kUriAddressError>(Coap::Msg &aMsg)
     Ip6::Address    destination;
 #endif
 
+    VerifyOrExit(aMessage.IsPostRequest(), error = kErrorDrop);
+
     LogInfo("Received %s", UriToString<kUriAddressError>());
 
-    if (aMsg.IsConfirmable() && !aMsg.mMessageInfo.GetSockAddr().IsMulticast())
+    if (aMessage.IsConfirmable() && !aMessageInfo.GetSockAddr().IsMulticast())
     {
-        if (Get<Tmf::Agent>().SendAckResponse(aMsg) == kErrorNone)
+        if (Get<Tmf::Agent>().SendEmptyAck(aMessage, aMessageInfo) == kErrorNone)
         {
             LogInfo("Sent %s ack", UriToString<kUriAddressError>());
         }
     }
 
-    SuccessOrExit(error = Tlv::Find<ThreadTargetTlv>(aMsg.mMessage, target));
-    SuccessOrExit(error = Tlv::Find<ThreadMeshLocalEidTlv>(aMsg.mMessage, meshLocalIid));
+    SuccessOrExit(error = Tlv::Find<ThreadTargetTlv>(aMessage, target));
+    SuccessOrExit(error = Tlv::Find<ThreadMeshLocalEidTlv>(aMessage, meshLocalIid));
 
     for (Ip6::Netif::UnicastAddress &address : Get<ThreadNetif>().GetUnicastAddresses())
     {
@@ -799,7 +822,7 @@ template <> void AddressResolver::HandleTmf<kUriAddressError>(Coap::Msg &aMsg)
             {
                 destination.SetToRoutingLocator(Get<Mle::Mle>().GetMeshLocalPrefix(), child.GetRloc16());
 
-                SendAddressError(target, meshLocalIid, destination);
+                SendAddressError(target, meshLocalIid, &destination);
                 ExitNow();
             }
         }
@@ -807,27 +830,32 @@ template <> void AddressResolver::HandleTmf<kUriAddressError>(Coap::Msg &aMsg)
 #endif // OPENTHREAD_FTD
 
 exit:
-    LogWarnOnError(error, "process %s", UriToString<kUriAddressError>());
+
+    if (error != kErrorNone)
+    {
+        LogWarn("Error %s when processing %s", ErrorToString(error), UriToString<kUriAddressError>());
+    }
 }
 
 #if OPENTHREAD_FTD
 
-template <> void AddressResolver::HandleTmf<kUriAddressQuery>(Coap::Msg &aMsg)
+template <>
+void AddressResolver::HandleTmf<kUriAddressQuery>(Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo)
 {
     Ip6::Address target;
     uint32_t     lastTransactionTime;
 
-    VerifyOrExit(aMsg.IsNonConfirmable());
+    VerifyOrExit(aMessage.IsNonConfirmablePostRequest());
 
-    SuccessOrExit(Tlv::Find<ThreadTargetTlv>(aMsg.mMessage, target));
+    SuccessOrExit(Tlv::Find<ThreadTargetTlv>(aMessage, target));
 
     LogInfo("Received %s from 0x%04x for target %s", UriToString<kUriAddressQuery>(),
-            aMsg.mMessageInfo.GetPeerAddr().GetIid().GetLocator(), target.ToString().AsCString());
+            aMessageInfo.GetPeerAddr().GetIid().GetLocator(), target.ToString().AsCString());
 
     if (Get<ThreadNetif>().HasUnicastAddress(target))
     {
         SendAddressQueryResponse(target, Get<Mle::Mle>().GetMeshLocalEid().GetIid(), nullptr,
-                                 aMsg.mMessageInfo.GetPeerAddr());
+                                 aMessageInfo.GetPeerAddr());
         ExitNow();
     }
 
@@ -841,8 +869,7 @@ template <> void AddressResolver::HandleTmf<kUriAddressQuery>(Coap::Msg &aMsg)
         if (child.HasIp6Address(target))
         {
             lastTransactionTime = Time::MsecToSec(TimerMilli::GetNow() - child.GetLastHeard());
-            SendAddressQueryResponse(target, child.GetMeshLocalIid(), &lastTransactionTime,
-                                     aMsg.mMessageInfo.GetPeerAddr());
+            SendAddressQueryResponse(target, child.GetMeshLocalIid(), &lastTransactionTime, aMessageInfo.GetPeerAddr());
             ExitNow();
         }
     }
@@ -850,7 +877,7 @@ template <> void AddressResolver::HandleTmf<kUriAddressQuery>(Coap::Msg &aMsg)
 #if OPENTHREAD_CONFIG_BACKBONE_ROUTER_DUA_NDPROXYING_ENABLE
     if (Get<BackboneRouter::Local>().IsPrimary() && Get<BackboneRouter::Leader>().IsDomainUnicast(target))
     {
-        uint16_t srcRloc16 = aMsg.mMessageInfo.GetPeerAddr().GetIid().GetLocator();
+        uint16_t srcRloc16 = aMessageInfo.GetPeerAddr().GetIid().GetLocator();
 
         LogInfo("Extending %s to %s for target %s rloc16=%04x", UriToString<kUriAddressQuery>(),
                 UriToString<kUriBackboneQuery>(), target.ToString().AsCString(), srcRloc16);
@@ -867,10 +894,11 @@ void AddressResolver::SendAddressQueryResponse(const Ip6::Address             &a
                                                const uint32_t                 *aLastTransactionTime,
                                                const Ip6::Address             &aDestination)
 {
-    Error          error;
-    Coap::Message *message;
+    Error            error;
+    Coap::Message   *message;
+    Tmf::MessageInfo messageInfo(GetInstance());
 
-    message = Get<Tmf::Agent>().AllocateAndInitPriorityConfirmablePostMessage(kUriAddressNotify);
+    message = Get<Tmf::Agent>().NewPriorityConfirmablePostMessage(kUriAddressNotify);
     VerifyOrExit(message != nullptr, error = kErrorNoBufs);
 
     SuccessOrExit(error = Tlv::Append<ThreadTargetTlv>(*message, aTarget));
@@ -882,7 +910,9 @@ void AddressResolver::SendAddressQueryResponse(const Ip6::Address             &a
         SuccessOrExit(error = Tlv::Append<ThreadLastTransactionTimeTlv>(*message, *aLastTransactionTime));
     }
 
-    SuccessOrExit(error = Get<Tmf::Agent>().SendMessageTo(*message, aDestination));
+    messageInfo.SetSockAddrToRlocPeerAddrTo(aDestination);
+
+    SuccessOrExit(error = Get<Tmf::Agent>().SendMessage(*message, messageInfo));
 
     LogInfo("Sent %s for target %s", UriToString<kUriAddressNotify>(), aTarget.ToString().AsCString());
 
@@ -1039,43 +1069,51 @@ exit:
 
 #if OT_SHOULD_LOG_AT(OT_LOG_LEVEL_INFO)
 
-const char *AddressResolver::EntryChangeToString(EntryChange aChange)
-{
-#define EntryChangeMapList(_)   \
-    _(kEntryAdded, "added")     \
-    _(kEntryUpdated, "updated") \
-    _(kEntryRemoved, "removed")
-
-    DefineEnumStringArray(EntryChangeMapList);
-
-    return kStrings[aChange];
-}
-
-const char *AddressResolver::ReasonToString(Reason aReason)
-{
-#define ReasonMapList(_)                                        \
-    _(kReasonQueryRequest, "query request")                     \
-    _(kReasonSnoop, "snoop")                                    \
-    _(kReasonReceivedNotification, "rx notification")           \
-    _(kReasonRemovingRouterId, "removing router id")            \
-    _(kReasonRemovingRloc16, "removing rloc16")                 \
-    _(kReasonReceivedIcmpDstUnreachNoRoute, "rx icmp no route") \
-    _(kReasonEvictingForNewEntry, "evicting for new entry")     \
-    _(kReasonRemovingEid, "removing eid")
-
-    DefineEnumStringArray(ReasonMapList);
-
-    return kStrings[aReason];
-}
-
 void AddressResolver::LogCacheEntryChange(EntryChange       aChange,
                                           Reason            aReason,
                                           const CacheEntry &aEntry,
                                           CacheEntryList   *aList)
 {
-    LogInfo("Cache entry %s: %s, 0x%04x%s%s - %s", EntryChangeToString(aChange),
-            aEntry.GetTarget().ToString().AsCString(), aEntry.GetRloc16(),
-            (aList == nullptr) ? "" : ", list:", ListToString(aList), ReasonToString(aReason));
+    static const char *const kChangeStrings[] = {
+        "added",   // (0) kEntryAdded
+        "updated", // (1) kEntryUpdated
+        "removed", // (2) kEntryRemoved
+    };
+
+    static const char *const kReasonStrings[] = {
+        "query request",          // (0) kReasonQueryRequest
+        "snoop",                  // (1) kReasonSnoop
+        "rx notification",        // (2) kReasonReceivedNotification
+        "removing router id",     // (3) kReasonRemovingRouterId
+        "removing rloc16",        // (4) kReasonRemovingRloc16
+        "rx icmp no route",       // (5) kReasonReceivedIcmpDstUnreachNoRoute
+        "evicting for new entry", // (6) kReasonEvictingForNewEntry
+        "removing eid",           // (7) kReasonRemovingEid
+    };
+
+    struct ChangeEnumCheck
+    {
+        InitEnumValidatorCounter();
+        ValidateNextEnum(kEntryAdded);
+        ValidateNextEnum(kEntryUpdated);
+        ValidateNextEnum(kEntryRemoved);
+    };
+
+    struct ReasonEnumCheck
+    {
+        InitEnumValidatorCounter();
+        ValidateNextEnum(kReasonQueryRequest);
+        ValidateNextEnum(kReasonSnoop);
+        ValidateNextEnum(kReasonReceivedNotification);
+        ValidateNextEnum(kReasonRemovingRouterId);
+        ValidateNextEnum(kReasonRemovingRloc16);
+        ValidateNextEnum(kReasonReceivedIcmpDstUnreachNoRoute);
+        ValidateNextEnum(kReasonEvictingForNewEntry);
+        ValidateNextEnum(kReasonRemovingEid);
+    };
+
+    LogInfo("Cache entry %s: %s, 0x%04x%s%s - %s", kChangeStrings[aChange], aEntry.GetTarget().ToString().AsCString(),
+            aEntry.GetRloc16(), (aList == nullptr) ? "" : ", list:", ListToString(aList), kReasonStrings[aReason]);
 }
 
 const char *AddressResolver::ListToString(const CacheEntryList *aList) const

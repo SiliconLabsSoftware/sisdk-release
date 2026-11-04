@@ -56,6 +56,7 @@
   @param[in]     pSrcB      points to the second input vector.
   @param[in]     blockSize  number of samples in each vector.
   @param[out]    result     output result returned here.
+  @return        none
  */
 
 #if defined(ARM_MATH_MVEF) && !defined(ARM_MATH_AUTOVECTORIZE)
@@ -63,7 +64,7 @@
 #include "arm_helium_utils.h"
 
 
-ARM_DSP_ATTRIBUTE void arm_dot_prod_f32(
+void arm_dot_prod_f32(
     const float32_t * pSrcA,
     const float32_t * pSrcB,
     uint32_t    blockSize,
@@ -118,7 +119,7 @@ ARM_DSP_ATTRIBUTE void arm_dot_prod_f32(
 
 #else
 
-ARM_DSP_ATTRIBUTE void arm_dot_prod_f32(
+void arm_dot_prod_f32(
   const float32_t * pSrcA,
   const float32_t * pSrcB,
         uint32_t blockSize,

@@ -205,14 +205,6 @@ static const sli_hal_syscfg_ecc_bank_t ecc_bank_tbl[SL_HAL_SYSCFG_ECC_BANKS] =
   || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_9) \
   || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_11) \
   || defined(_MPAHBRAM_CTRL_MASK)
-
-#if defined(__ICCARM__)
-/* Disable optimization for the next function; IAR LTO/speed-opt can duplicate inline-asm labels. */
-#define SL_ECC_ASM_OPTIMIZE_NONE _Pragma("optimize=none")
-#else
-#define SL_ECC_ASM_OPTIMIZE_NONE
-#endif
-
 static void sli_hal_syscfg_ecc_read_write_existing_pio(const sli_hal_syscfg_ecc_bank_t *ecc_bank);
 #else
 static void sli_hal_syscfg_ecc_read_write_existing_dma(uint32_t start,
@@ -266,7 +258,6 @@ extern __INLINE void sl_hal_syscfg_zero_dmem0retnctrl(void);
  * @details This function uses core to load and store the existing data
  *    values in the given RAM bank.
  ******************************************************************************/
-SL_ECC_ASM_OPTIMIZE_NONE
 static void sli_hal_syscfg_ecc_read_write_existing_pio(const sli_hal_syscfg_ecc_bank_t *ecc_bank)
 {
   EFM_ASSERT(ecc_bank != NULL);
@@ -354,7 +345,7 @@ static void sli_hal_syscfg_ecc_read_write_existing_pio(const sli_hal_syscfg_ecc_
     "ADDS %[ram_ptr], %[ram_ptr], #4\n\t" // Increment ram_ptr by 4 (size of
                                           //   a word).
     "CMP %[ram_ptr], %[end_ptr]\n\t"      // Compare ram_ptr and end_ptr...
-    "BCC 1b\n\t"                          //... and jump back to label 1 if Carry.
+    "BCC 1b\n\t"                          //... and jump back to label 1 if Carrry.
                                           // Clear (meaning ram_ptr < end_ptr).
     "ORR r0, r0, %[enable_ecc]\n\t"       // And re-enable ECC ASAP to be sure no.
     "STR r0, [%[ctrl_reg]]\n\t"           // STR occurs with ECC disabled.

@@ -45,6 +45,7 @@
  * @param[in]    S        Pointer to an instance of the rbf SVM structure.
  * @param[in]    in       Pointer to input vector
  * @param[out]   pResult  Decision value
+ * @return none.
  *
  */
 
@@ -53,7 +54,7 @@
 #include "arm_helium_utils.h"
 #include "arm_vec_math_f16.h"
 
-ARM_DSP_ATTRIBUTE void arm_svm_sigmoid_predict_f16(
+void arm_svm_sigmoid_predict_f16(
     const arm_svm_sigmoid_instance_f16 *S,
     const float16_t * in,
     int32_t * pResult)
@@ -300,7 +301,7 @@ ARM_DSP_ATTRIBUTE void arm_svm_sigmoid_predict_f16(
 }
 
 #else
-ARM_DSP_ATTRIBUTE void arm_svm_sigmoid_predict_f16(
+void arm_svm_sigmoid_predict_f16(
     const arm_svm_sigmoid_instance_f16 *S,
     const float16_t * in,
     int32_t * pResult)

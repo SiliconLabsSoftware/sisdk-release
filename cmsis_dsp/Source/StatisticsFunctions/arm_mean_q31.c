@@ -42,6 +42,7 @@
   @param[in]     pSrc       points to the input vector
   @param[in]     blockSize  number of samples in input vector
   @param[out]    pResult    mean value returned here
+  @return        none
 
   @par           Scaling and Overflow Behavior
                    The function is implemented using a 64-bit internal accumulator.
@@ -52,7 +53,7 @@
                    Finally, the accumulator is truncated to yield a result of 1.31 format.
  */
 #if defined(ARM_MATH_MVEI) && !defined(ARM_MATH_AUTOVECTORIZE)
-ARM_DSP_ATTRIBUTE void arm_mean_q31(
+void arm_mean_q31(
   const q31_t * pSrc,
         uint32_t blockSize,
         q31_t * pResult)
@@ -90,7 +91,7 @@ ARM_DSP_ATTRIBUTE void arm_mean_q31(
     *pResult = arm_div_int64_to_int32(sum, blockSize);
 }
 #else
-ARM_DSP_ATTRIBUTE void arm_mean_q31(
+void arm_mean_q31(
   const q31_t * pSrc,
         uint32_t blockSize,
         q31_t * pResult)

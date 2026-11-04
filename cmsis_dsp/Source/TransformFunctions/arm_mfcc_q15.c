@@ -56,8 +56,9 @@
   @param[in]     pSrc points to the input samples in Q15
   @param[out]     pDst  points to the output MFCC values in q8.7 format
   @param[inout]     pTmp  points to a temporary buffer of complex
-  @return        error status
-  
+
+  @return        none
+
   @par           Description
                    The number of input samples is the FFT length used
                    when initializing the instance data structure.
@@ -71,7 +72,7 @@
                    point computations may saturate.
 
  */
-ARM_DSP_ATTRIBUTE arm_status arm_mfcc_q15(
+arm_status arm_mfcc_q15(
   const arm_mfcc_instance_q15 * S,
   q15_t *pSrc,
   q15_t *pDst,

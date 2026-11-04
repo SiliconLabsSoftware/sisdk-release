@@ -60,13 +60,7 @@ void Peer::Init(Instance &aInstance)
     mResolvingHost            = false;
     mTxtDataValidated         = false;
     mSockAddrUpdatedBasedOnRx = false;
-#if OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
-    mBrowseRemovePending = false;
-    mResolveEpoch        = 0;
-    mSrvTxtResolveEpoch  = 0;
-    mHostResolveEpoch    = 0;
-#endif
-    mDnssdState = kDnssdResolving;
+    mDnssdState               = kDnssdResolving;
 #else
     mDnssdState = kDnssdResolved;
 #endif
@@ -94,7 +88,7 @@ void Peer::SetDnssdState(DnssdState aState)
 
     if (mDnssdState == kDnssdRemoved)
     {
-        uint32_t delay = DetermineExpirationDelay(Get<UptimeTracker>().GetUptimeInSeconds());
+        uint32_t delay = DetermineExpirationDelay(Get<Uptime>().GetUptimeInSeconds());
 
         Get<PeerTable>().mTimer.FireAtIfEarlier(TimerMilli::GetNow() + Time::SecToMsec(delay));
 
@@ -119,14 +113,14 @@ exit:
     return;
 }
 
-void Peer::UpdateLastInteractionTime(void) { mLastInteractionTime = Get<UptimeTracker>().GetUptimeInSeconds(); }
+void Peer::UpdateLastInteractionTime(void) { mLastInteractionTime = Get<Uptime>().GetUptimeInSeconds(); }
 
 uint32_t Peer::DetermineSecondsSinceLastInteraction(void) const
 {
-    return Get<UptimeTracker>().GetUptimeInSeconds() - mLastInteractionTime;
+    return Get<Uptime>().GetUptimeInSeconds() - mLastInteractionTime;
 }
 
-uint32_t Peer::DetermineExpirationDelay(UptimeSec aUptimeNow) const
+uint32_t Peer::DetermineExpirationDelay(uint32_t aUptimeNow) const
 {
     // Determines the remaining expiration delay (in seconds) relative
     // to the current time of `aUptimeNow`.
@@ -140,8 +134,8 @@ uint32_t Peer::DetermineExpirationDelay(UptimeSec aUptimeNow) const
     // `uint32_t` max value, indicating that the peer is not
     // considered as expired.
 
-    uint32_t  delay;
-    UptimeSec expireTime;
+    uint32_t delay;
+    uint32_t expireTime;
 
     SetToUintMax(delay);
 
@@ -265,14 +259,21 @@ bool Peer::NameMatch(const Heap::String &aHeapString, const char *aName)
 
 const char *Peer::DnssdStateToString(DnssdState aState)
 {
-#define DnssdStateMapList(_)      \
-    _(kDnssdResolved, "resolved") \
-    _(kDnssdRemoved, "removed")   \
-    _(kDnssdResolving, "resolving")
+    static const char *const kStateStrings[] = {
+        "resolved",  // (0) kDnssdResolved
+        "removed",   // (1) kDnssdRemoved
+        "resolving", // (2) kDnssdResolving
+    };
 
-    DefineEnumStringArray(DnssdStateMapList);
+    struct EnumCheck
+    {
+        InitEnumValidatorCounter();
+        ValidateNextEnum(kDnssdResolved);
+        ValidateNextEnum(kDnssdRemoved);
+        ValidateNextEnum(kDnssdResolving);
+    };
 
-    return kStrings[aState];
+    return kStateStrings[aState];
 }
 
 void Peer::Log(Action aAction) const
@@ -315,16 +316,25 @@ void Peer::Log(Action aAction) const
 
 const char *Peer::ActionToString(Action aAction)
 {
-#define ActionMapList(_)    \
-    _(kAdded, "Added")      \
-    _(kReAdded, "Re-added") \
-    _(kUpdated, "Updated")  \
-    _(kDeleted, "Deleted")  \
-    _(kEvicting, "Evicting")
+    static const char *const kActionStrings[] = {
+        "Added",    // (0) kAdded
+        "Re-added", // (1) kReAdded,
+        "Updated",  // (2) kUpdated
+        "Deleted",  // (3) kDeleted
+        "Evicting", // (4) kEvicting
+    };
 
-    DefineEnumStringArray(ActionMapList);
+    struct EnumCheck
+    {
+        InitEnumValidatorCounter();
+        ValidateNextEnum(kAdded);
+        ValidateNextEnum(kReAdded);
+        ValidateNextEnum(kUpdated);
+        ValidateNextEnum(kDeleted);
+        ValidateNextEnum(kEvicting);
+    };
 
-    return kStrings[aAction];
+    return kActionStrings[aAction];
 }
 
 #endif // OT_SHOULD_LOG_AT(OT_LOG_LEVEL_INFO)
@@ -402,7 +412,7 @@ Error PeerTable::EvictPeer(void)
     Error          error = kErrorNotFound;
     OwnedPtr<Peer> peerToEvict;
 
-    peerToEvict = RemoveMatching(Peer::OtherExtPanIdMatcher(Get<MeshCoP::NetworkIdentity>().GetExtPanId()));
+    peerToEvict = RemoveMatching(Peer::OtherExtPanIdMatcher(Get<MeshCoP::ExtendedPanIdManager>().GetExtPanId()));
 
     if (peerToEvict == nullptr)
     {
@@ -414,7 +424,7 @@ Error PeerTable::EvictPeer(void)
         // Find the peer in the 'kDnssdRemoved' state that has been
         // inactive (no send/receive interaction) for the longest duration.
 
-        UptimeSec   uptimeNow           = Get<UptimeTracker>().GetUptimeInSeconds();
+        uint32_t    uptimeNow           = Get<Uptime>().GetUptimeInSeconds();
         uint32_t    longestInactiveTime = 0;
         const Peer *selectedPeer        = nullptr;
 
@@ -453,8 +463,8 @@ exit:
 
 void PeerTable::HandleTimer(void)
 {
-    UptimeSec uptimeNow = Get<UptimeTracker>().GetUptimeInSeconds();
-    uint32_t  delay;
+    uint32_t uptimeNow = Get<Uptime>().GetUptimeInSeconds();
+    uint32_t delay;
 
     SetToUintMax(delay);
 

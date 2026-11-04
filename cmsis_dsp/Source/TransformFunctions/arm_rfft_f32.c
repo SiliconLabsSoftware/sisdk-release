@@ -51,7 +51,7 @@ extern void arm_bitreversal_f32(
         uint16_t bitRevFactor,
   const uint16_t * pBitRevTab);
 
-ARM_DSP_ATTRIBUTE void arm_split_rfft_f32(
+void arm_split_rfft_f32(
         float32_t * pSrc,
         uint32_t fftLen,
   const float32_t * pATable,
@@ -59,7 +59,7 @@ ARM_DSP_ATTRIBUTE void arm_split_rfft_f32(
         float32_t * pDst,
         uint32_t modifier);
 
-ARM_DSP_ATTRIBUTE void arm_split_rifft_f32(
+void arm_split_rifft_f32(
         float32_t * pSrc,
         uint32_t fftLen,
   const float32_t * pATable,
@@ -82,10 +82,11 @@ ARM_DSP_ATTRIBUTE void arm_split_rifft_f32(
   @param[in]     S    points to an instance of the floating-point RFFT/RIFFT structure
   @param[in]     pSrc points to the input buffer
   @param[out]    pDst points to the output buffer
+  @return        none
 
  */
 
-ARM_DSP_ATTRIBUTE void arm_rfft_f32(
+void arm_rfft_f32(
   const arm_rfft_instance_f32 * S,
         float32_t * pSrc,
         float32_t * pDst)
@@ -139,9 +140,10 @@ ARM_DSP_ATTRIBUTE void arm_rfft_f32(
   @param[in]     pBTable   points to twiddle Coef B buffer
   @param[out]    pDst      points to output buffer
   @param[in]     modifier  twiddle coefficient modifier that supports different size FFTs with the same twiddle factor table
+  @return        none
  */
 
-ARM_DSP_ATTRIBUTE void arm_split_rfft_f32(
+void arm_split_rfft_f32(
         float32_t * pSrc,
         uint32_t fftLen,
   const float32_t * pATable,
@@ -234,9 +236,10 @@ ARM_DSP_ATTRIBUTE void arm_split_rfft_f32(
   @param[in]     pBTable   points to twiddle Coef B buffer
   @param[out]    pDst      points to output buffer
   @param[in]     modifier  twiddle coefficient modifier that supports different size FFTs with the same twiddle factor table
+  @return        none
  */
 
-ARM_DSP_ATTRIBUTE void arm_split_rifft_f32(
+void arm_split_rifft_f32(
         float32_t * pSrc,
         uint32_t fftLen,
   const float32_t * pATable,

@@ -31,8 +31,8 @@
  *   This file includes definitions for responding to PANID Query Requests.
  */
 
-#ifndef OT_CORE_THREAD_PANID_QUERY_SERVER_HPP_
-#define OT_CORE_THREAD_PANID_QUERY_SERVER_HPP_
+#ifndef PANID_QUERY_SERVER_HPP_
+#define PANID_QUERY_SERVER_HPP_
 
 #include "openthread-core-config.h"
 
@@ -62,13 +62,15 @@ public:
 private:
     static constexpr uint32_t kScanDelay = 1000; ///< SCAN_DELAY (in msec)
 
-    template <Uri kUri> void HandleTmf(Coap::Msg &aMsg);
+    template <Uri kUri> void HandleTmf(Coap::Message &aMessage, const Ip6::MessageInfo &aMessageInfo);
 
-    DeclareScanResultHandlerIn(PanIdQueryServer, HandleScanResult);
+    static void HandleScanResult(Mac::ActiveScanResult *aScanResult, void *aContext);
+    void        HandleScanResult(Mac::ActiveScanResult *aScanResult);
+
+    void HandleTimer(void);
 
     static void HandleUdpReceive(void *aContext, otMessage *aMessage, const otMessageInfo *aMessageInfo);
 
-    void HandleTimer(void);
     void SendConflict(void);
 
     using DelayTimer = TimerMilliIn<PanIdQueryServer, &PanIdQueryServer::HandleTimer>;
@@ -76,8 +78,8 @@ private:
     Ip6::Address mCommissioner;
     uint32_t     mChannelMask;
     uint16_t     mPanId;
-    bool         mIsRunning;
-    DelayTimer   mTimer;
+
+    DelayTimer mTimer;
 };
 
 DeclareTmfHandler(PanIdQueryServer, kUriPanIdQuery);
@@ -88,4 +90,4 @@ DeclareTmfHandler(PanIdQueryServer, kUriPanIdQuery);
 
 } // namespace ot
 
-#endif // OT_CORE_THREAD_PANID_QUERY_SERVER_HPP_
+#endif // PANID_QUERY_SERVER_HPP_

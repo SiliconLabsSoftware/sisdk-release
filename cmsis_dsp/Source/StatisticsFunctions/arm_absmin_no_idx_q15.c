@@ -43,12 +43,13 @@
   @param[in]     pSrc       points to the input vector
   @param[in]     blockSize  number of samples in input vector
   @param[out]    pResult    minimum value returned here
+  @return        none
  */
 #if defined(ARM_MATH_MVEI) && !defined(ARM_MATH_AUTOVECTORIZE)
 
 #include "arm_helium_utils.h"
 
-ARM_DSP_ATTRIBUTE void arm_absmin_no_idx_q15(
+void arm_absmin_no_idx_q15(
   const q15_t * pSrc,
         uint32_t blockSize,
         q15_t * pResult)
@@ -101,7 +102,7 @@ ARM_DSP_ATTRIBUTE void arm_absmin_no_idx_q15(
 
 #else
 #if defined(ARM_MATH_DSP)
-ARM_DSP_ATTRIBUTE void arm_absmin_no_idx_q15(
+void arm_absmin_no_idx_q15(
   const q15_t * pSrc,
         uint32_t blockSize,
         q15_t * pResult)
@@ -177,7 +178,7 @@ ARM_DSP_ATTRIBUTE void arm_absmin_no_idx_q15(
   *pResult = out;                                                                                           \
 }
 #else
-ARM_DSP_ATTRIBUTE void arm_absmin_no_idx_q15(
+void arm_absmin_no_idx_q15(
   const q15_t * pSrc,
         uint32_t blockSize,
         q15_t * pResult)

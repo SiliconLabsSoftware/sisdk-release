@@ -43,9 +43,15 @@
   @param[in]     blockSize  number of samples in input vector
   @param[out]    pResult    maximum value returned here
   @param[out]    pIndex     index of maximum value returned here
+  @return        none
  */
 
-#if defined(ARM_MATH_MVEI) && !defined(ARM_MATH_AUTOVECTORIZE)
+#if defined(ARM_MATH_MVE_FLOAT16) && !defined(ARM_MATH_AUTOVECTORIZE) && defined(__CMSIS_GCC_H)
+#pragma GCC warning "Scalar version of arm_absmax_q7 built. Helium version has build issues with gcc."
+#endif 
+
+
+#if defined(ARM_MATH_MVEI) && !defined(ARM_MATH_AUTOVECTORIZE) &&  !defined(__CMSIS_GCC_H)
 
 #include <stdint.h>
 #include "arm_helium_utils.h"
@@ -103,7 +109,7 @@ static void arm_small_blk_absmax_q7(
     *pResult = maxValue;
 }
 
-ARM_DSP_ATTRIBUTE void arm_absmax_q7(
+void arm_absmax_q7(
   const q7_t * pSrc,
         uint32_t blockSize,
         q7_t * pResult,
@@ -158,7 +164,7 @@ ARM_DSP_ATTRIBUTE void arm_absmax_q7(
 }
 #else
 #if defined(ARM_MATH_DSP)
-ARM_DSP_ATTRIBUTE void arm_absmax_q7(
+void arm_absmax_q7(
   const q7_t * pSrc,
         uint32_t blockSize,
         q7_t * pResult,
@@ -245,7 +251,7 @@ ARM_DSP_ATTRIBUTE void arm_absmax_q7(
   *pIndex = outIndex;  
 }
 #else
-ARM_DSP_ATTRIBUTE void arm_absmax_q7(
+void arm_absmax_q7(
   const q7_t * pSrc,
         uint32_t blockSize,
         q7_t * pResult,

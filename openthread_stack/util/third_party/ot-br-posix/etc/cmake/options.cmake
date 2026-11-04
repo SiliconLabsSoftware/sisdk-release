@@ -32,7 +32,6 @@ find_package(PkgConfig)
 option(OTBR_DOC "Build documentation" OFF)
 
 if (OTBR_MDNS STREQUAL "avahi")
-    message(DEPRECATION "OTBR_MDNS=avahi is deprecated. Use OTBR_MDNS=openthread or OTBR_MDNS=mDNSResponder instead.")
     target_compile_definitions(otbr-config INTERFACE OTBR_ENABLE_MDNS_AVAHI=1)
 elseif (OTBR_MDNS STREQUAL "mDNSResponder")
     target_compile_definitions(otbr-config INTERFACE OTBR_ENABLE_MDNS_MDNSSD=1)
@@ -136,24 +135,14 @@ if (OTBR_SRP_SERVER_ON_INIT)
     target_compile_definitions(otbr-config INTERFACE OTBR_ENABLE_SRP_SERVER_ON_INIT=1)
 endif()
 
-# Default to use OT core Discovery Proxy so long as OTBR_MDNS is enabled.
-if (OTBR_MDNS)
-    set(OTBR_OT_DISCOVERY_PROXY_DEFAULT ON)
-else()
-    set(OTBR_OT_DISCOVERY_PROXY_DEFAULT OFF)
-endif()
-
-option(OTBR_OT_DISCOVERY_PROXY "Enable OT core Discovery Proxy" ${OTBR_OT_DISCOVERY_PROXY_DEFAULT})
-
 set(OTBR_DNSSD_DISCOVERY_PROXY_DEFAULT OFF)
+if (OTBR_MDNS AND NOT OTBR_MDNS STREQUAL "openthread")
+    set(OTBR_DNSSD_DISCOVERY_PROXY_DEFAULT ON)
+endif()
 
 option(OTBR_DNSSD_DISCOVERY_PROXY "Enable DNS-SD Discovery Proxy support" ${OTBR_DNSSD_DISCOVERY_PROXY_DEFAULT})
 if (OTBR_DNSSD_DISCOVERY_PROXY)
     target_compile_definitions(otbr-config INTERFACE OTBR_ENABLE_DNSSD_DISCOVERY_PROXY=1)
-endif()
-
-if (OTBR_OT_DISCOVERY_PROXY AND OTBR_DNSSD_DISCOVERY_PROXY)
-    message(FATAL_ERROR "Only one Discovery Proxy can be enabled.")
 endif()
 
 option(OTBR_UNSECURE_JOIN "Enable unsecure joining" OFF)
@@ -205,16 +194,6 @@ else()
     target_compile_definitions(otbr-config INTERFACE OTBR_ENABLE_NAT64=0)
 endif()
 
-option(OTBR_NAT64_TAYGA "Sync favored NAT64 prefix to TAYGA at runtime" OFF)
-if(OTBR_NAT64_TAYGA)
-    if(NOT OTBR_NAT64)
-        message(FATAL_ERROR "OTBR_NAT64_TAYGA requires OTBR_NAT64")
-    endif()
-    target_compile_definitions(otbr-config INTERFACE OTBR_ENABLE_NAT64_TAYGA=1)
-else()
-    target_compile_definitions(otbr-config INTERFACE OTBR_ENABLE_NAT64_TAYGA=0)
-endif()
-
 option(OTBR_VENDOR_INFRA_LINK_SELECT "Enable Vendor-specific infrastructure link selection rules" OFF)
 if(OTBR_VENDOR_INFRA_LINK_SELECT)
     target_compile_definitions(otbr-config INTERFACE OTBR_ENABLE_VENDOR_INFRA_LINK_SELECT=1)
@@ -264,7 +243,7 @@ else()
 endif()
 
 set(OTBR_DNSSD_PLAT_DEFAULT OFF)
-if ((OTBR_OT_SRP_ADV_PROXY OR OTBR_OT_DISCOVERY_PROXY) AND OTBR_MDNS AND NOT OTBR_MDNS STREQUAL "openthread")
+if (OTBR_OT_SRP_ADV_PROXY AND OTBR_MDNS AND NOT OTBR_MDNS STREQUAL "openthread")
     set(OTBR_DNSSD_PLAT_DEFAULT ON)
 endif()
 
@@ -273,16 +252,6 @@ if (OTBR_DNSSD_PLAT)
     target_compile_definitions(otbr-config INTERFACE OTBR_ENABLE_DNSSD_PLAT=1)
 else()
     target_compile_definitions(otbr-config INTERFACE OTBR_ENABLE_DNSSD_PLAT=0)
-endif()
-
-option(OTBR_NCP_DNS_UPSTREAM "Enable NCP DNS upstream Spinel bridge on the host" OFF)
-if (OTBR_NCP_DNS_UPSTREAM)
-    target_compile_definitions(otbr-config INTERFACE OTBR_ENABLE_NCP_DNS_UPSTREAM=1)
-endif()
-
-option(OTBR_NCP_DNS_UPSTREAM_BIND_TO_INFRA "Bind NCP upstream DNS sockets to the infra interface" OFF)
-if (OTBR_NCP_DNS_UPSTREAM_BIND_TO_INFRA)
-    target_compile_definitions(otbr-config INTERFACE OTBR_ENABLE_NCP_DNS_UPSTREAM_BIND_TO_INFRA=1)
 endif()
 
 set(OTBR_MULTI_AIL_DEFAULT OFF)

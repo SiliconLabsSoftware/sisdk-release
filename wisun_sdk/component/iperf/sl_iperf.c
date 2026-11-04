@@ -42,7 +42,7 @@
 #include "sl_iperf_util.h"
 
 #if !defined(SL_IPERF_CMSIS_RTOS_DISABLED)
-#include "sl_common.h"
+#include "em_common.h"
 #include "cmsis_os2.h"
 #include "sl_status.h"
 #include "sl_cmsis_os2_common.h"
@@ -94,8 +94,12 @@ static osThreadId_t _iperf_thr = NULL;
 static const osThreadAttr_t _iperf_thr_attr = {
   .name        = "iPerfThread",
   .attr_bits   = osThreadDetached,
+  .cb_mem      = NULL,
+  .cb_size     = 0,
+  .stack_mem   = NULL,
   .stack_size  = (SL_IPERF_STACK_SIZE_WORD * sizeof(void *)) & 0xFFFFFFF8U,
-  .priority    = osPriorityNormal7
+  .priority    = osPriorityNormal7,
+  .tz_module   = 0
 };
 
 /// Test request message queue ID
@@ -138,7 +142,7 @@ static const osMutexAttr_t _iperf_mtx_attr = {
 #endif
 
 /// Receive buffer for Server test
-SL_ALIGN(4) static uint8_t _iperf_buff[SL_IPERF_BUFFER_SIZE] SL_ATTRIBUTE_ALIGN(4) = { 0 };
+static uint8_t _iperf_buff[SL_IPERF_BUFFER_SIZE] = { 0 };
 
 /// Default log instance
 static sl_iperf_log_t _def_log = { 0 };

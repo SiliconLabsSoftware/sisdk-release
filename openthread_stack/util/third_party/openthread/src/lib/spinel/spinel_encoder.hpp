@@ -30,8 +30,8 @@
  *   This file contains the definitions of a spinel encoder.
  */
 
-#ifndef OT_LIB_SPINEL_SPINEL_ENCODER_HPP_
-#define OT_LIB_SPINEL_SPINEL_ENCODER_HPP_
+#ifndef SPINEL_ENCODER_HPP_
+#define SPINEL_ENCODER_HPP_
 
 #include "openthread-spinel-config.h"
 
@@ -663,4 +663,4 @@ private:
 } // namespace Spinel
 } // namespace ot
 
-#endif // OT_LIB_SPINEL_SPINEL_ENCODER_HPP_
+#endif // SPINEL_ENCODER_HPP_

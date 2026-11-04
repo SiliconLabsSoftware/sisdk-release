@@ -74,7 +74,7 @@
 
 #include "arm_helium_utils.h"
 
-ARM_DSP_ATTRIBUTE arm_status arm_mat_trans_f32(
+arm_status arm_mat_trans_f32(
   const arm_matrix_instance_f32 * pSrc,
   arm_matrix_instance_f32 * pDst)
 {
@@ -113,7 +113,7 @@ ARM_DSP_ATTRIBUTE arm_status arm_mat_trans_f32(
 #else
 #if defined(ARM_MATH_NEON)
 
-ARM_DSP_ATTRIBUTE arm_status arm_mat_trans_f32(
+arm_status arm_mat_trans_f32(
   const arm_matrix_instance_f32 * pSrc,
   arm_matrix_instance_f32 * pDst)
 {
@@ -239,7 +239,7 @@ ARM_DSP_ATTRIBUTE arm_status arm_mat_trans_f32(
   return (status);
 }
 #else
-ARM_DSP_ATTRIBUTE arm_status arm_mat_trans_f32(
+arm_status arm_mat_trans_f32(
   const arm_matrix_instance_f32 * pSrc,
         arm_matrix_instance_f32 * pDst)
 {

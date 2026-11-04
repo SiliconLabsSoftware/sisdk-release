@@ -59,7 +59,7 @@ target_link_libraries(ot-cli PRIVATE
 )
 
 if(OT_LINKER_MAP)
-    if(APPLE)
+    if("${CMAKE_CXX_COMPILER_ID}" MATCHES "AppleClang")
         target_link_libraries(ot-cli PRIVATE -Wl,-map,ot-cli.map)
     else()
         target_link_libraries(ot-cli PRIVATE -Wl,-Map=ot-cli.map)

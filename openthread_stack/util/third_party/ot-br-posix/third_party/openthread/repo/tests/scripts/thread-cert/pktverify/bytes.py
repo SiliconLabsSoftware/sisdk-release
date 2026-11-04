@@ -119,14 +119,14 @@ class Bytes(bytearray):
         """
         Check if bytes is equal to other.
         """
-        from pktverify.null_field import nullField
-
-        if other is None or other is nullField:
+        if other is None:
             return False
         elif not isinstance(other, Bytes):
             other = self.__class__(other)
 
-        return super().__eq__(other)
+        eq = super().__eq__(other)
+        print("[%r %s %r]" % (self, "==" if eq else "!=", other), file=sys.stderr)
+        return eq
 
 
 if __name__ == '__main__':

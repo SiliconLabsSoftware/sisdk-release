@@ -34,7 +34,6 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-#include <inttypes.h>
 
 #include "sl_assert.h"
 #include "cmsis_os2.h"
@@ -116,8 +115,13 @@ static osThreadId_t _rtt_logger_task = NULL;
 static const osThreadAttr_t _rtt_logger_task_attr = {
   .name       = "RTT_logger_task",
   .attr_bits  = osThreadDetached,
+  .cb_mem     = NULL,
+  .cb_size    = 0UL,
+  .stack_mem  = NULL,
   .stack_size = (SL_WISUN_RTT_LOGGER_STACK_SIZE_WORD * sizeof(void *)) & 0xFFFFFFF8U,
-  .priority   = osPriorityNormal1
+  .priority   = osPriorityNormal1,
+  .tz_module  = 0UL,
+  .reserved   = 0UL
 };
 
 // RTT Logger event flags
@@ -206,7 +210,7 @@ static void _rtt_logger_task_fnc(void *args)
                              osWaitForever);
 
     if (flags & SL_WISUN_RTT_LOGGER_EVT_ERROR_MSK) {
-      printf("[Failed: RTT Logger evt flags (0x%08"PRIx32")]\n", flags);
+      printf("[Failed: RTT Logger evt flags (0x%08lX)]\n", flags);
       continue;
     }
 

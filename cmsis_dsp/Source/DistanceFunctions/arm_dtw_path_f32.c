@@ -47,6 +47,7 @@
  * @param[in]    pDTW  Cost matrix (Query rows * Template columns)
  * @param[out]   pPath Warping path in cost matrix 2*(nb rows + nb columns)
  * @param[out]   pathLength Length of path in number of points
+ * @return none
  * 
  * @par Warping path
  * 
@@ -63,7 +64,7 @@
  * may be smaller than query + template.
  *
  */
-ARM_DSP_ATTRIBUTE void arm_dtw_path_f32(const arm_matrix_instance_f32 *pDTW,
+void arm_dtw_path_f32(const arm_matrix_instance_f32 *pDTW,
                       int16_t *pPath,
                       uint32_t *pathLength)
 {
@@ -141,19 +142,18 @@ ARM_DSP_ATTRIBUTE void arm_dtw_path_f32(const arm_matrix_instance_f32 *pDTW,
 
   /* Reverse the path */
   int16_t *fh,*sh;
-  int16_t itemp;
   fh = pPath;
   sh = pPath + 2* (*pathLength)-2;
   int halfLength = (*pathLength)>>1;
   for(int i = 0; i< halfLength; i++)
   {
-     itemp = fh[0];
+     temp = fh[0];
      fh[0] = sh[0];
-     sh[0] = itemp;
+     sh[0] = temp;
 
-     itemp = fh[1];
+     temp = fh[1];
      fh[1] = sh[1];
-     sh[1] = itemp;
+     sh[1] = temp;
 
      fh += 2;
      sh -= 2;

@@ -42,7 +42,6 @@ RouterTable::RouterTable(Instance &aInstance)
     , mChangedTask(aInstance)
     , mRouterIdSequenceLastUpdated(0)
     , mRouterIdSequence(Random::NonCrypto::GetUint8())
-    , mEvents(0)
 #if OPENTHREAD_CONFIG_REFERENCE_DEVICE_ENABLE
     , mMinRouterId(0)
     , mMaxRouterId(Mle::kMaxRouterId)
@@ -53,12 +52,10 @@ RouterTable::RouterTable(Instance &aInstance)
 
 void RouterTable::Clear(void)
 {
-    Events events = !mRouters.IsEmpty() ? kEventRouterRemoved : 0;
-
     ClearNeighbors();
     mRouterIdMap.Clear();
     mRouters.Clear();
-    SignalTableChanged(events);
+    SignalTableChanged();
 }
 
 bool RouterTable::IsRouteTlvIdSequenceMoreRecent(const Mle::RouteTlv &aRouteTlv) const
@@ -74,7 +71,7 @@ void RouterTable::ClearNeighbors(void)
         if (router.IsStateValid())
         {
             Get<NeighborTable>().Signal(NeighborTable::kRouterRemoved, router);
-            SignalTableChanged(kEventNeighborRemoved);
+            SignalTableChanged();
         }
 
         router.SetState(Neighbor::kStateInvalid);
@@ -95,8 +92,7 @@ Router *RouterTable::AddRouter(uint8_t aRouterId)
     router->SetNextHopToInvalid();
 
     mRouterIdMap.SetIndex(aRouterId, mRouters.IndexOf(*router));
-
-    SignalTableChanged(IsSelfRouterId(aRouterId) ? kEventSelfRouterAdded : kEventRouterAdded);
+    SignalTableChanged();
 
 exit:
     return router;
@@ -106,8 +102,6 @@ void RouterTable::RemoveRouter(Router &aRouter)
 {
     // Remove an existing `aRouter` entry from `mRouters` and update the
     // `mRouterIdMap`.
-
-    bool isSelf = IsSelfRouterId(aRouter.GetRouterId());
 
     if (aRouter.IsStateValid())
     {
@@ -126,23 +120,7 @@ void RouterTable::RemoveRouter(Router &aRouter)
         mRouterIdMap.SetIndex(aRouter.GetRouterId(), mRouters.IndexOf((aRouter)));
     }
 
-    SignalTableChanged(isSelf ? kEventSelfRouterRemoved : kEventRouterRemoved);
-}
-
-bool RouterTable::IsSelfRouterId(uint8_t aRouterId) const
-{
-    bool isSelf = false;
-
-    if (Get<Mle::Mle>().IsRouterOrLeader())
-    {
-        isSelf = Get<Mle::Mle>().MatchesRouterId(aRouterId);
-    }
-    else if (Get<Mle::Mle>().IsDetached())
-    {
-        isSelf = Get<Mle::Mle>().GetLeaderId() == aRouterId;
-    }
-
-    return isSelf;
+    SignalTableChanged();
 }
 
 Router *RouterTable::Allocate(void)
@@ -247,7 +225,7 @@ void RouterTable::RemoveRouterLink(Router &aRouter)
     {
         aRouter.SetLinkQualityOut(kLinkQuality0);
         aRouter.SetLastHeard(TimerMilli::GetNow());
-        SignalTableChanged(kEventLinkQualityOutChanged);
+        SignalTableChanged();
     }
 
     for (Router &router : mRouters)
@@ -255,7 +233,7 @@ void RouterTable::RemoveRouterLink(Router &aRouter)
         if (router.GetNextHop() == aRouter.GetRouterId())
         {
             router.SetNextHopToInvalid();
-            SignalTableChanged(kEventNextHopOrCostChanged);
+            SignalTableChanged();
 
             if (GetLinkCost(router) >= Mle::kMaxRouteCost)
             {
@@ -317,10 +295,7 @@ const Router *RouterTable::FindRouterByRloc16(uint16_t aRloc16) const
     return FindRouterById(Mle::RouterIdFromRloc16(aRloc16));
 }
 
-const Router *RouterTable::FindNextHopTowards(const Router &aRouter) const
-{
-    return FindRouterById(aRouter.GetNextHop());
-}
+const Router *RouterTable::FindNextHopOf(const Router &aRouter) const { return FindRouterById(aRouter.GetNextHop()); }
 
 Router *RouterTable::FindRouter(const Mac::ExtAddress &aExtAddress)
 {
@@ -434,7 +409,7 @@ void RouterTable::GetNextHopAndPathCost(uint16_t aDestRloc16, uint16_t &aNextHop
     }
 
     router  = FindRouterById(Mle::RouterIdFromRloc16(aDestRloc16));
-    nextHop = (router != nullptr) ? FindNextHopTowards(*router) : nullptr;
+    nextHop = (router != nullptr) ? FindNextHopOf(*router) : nullptr;
 
     if (Get<Mle::Mle>().IsChild())
     {
@@ -525,19 +500,19 @@ uint16_t RouterTable::GetNextHop(uint16_t aDestRloc16) const
     return nextHopRloc16;
 }
 
-void RouterTable::UpdateRouterIdMask(const Mle::RouterIdMask &aRouterIdMask)
+void RouterTable::UpdateRouterIdSet(uint8_t aRouterIdSequence, const Mle::RouterIdSet &aRouterIdSet)
 {
     bool shouldAdd = false;
 
-    mRouterIdSequence            = aRouterIdMask.GetSequence();
+    mRouterIdSequence            = aRouterIdSequence;
     mRouterIdSequenceLastUpdated = TimerMilli::GetNow();
 
     // Remove all previously allocated routers that are now removed in
-    // new `aRouterIdMask`.
+    // new `aRouterIdSet`.
 
     for (uint8_t routerId = 0; routerId <= Mle::kMaxRouterId; routerId++)
     {
-        if (IsAllocated(routerId) == aRouterIdMask.IsAllocated(routerId))
+        if (IsAllocated(routerId) == aRouterIdSet.Contains(routerId))
         {
             continue;
         }
@@ -559,11 +534,11 @@ void RouterTable::UpdateRouterIdMask(const Mle::RouterIdMask &aRouterIdMask)
 
     VerifyOrExit(shouldAdd);
 
-    // Now add all new routers in `aRouterIdMask`.
+    // Now add all new routers in `aRouterIdSet`.
 
     for (uint8_t routerId = 0; routerId <= Mle::kMaxRouterId; routerId++)
     {
-        if (!IsAllocated(routerId) && aRouterIdMask.IsAllocated(routerId))
+        if (!IsAllocated(routerId) && aRouterIdSet.Contains(routerId))
         {
             AddRouter(routerId);
         }
@@ -577,9 +552,9 @@ exit:
 
 void RouterTable::UpdateRoutes(const Mle::RouteTlv &aRouteTlv, uint8_t aNeighborId)
 {
-    Router           *neighbor;
-    Mle::RouterIdMask finitePathCostIds;
-    uint8_t           linkCostToNeighbor;
+    Router          *neighbor;
+    Mle::RouterIdSet finitePathCostIdSet;
+    uint8_t          linkCostToNeighbor;
 
     neighbor = FindRouterById(aNeighborId);
     VerifyOrExit(neighbor != nullptr);
@@ -589,13 +564,13 @@ void RouterTable::UpdateRoutes(const Mle::RouteTlv &aRouteTlv, uint8_t aNeighbor
     // cost changed from finite to infinite or vice versa to decide
     // whether to reset the  MLE Advertisement interval.
 
-    finitePathCostIds.Clear();
+    finitePathCostIdSet.Clear();
 
     for (uint8_t routerId = 0; routerId <= Mle::kMaxRouterId; routerId++)
     {
         if (GetPathCost(Mle::Rloc16FromRouterId(routerId)) < Mle::kMaxRouteCost)
         {
-            finitePathCostIds.Add(routerId);
+            finitePathCostIdSet.Add(routerId);
         }
     }
 
@@ -619,7 +594,7 @@ void RouterTable::UpdateRoutes(const Mle::RouteTlv &aRouteTlv, uint8_t aNeighbor
             if (neighbor->GetLinkQualityOut() != linkQuality)
             {
                 neighbor->SetLinkQualityOut(linkQuality);
-                SignalTableChanged(kEventLinkQualityOutChanged);
+                SignalTableChanged();
             }
 
             // If the `aRouteTlv` indicates that the neighboring
@@ -666,7 +641,7 @@ void RouterTable::UpdateRoutes(const Mle::RouteTlv &aRouteTlv, uint8_t aNeighbor
             continue;
         }
 
-        nextHop = FindNextHopTowards(*router);
+        nextHop = FindNextHopOf(*router);
 
         cost = aRouteTlv.GetRouteCost(index);
         cost = (cost == 0) ? Mle::kMaxRouteCost : cost;
@@ -679,14 +654,14 @@ void RouterTable::UpdateRoutes(const Mle::RouteTlv &aRouteTlv, uint8_t aNeighbor
             {
                 if (router->SetNextHopAndCost(aNeighborId, cost))
                 {
-                    SignalTableChanged(kEventNextHopOrCostChanged);
+                    SignalTableChanged();
                 }
             }
             else if (nextHop == neighbor)
             {
                 router->SetNextHopToInvalid();
                 router->SetLastHeard(TimerMilli::GetNow());
-                SignalTableChanged(kEventNextHopOrCostChanged);
+                SignalTableChanged();
             }
         }
         else
@@ -697,14 +672,14 @@ void RouterTable::UpdateRoutes(const Mle::RouteTlv &aRouteTlv, uint8_t aNeighbor
             if (newCost < curCost)
             {
                 router->SetNextHopAndCost(aNeighborId, cost);
-                SignalTableChanged(kEventNextHopOrCostChanged);
+                SignalTableChanged();
             }
         }
     }
 
     for (uint8_t routerId = 0; routerId <= Mle::kMaxRouterId; routerId++)
     {
-        bool oldCostFinite = finitePathCostIds.IsAllocated(routerId);
+        bool oldCostFinite = finitePathCostIdSet.Contains(routerId);
         bool newCostFinite = (GetPathCost(Mle::Rloc16FromRouterId(routerId)) < Mle::kMaxRouteCost);
 
         if (newCostFinite != oldCostFinite)
@@ -744,30 +719,18 @@ void RouterTable::UpdateRouterOnFtdChild(const Mle::RouteTlv &aRouteTlv, uint8_t
 
         if (router->SetNextHopAndCost(nextHopId, cost))
         {
-            SignalTableChanged(kEventNextHopOrCostChanged);
-        }
-    }
-}
-
-void RouterTable::GetRouterIdMask(Mle::RouterIdMask &aRouterIdMask) const
-{
-    aRouterIdMask.Clear();
-    aRouterIdMask.SetSequence(GetRouterIdSequence());
-
-    for (uint8_t routerId = 0; routerId <= Mle::kMaxRouterId; routerId++)
-    {
-        if (IsAllocated(routerId))
-        {
-            aRouterIdMask.Add(routerId);
+            SignalTableChanged();
         }
     }
 }
 
 void RouterTable::FillRouteTlv(Mle::RouteTlv &aRouteTlv, const Neighbor *aNeighbor) const
 {
-    uint8_t routerIndex;
+    uint8_t          routerIdSequence = mRouterIdSequence;
+    Mle::RouterIdSet routerIdSet;
+    uint8_t          routerIndex;
 
-    GetRouterIdMask(aRouteTlv.GetRouterIdMask());
+    mRouterIdMap.GetAsRouterIdSet(routerIdSet);
 
     if ((aNeighbor != nullptr) && Mle::IsRouterRloc16(aNeighbor->GetRloc16()))
     {
@@ -794,18 +757,21 @@ void RouterTable::FillRouteTlv(Mle::RouteTlv &aRouteTlv, const Neighbor *aNeighb
                     continue;
                 }
 
-                if (aRouteTlv.GetRouterIdMask().IsAllocated(routerId))
+                if (routerIdSet.Contains(routerId))
                 {
-                    aRouteTlv.GetRouterIdMask().Remove(routerId);
+                    routerIdSet.Remove(routerId);
                     routerCount--;
                 }
             }
 
             // Ensure that the neighbor will process the current
             // Route64 TLV in a subsequent message exchange
-            aRouteTlv.GetRouterIdMask().SetSequence(GetRouterIdSequence() - kLinkAcceptSequenceRollback);
+            routerIdSequence -= kLinkAcceptSequenceRollback;
         }
     }
+
+    aRouteTlv.SetRouterIdSequence(routerIdSequence);
+    aRouteTlv.SetRouterIdMask(routerIdSet);
 
     routerIndex = 0;
 
@@ -813,7 +779,7 @@ void RouterTable::FillRouteTlv(Mle::RouteTlv &aRouteTlv, const Neighbor *aNeighb
     {
         uint16_t routerRloc16;
 
-        if (!aRouteTlv.GetRouterIdMask().IsAllocated(routerId))
+        if (!routerIdSet.Contains(routerId))
         {
             continue;
         }
@@ -844,7 +810,7 @@ void RouterTable::FillRouteTlv(Mle::RouteTlv &aRouteTlv, const Neighbor *aNeighb
         routerIndex++;
     }
 
-    aRouteTlv.SetRouteDataEntryCount(routerIndex);
+    aRouteTlv.SetRouteDataLength(routerIndex);
 }
 
 void RouterTable::HandleTimeTick(void)
@@ -885,6 +851,19 @@ exit:
 }
 #endif
 
+void RouterTable::RouterIdMap::GetAsRouterIdSet(Mle::RouterIdSet &aRouterIdSet) const
+{
+    aRouterIdSet.Clear();
+
+    for (uint8_t routerId = 0; routerId <= Mle::kMaxRouterId; routerId++)
+    {
+        if (IsAllocated(routerId))
+        {
+            aRouterIdSet.Add(routerId);
+        }
+    }
+}
+
 void RouterTable::RouterIdMap::HandleTimeTick(void)
 {
     for (uint8_t routerId = 0; routerId <= Mle::kMaxRouterId; routerId++)
@@ -899,16 +878,11 @@ void RouterTable::RouterIdMap::HandleTimeTick(void)
     }
 }
 
-void RouterTable::SignalTableChanged(Events aEvents)
-{
-    mEvents |= aEvents;
-    mChangedTask.Post();
-}
+void RouterTable::SignalTableChanged(void) { mChangedTask.Post(); }
 
 void RouterTable::HandleTableChanged(void)
 {
 #if OT_SHOULD_LOG_AT(OT_LOG_LEVEL_INFO)
-    LogEvents();
     LogRouteTable();
 #endif
 
@@ -916,46 +890,10 @@ void RouterTable::HandleTableChanged(void)
     Get<HistoryTracker::Local>().RecordRouterTableChange();
 #endif
 
-    Get<Mle::Mle>().HandleRouterTableEvent(mEvents);
-
-    mEvents = 0;
+    Get<Mle::Mle>().UpdateAdvertiseInterval();
 }
 
 #if OT_SHOULD_LOG_AT(OT_LOG_LEVEL_INFO)
-
-void RouterTable::LogEvents(void) const
-{
-    static constexpr uint16_t kStringSize = 128;
-
-    static const char *const kEventStrings[] = {
-        "router+",      // kEventRouterAdded           (1 << 0)
-        "router-",      // kEventRouterRemoved         (1 << 1)
-        "self+",        // kEventSelfRouterAdded       (1 << 2)
-        "self-",        // kEventSelfRouterRemoved     (1 << 3)
-        "nexthop|cost", // kEventNextHopOrCostChanged  (1 << 4)
-        "lqo",          // kEventLinkQualityOutChanged (1 << 5)
-        "nbr+",         // kEventNeighborAdded         (1 << 6)
-        "nbr-",         // kEventNeighborRemoved       (1 << 7)
-    };
-
-    String<kStringSize> string;
-
-    VerifyOrExit(mEvents != 0);
-
-    for (uint8_t bit = 0; bit < GetArrayLength(kEventStrings); bit++)
-    {
-        if (GetBit(mEvents, bit))
-        {
-            string.Append(" %s", kEventStrings[bit]);
-        }
-    }
-
-    LogInfo("Route table changed [%s ]", string.AsCString());
-
-exit:
-    return;
-}
-
 void RouterTable::LogRouteTable(void) const
 {
     static constexpr uint16_t kStringSize = 128;

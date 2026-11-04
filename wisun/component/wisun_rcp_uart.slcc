@@ -17,8 +17,7 @@ provides:
 - name: wisun_rcp_interface
 
 requires:
-- name: dma_manager
-- name: emlib_eusart
+- name: device_has_eusart
 
 source:
 - path: sl_wsrcp_crc.h

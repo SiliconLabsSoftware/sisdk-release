@@ -31,10 +31,9 @@
  *   This file includes compile-time configurations for platform-specific services.
  */
 
-#ifndef OT_CORE_CONFIG_PLATFORM_H_
-#define OT_CORE_CONFIG_PLATFORM_H_
+#ifndef CONFIG_PLATFORM_H_
+#define CONFIG_PLATFORM_H_
 
-#include "config/crypto.h"
 #include "config/srp_server.h"
 
 /**
@@ -157,8 +156,7 @@
  * Define to 1 if you want to enable key ref usage support as defined by platform.
  */
 #ifndef OPENTHREAD_CONFIG_PLATFORM_KEY_REFERENCES_ENABLE
-#define OPENTHREAD_CONFIG_PLATFORM_KEY_REFERENCES_ENABLE \
-    (OPENTHREAD_CONFIG_CRYPTO_LIB == OPENTHREAD_CONFIG_CRYPTO_LIB_PSA)
+#define OPENTHREAD_CONFIG_PLATFORM_KEY_REFERENCES_ENABLE 0
 #endif
 
 /**
@@ -201,4 +199,4 @@
  * @}
  */
 
-#endif // OT_CORE_CONFIG_PLATFORM_H_
+#endif // CONFIG_PLATFORM_H_

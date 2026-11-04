@@ -50,12 +50,13 @@
   @param[in]     qa       first quaternion
   @param[in]     qb       second quaternion
   @param[out]    qr       product of two quaternions
+  @return        none
  */
 
 #if defined(ARM_MATH_MVEF) && !defined(ARM_MATH_AUTOVECTORIZE)
 
 #include "arm_helium_utils.h"
-ARM_DSP_ATTRIBUTE void arm_quaternion_product_single_f32(const float32_t *qa, 
+void arm_quaternion_product_single_f32(const float32_t *qa, 
     const float32_t *qb, 
     float32_t *qr)
 {
@@ -90,7 +91,7 @@ ARM_DSP_ATTRIBUTE void arm_quaternion_product_single_f32(const float32_t *qa,
 }
 
 #else
-ARM_DSP_ATTRIBUTE void arm_quaternion_product_single_f32(const float32_t *qa, 
+void arm_quaternion_product_single_f32(const float32_t *qa, 
     const float32_t *qb, 
     float32_t *qr)
 {

@@ -29,11 +29,7 @@ template_contribution:
       name: psa_its_files_ddp
       count: 9
 readme:
-  - path: readme.md
-ui_hints:
-  highlight:
-    - path: readme.md
-      focus: true
+  - path: doc/readme.md
 tag:
   - prebuilt_demo
   - hwfilter:device:device_supports_wisun

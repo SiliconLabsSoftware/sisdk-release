@@ -58,11 +58,12 @@
  * @param[in]    dualCoefficients       Array of dual coefficients
  * @param[in]    supportVectors         Array of support vectors
  * @param[in]    classes                Array of 2 classes ID
+ * @return none.
  *
  */
 
 
-ARM_DSP_ATTRIBUTE void arm_svm_linear_init_f16(arm_svm_linear_instance_f16 *S, 
+void arm_svm_linear_init_f16(arm_svm_linear_instance_f16 *S, 
   uint32_t nbOfSupportVectors,
   uint32_t vectorDimension,
   float16_t intercept,

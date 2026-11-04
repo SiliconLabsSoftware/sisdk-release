@@ -11,10 +11,11 @@ ui_hints:
 metadata:
   sbom:
     license: Zlib
-requires:
-- name: memory_manager_retention_control_hal_none
+root_path: platform_core/platform/service/memory_manager
+source:
+- path: hal/sli_memory_manager_retention_control_hal_none.c
   condition: [device_generic_family_sixx301, device_cortexm, memory_manager_pool_power_aware]
-- name: memory_manager_retention_control_hal_none
+- path: hal/sli_memory_manager_retention_control_hal_none.c
   condition: [device_series_2, device_cortexm, memory_manager_pool_power_aware]
 provides:
 - name: memory_manager_retention_control_hal
@@ -28,4 +29,3 @@ template_contribution:
 - name: component_catalog
   value: bank_retention_control_stubbed
   condition: [device_generic_family_sixx301, device_cortexm, memory_manager_pool_power_aware]
-root_path: platform_core

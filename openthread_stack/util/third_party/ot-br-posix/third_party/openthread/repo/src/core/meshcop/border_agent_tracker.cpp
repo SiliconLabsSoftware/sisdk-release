@@ -156,7 +156,7 @@ void Tracker::HandleBrowseResult(const Dnssd::BrowseResult &aResult)
     }
 
 exit:
-    LogWarnOnError(error, "add new agent %s", aResult.mServiceInstance);
+    LogOnError(error, "add new agent", aResult.mServiceInstance);
 }
 
 void Tracker::HandleSrvResult(otInstance *aInstance, const otPlatDnssdSrvResult *aResult)
@@ -241,16 +241,39 @@ bool Tracker::NameMatch(const Heap::String &aHeapString, const char *aName)
     return !aHeapString.IsNull() && StringMatch(aHeapString.AsCString(), aName, kStringCaseInsensitiveMatch);
 }
 
+#if OT_SHOULD_LOG_AT(OT_LOG_LEVEL_WARN)
+
+void Tracker::LogOnError(Error aError, const char *aText, const char *aName)
+{
+    if (aError != kErrorNone)
+    {
+        LogWarn("Error %s - Failed to %s - %s", ErrorToString(aError), aText, (aName != nullptr) ? aName : "");
+    }
+}
+
+#else
+
+void Tracker::LogOnError(Error, const char *, const char *) {}
+
+#endif
+
 const char *Tracker::StateToString(State aState)
 {
-#define StateMapList(_)                   \
-    _(kStateStopped, "Stopped")           \
-    _(kStatePendingDnssd, "PendingDnssd") \
-    _(kStateRunning, "Running")
+    static const char *const kStateStrings[] = {
+        "Stopped",
+        "PendingDnssd",
+        "Running",
+    };
 
-    DefineEnumStringArray(StateMapList);
+    struct EnumCheck
+    {
+        InitEnumValidatorCounter();
+        ValidateNextEnum(kStateStopped);
+        ValidateNextEnum(kStatePendingDnssd);
+        ValidateNextEnum(kStateRunning);
+    };
 
-    return kStrings[aState];
+    return kStateStrings[aState];
 }
 
 //---------------------------------------------------------------------------------------------------------------------
@@ -259,7 +282,7 @@ const char *Tracker::StateToString(State aState)
 void Tracker::Iterator::Init(Instance &aInstance)
 {
     SetAgentEntry(aInstance.Get<Tracker>().mAgents.GetHead());
-    SetInitUptime(aInstance.Get<UptimeTracker>().GetUptime());
+    SetInitUptime(aInstance.Get<Uptime>().GetUptime());
 }
 
 Error Tracker::Iterator::GetNextAgentInfo(AgentInfo &aInfo)
@@ -300,7 +323,7 @@ Error Tracker::Host::SetNameAndStartAddrResolver(const char *aHostName)
     Get<Dnssd>().StartIp6AddressResolver(AddressResolver(mName.AsCString()));
 
 exit:
-    LogWarnOnError(error, "set host name %s", aHostName);
+    LogOnError(error, "set host name", aHostName);
     return error;
 }
 
@@ -332,7 +355,7 @@ void Tracker::Host::SetAddresses(const Dnssd::AddressResult &aResult)
     }
 
 exit:
-    LogWarnOnError(error, "set host addresses on %s", mName.AsCString());
+    LogOnError(error, "set host addresses", mName.AsCString());
 }
 
 //---------------------------------------------------------------------------------------------------------------------
@@ -341,7 +364,7 @@ exit:
 Tracker::Agent::Agent(Instance &aInstance)
     : InstanceLocator(aInstance)
     , mNext(nullptr)
-    , mDiscoverUptime(aInstance.Get<UptimeTracker>().GetUptime())
+    , mDiscoverUptime(aInstance.Get<Uptime>().GetUptime())
     , mLastUpdateUptime(mDiscoverUptime)
     , mPort(0)
 {
@@ -444,7 +467,7 @@ void Tracker::Agent::SetTxtData(const uint8_t *aData, uint16_t aDataLength)
     SetUpdateTimeToNow();
 
 exit:
-    LogWarnOnError(error, "set TXT data on %s", mServiceName.AsCString());
+    LogOnError(error, "set TXT data", mServiceName.AsCString());
 }
 
 void Tracker::Agent::ClearTxtData(void)
@@ -458,7 +481,7 @@ exit:
     return;
 }
 
-void Tracker::Agent::SetUpdateTimeToNow(void) { mLastUpdateUptime = Get<UptimeTracker>().GetUptime(); }
+void Tracker::Agent::SetUpdateTimeToNow(void) { mLastUpdateUptime = Get<Uptime>().GetUptime(); }
 
 bool Tracker::Agent::Matches(MatchType aType, const char *aName) const
 {
@@ -480,7 +503,7 @@ exit:
     return matches;
 }
 
-void Tracker::Agent::CopyInfoTo(AgentInfo &aInfo, UptimeMsec aUptimeNow) const
+void Tracker::Agent::CopyInfoTo(AgentInfo &aInfo, uint64_t aUptimeNow) const
 {
     ClearAllBytes(aInfo);
 

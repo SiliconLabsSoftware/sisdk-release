@@ -31,8 +31,8 @@
  *   This file includes definitions for Equatable class for OpenThread objects.
  */
 
-#ifndef OT_CORE_COMMON_EQUATABLE_HPP_
-#define OT_CORE_COMMON_EQUATABLE_HPP_
+#ifndef EQUATABLE_HPP_
+#define EQUATABLE_HPP_
 
 #include "openthread-core-config.h"
 
@@ -111,4 +111,4 @@ private:
 
 } // namespace ot
 
-#endif // OT_CORE_COMMON_EQUATABLE_HPP_
+#endif // EQUATABLE_HPP_

@@ -34,13 +34,13 @@
 
 #if defined(ARM_FLOAT16_SUPPORTED)
 
-ARM_DSP_ATTRIBUTE void arm_radix2_butterfly_f16(
+void arm_radix2_butterfly_f16(
         float16_t * pSrc,
         uint32_t fftLen,
   const float16_t * pCoef,
         uint16_t twidCoefModifier);
 
-ARM_DSP_ATTRIBUTE void arm_radix2_butterfly_inverse_f16(
+void arm_radix2_butterfly_inverse_f16(
         float16_t * pSrc,
         uint32_t fftLen,
   const float16_t * pCoef,
@@ -67,9 +67,10 @@ extern void arm_bitreversal_f16(
   @deprecated    Do not use this function. It has been superseded by \ref arm_cfft_f16 and will be removed in the future
   @param[in]     S    points to an instance of the floating-point Radix-2 CFFT/CIFFT structure
   @param[in,out] pSrc points to the complex data buffer of size <code>2*fftLen</code>. Processing occurs in-place
+  @return        none
  */
 
-ARM_DSP_ATTRIBUTE void arm_cfft_radix2_f16(
+void arm_cfft_radix2_f16(
 const arm_cfft_radix2_instance_f16 * S,
       float16_t * pSrc)
 {
@@ -112,9 +113,10 @@ const arm_cfft_radix2_instance_f16 * S,
 * @param[in]      fftLen           length of the FFT.
 * @param[in]      *pCoef           points to the twiddle coefficient buffer.
 * @param[in]      twidCoefModifier twiddle coefficient modifier that supports different size FFTs with the same twiddle factor table.
+* @return none.
 */
 
-ARM_DSP_ATTRIBUTE void arm_radix2_butterfly_f16(
+void arm_radix2_butterfly_f16(
 float16_t * pSrc,
 uint32_t fftLen,
 const float16_t * pCoef,
@@ -282,7 +284,7 @@ uint16_t twidCoefModifier)
 }
 
 
-ARM_DSP_ATTRIBUTE void arm_radix2_butterfly_inverse_f16(
+void arm_radix2_butterfly_inverse_f16(
 float16_t * pSrc,
 uint32_t fftLen,
 const float16_t * pCoef,

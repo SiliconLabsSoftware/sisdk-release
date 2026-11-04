@@ -56,7 +56,7 @@
 
 #include "arm_helium_utils.h"
 
-ARM_DSP_ATTRIBUTE void arm_mat_vec_mult_f32(
+void arm_mat_vec_mult_f32(
     const arm_matrix_instance_f32   *pSrcMat,
     const float32_t                 *pSrcVec,
     float32_t                       *pDstVec)
@@ -287,7 +287,7 @@ ARM_DSP_ATTRIBUTE void arm_mat_vec_mult_f32(
 }
 #else
 
-ARM_DSP_ATTRIBUTE void arm_mat_vec_mult_f32(const arm_matrix_instance_f32 *pSrcMat, const float32_t *pVec, float32_t *pDst)
+void arm_mat_vec_mult_f32(const arm_matrix_instance_f32 *pSrcMat, const float32_t *pVec, float32_t *pDst)
 {
     uint32_t numRows = pSrcMat->numRows;
     uint32_t numCols = pSrcMat->numCols;
@@ -298,8 +298,7 @@ ARM_DSP_ATTRIBUTE void arm_mat_vec_mult_f32(const arm_matrix_instance_f32 *pSrcM
     const float32_t *pInA4;      /* input data matrix pointer A of Q31 type */
     const float32_t *pInVec;     /* input data matrix pointer B of Q31 type */
     float32_t *px;               /* Temporary output data matrix pointer */
-    uint32_t i;
-    uint16_t row, colCnt; /* loop counters */
+    uint16_t i, row, colCnt; /* loop counters */
     float32_t matData, matData2, vecData, vecData2;
 
 

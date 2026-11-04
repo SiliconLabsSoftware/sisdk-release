@@ -31,8 +31,8 @@
  *   This file includes a common base class for disabling copying.
  */
 
-#ifndef OT_CORE_COMMON_NON_COPYABLE_HPP_
-#define OT_CORE_COMMON_NON_COPYABLE_HPP_
+#ifndef NON_COPYABLE_HPP_
+#define NON_COPYABLE_HPP_
 
 namespace ot {
 
@@ -51,4 +51,4 @@ protected:
 
 } // namespace ot
 
-#endif // OT_CORE_COMMON_NON_COPYABLE_HPP_
+#endif // NON_COPYABLE_HPP_

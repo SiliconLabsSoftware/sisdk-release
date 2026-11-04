@@ -58,7 +58,7 @@ ESL_CMD_MAX_RETRY_COUNT = 3
 UNSUCCESSFUL_ONBOARDING_LIMIT_MIN = ESL_LIB_CONNECTION_RETRY_COUNT_MAX + 1
 UNSUCCESSFUL_ONBOARDING_LIMIT = max(6, UNSUCCESSFUL_ONBOARDING_LIMIT_MIN)
 
-# Pending count for connection requests: 1 is the minimum ad also the safest value, but auto provisioning will be the slowest
+# Pending count for connection requests: 1 is the minmum ad also the safest value, but auto provisioning will be the slowest
 ESL_CMD_MAX_PENDING_CONNECTION_REQUEST_COUNT = 4096 # Best if aligned with elw.ESL_LIB_SKIPLIST_MAX_LEVEL_LIB macro value
 
 # Tags in a group in automated mode addressing

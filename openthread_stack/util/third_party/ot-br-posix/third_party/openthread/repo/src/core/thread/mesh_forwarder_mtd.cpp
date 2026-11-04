@@ -54,10 +54,8 @@ void MeshForwarder::SendMessage(OwnedPtr<Message> aMessagePtr)
 #endif
 }
 
-Error MeshForwarder::EvictMessage(Message::Priority aPriority, EvictReason aEvictReason)
+Error MeshForwarder::EvictMessage(Message::Priority aPriority)
 {
-    OT_UNUSED_VARIABLE(aEvictReason);
-
     Error    error = kErrorNotFound;
     Message *message;
 
@@ -67,8 +65,6 @@ Error MeshForwarder::EvictMessage(Message::Priority aPriority, EvictReason aEvic
 #endif
 
     VerifyOrExit((message = mSendQueue.GetTail()) != nullptr);
-
-    VerifyOrExit(!message->GetDoNotEvict());
 
     if (message->GetPriority() < static_cast<uint8_t>(aPriority))
     {

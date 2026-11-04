@@ -31,8 +31,8 @@
  *   This file contains definitions for a simple CLI CoAP Secure server and client.
  */
 
-#ifndef OT_CLI_CLI_COAP_SECURE_HPP_
-#define OT_CLI_CLI_COAP_SECURE_HPP_
+#ifndef CLI_COAP_SECURE_HPP_
+#define CLI_COAP_SECURE_HPP_
 
 #include "openthread-core-config.h"
 
@@ -162,4 +162,4 @@ private:
 
 #endif // OPENTHREAD_CONFIG_COAP_SECURE_API_ENABLE
 
-#endif // OT_CLI_CLI_COAP_SECURE_HPP_
+#endif // CLI_COAP_SECURE_HPP_

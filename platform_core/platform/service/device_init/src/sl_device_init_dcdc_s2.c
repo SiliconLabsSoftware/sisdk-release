@@ -34,8 +34,7 @@
 
 sl_status_t sl_device_init_dcdc(void)
 {
-#if defined(EMU_SERIES2_DCDC_BUCK_PRESENT) \
-  && (!defined(SL_DEVICE_INIT_DCDC_TYPE) || (SL_DEVICE_INIT_DCDC_TYPE != SL_DEVICE_INIT_DCDC_TYPE_BOOST))
+#if !defined(SL_DEVICE_INIT_DCDC_TYPE) || (defined(SL_DEVICE_INIT_DCDC_TYPE) && (SL_DEVICE_INIT_DCDC_TYPE == SL_DEVICE_INIT_DCDC_TYPE_BUCK))
 #if SL_DEVICE_INIT_DCDC_ENABLE
   EMU_DCDCInit_TypeDef dcdcInit = EMU_DCDCINIT_DEFAULT;
 #if SL_DEVICE_INIT_DCDC_BYPASS
@@ -51,7 +50,7 @@ sl_status_t sl_device_init_dcdc(void)
 #else // SL_DEVICE_INIT_DCDC_ENABLE
   EMU_DCDCPowerOff();
 #endif // SL_DEVICE_INIT_DCDC_ENABLE
-#elif defined(EMU_SERIES2_DCDC_BOOST_PRESENT)
+#else // SL_DEVICE_INIT_DCDC_TYPE
 #if SL_DEVICE_INIT_DCDC_ENABLE
   EMU_DCDCBoostInit_TypeDef dcdcBoostInit = EMU_DCDCBOOSTINIT_DEFAULT;
 #if defined(_DCDC_CTRL_DVDDBSTPRG_MASK)
@@ -59,6 +58,6 @@ sl_status_t sl_device_init_dcdc(void)
 #endif
   EMU_DCDCBoostInit(&dcdcBoostInit);
 #endif
-#endif
+#endif //SL_DEVICE_INIT_DCDC_TYPE
   return SL_STATUS_OK;
 }

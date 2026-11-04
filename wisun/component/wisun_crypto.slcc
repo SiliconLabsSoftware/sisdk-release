@@ -46,7 +46,7 @@ template_contribution:
 - name: "psa_key_slots"
   value:
     name: "psa_key_slots_wisun_stack"
-    count: "31"
+    count: "21"
   condition: [wisun_br_stack]
 - name: "psa_its_files"
   value:

@@ -11,18 +11,13 @@ provides:
 - name: mbedtls_nist_kw
 
 requires:
-- name: mbedtls_core
-- name: mbedtls_cipher
-- name: mbedtls_aes
-
-# This module uses the Cipher abstraction layer, which has not been 'Use PSA' 
-# enabled.
-conflicts:
-- name: tz_secure_key_library_ns
+- name: psa_crypto_cipher_ecb
 
 template_contribution:
-- name: mbedtls_config
+- name: psa_crypto_config
   value: MBEDTLS_NIST_KW_C
+documentation:
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.MBEDTLS_NIST_KW_C
 metadata:
   sbom:
     reference: mbedtls_sbom

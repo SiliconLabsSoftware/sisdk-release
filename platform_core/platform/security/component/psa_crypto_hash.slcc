@@ -21,10 +21,10 @@ recommends:
 - id: psa_crypto_sha256
 
   vendor: silabs
-template_contribution:
-- name: mbedtls_config
-  value: MBEDTLS_MD_C
-  condition: [mbedtls_uses_psa_crypto]
+documentation:
+  # PSA_ALG_IS_HASH
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__values_8h/#c.PSA_ALG_IS_HASH
+
 metadata:
   sbom:
     reference: mbedtls_sbom

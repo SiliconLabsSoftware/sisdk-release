@@ -47,15 +47,12 @@ template_contribution:
   value: "MBEDTLS_PSA_BUILTIN_KEY_TYPE_ECC_KEY_PAIR_GENERATE 1"
   condition: [mbedtls_ecc_curve448]
 
-- name: mbedtls_config
-  value: MBEDTLS_ECP_DP_CURVE448_ENABLED
-  condition: [mbedtls_uses_psa_crypto]
 - name: mbedtls_mpi_max
   value: 56
-  condition: [mbedtls_uses_psa_crypto]
 
 documentation:
-  url: https://armmbed.github.io/mbed-crypto/html/api/keys/types.html#c.PSA_ECC_FAMILY_MONTGOMERY
+  # PSA_WANT_ECC_MONTGOMERY_448
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.PSA_WANT_ECC_MONTGOMERY_448
 metadata:
   sbom:
     reference: mbedtls_sbom

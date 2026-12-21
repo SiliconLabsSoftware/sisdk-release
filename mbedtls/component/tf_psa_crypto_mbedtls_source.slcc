@@ -1,0 +1,71 @@
+id: tf_psa_crypto_mbedtls_source
+package: mbedtls
+label: Mbed TLS platform and utilities source in TF-PSA-Crypto
+description: >-
+  This component provides the platform and utilities source code in
+  TF-PSA-Crypto which is shared with Mbed TLS. This source code is
+  required by the upper layer Mbed TLS when included in a TrustZone
+  NonSecure application.
+category: Platform|Security|PSA Crypto
+quality: production
+ui_hints:
+  visibility: never
+provides:
+- name: tf_psa_crypto_mbedtls_source
+
+requires:
+- name: tf_psa_crypto_mbedtls
+
+source:
+- path: core/psa_util.c
+- path: drivers/builtin/src/psa_util_internal.c
+- path: extras/md.c
+- path: extras/nist_kw.c
+- path: extras/pk_ecc.c
+- path: extras/pk_rsa.c
+- path: extras/pk_wrap.c
+- path: extras/pk.c
+- path: extras/pkparse.c
+- path: extras/pkwrite.c
+- path: platform/memory_buffer_alloc.c
+- path: platform/platform_util.c
+- path: platform/platform.c
+- path: platform/threading.c
+- path: utilities/asn1parse.c
+- path: utilities/asn1write.c
+- path: utilities/base64.c
+- path: utilities/constant_time.c
+- path: utilities/oid.c
+- path: utilities/pem.c
+- path: utilities/pkcs5.c
+  # pk_ecc.c compressed-point fallback needs ECP + bignum on Non-Secure.
+  # psa_crypto_source (which normally supplies these) conflicts with the
+  # Secure Key Library NS interface, so pull them in with mbedtls_pk_parse.
+  # Keep this set aligned with psa_crypto_source's ECP/bignum files so NS
+  # still links when sli_psa_builtin_config_autogen.h enables MBEDTLS_ECP_C
+  # (and thus MBEDTLS_PK_PARSE_EC_COMPRESSED via crypto_adjust_config_support.h).
+- path: drivers/builtin/src/bignum_core.c
+  condition: [mbedtls_pk_parse, trustzone_nonsecure]
+- path: drivers/builtin/src/bignum.c
+  condition: [mbedtls_pk_parse, trustzone_nonsecure]
+- path: drivers/builtin/src/ecp_curves.c
+  condition: [mbedtls_pk_parse, trustzone_nonsecure]
+- path: drivers/builtin/src/ecp_curves_new.c
+  condition: [mbedtls_pk_parse, trustzone_nonsecure]
+- path: drivers/builtin/src/ecp.c
+  condition: [mbedtls_pk_parse, trustzone_nonsecure]
+
+include:
+- path: drivers/builtin/src
+  condition: [mbedtls_pk_parse, trustzone_nonsecure]
+  file_list:
+  - path: bn_mul.h
+  - path: bignum_internal.h
+  - path: bignum_mod.h
+  - path: bignum_mod_raw.h
+  - path: ecp_invasive.h
+
+metadata:
+  sbom:
+    reference: tf_psa_crypto_sbom
+root_path: mbedtls/tf-psa-crypto

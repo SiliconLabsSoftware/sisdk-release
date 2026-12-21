@@ -37,6 +37,7 @@
 #include "sl_hal_sysrtc.h"
 #include "sl_sleeptimer.h"
 #include "sli_sleeptimer_hal.h"
+#include "sli_sleeptimer_log.h"
 #include "sl_code_classification.h"
 #include "sl_core.h"
 #include "sl_clock_manager.h"
@@ -103,13 +104,15 @@ void sleeptimer_hal_init_timer(void)
 
   sl_interrupt_manager_clear_irq_pending(SYSRTC_APP_IRQn);
   sl_interrupt_manager_enable_irq(SYSRTC_APP_IRQn);
+
+  SLI_SLEEPTIMER_LOG_DEBUG("HAL initialized on SYSRTC");
 }
 
 /*******************************************************************************
  * Hardware Abstraction Layer to perform initialization related to Power Manager.
  ******************************************************************************/
 #if defined(SL_CATALOG_POWER_MANAGER_PRESENT) \
-  && !defined(SL_CATALOG_SYSRTC_PRETRIGGERS_PRESENT)
+  && !defined(SLI_SLEEPTIMER_SYSRTC_WITH_PRETRIGGERS)
 void sli_sleeptimer_hal_power_manager_integration_init(void)
 {
   // Initialize PRS to start HFXO for early wakeup
@@ -127,7 +130,7 @@ void sli_sleeptimer_hal_power_manager_integration_init(void)
 #endif
 
   // Set SYSRTC Compare Channel 1
-  SYSRTC0->GRP0_CTRL_SET = (_SYSRTC_GRP0_CTRL_CMP1CMOA_CMPIF << _SYSRTC_GRP0_CTRL_CMP1CMOA_SHIFT);
+  SYSRTC_GRP_INST->GRP0_CTRL_SET = (_SYSRTC_GRP0_CTRL_CMP1CMOA_CMPIF << _SYSRTC_GRP0_CTRL_CMP1CMOA_SHIFT);
 }
 #endif
 
@@ -143,13 +146,10 @@ void sli_sleeptimer_hal_hfxo_manager_integration_init(void)
 #if defined(_SILICON_LABS_32B_SERIES_2)
   PRS_ConnectSignal(2UL, prsTypeAsync, prsSignalHFXO0L_STATUS1);
   PRS_ConnectConsumer(2UL, prsTypeAsync, prsConsumerSYSRTC0_SRC0);
-#else
-  sl_hal_prs_async_connect_channel_producer(2UL, SL_HAL_PRS_ASYNC_SYXO0L_STATUS1);
-  sl_hal_prs_connect_channel_consumer(2UL, SL_HAL_PRS_TYPE_ASYNC, SL_HAL_PRS_CONSUMER_SYSRTC0_IN0);
 #endif
 
   // Set SYSRTC Capture Channel
-  SYSRTC0->GRP0_CTRL_SET = (_SYSRTC_GRP0_CTRL_CAP0EDGE_RISING << _SYSRTC_GRP0_CTRL_CAP0EDGE_SHIFT);
+  SYSRTC_GRP_INST->GRP0_CTRL_SET = (_SYSRTC_GRP0_CTRL_CAP0EDGE_RISING << _SYSRTC_GRP0_CTRL_CAP0EDGE_SHIFT);
 }
 #endif
 
@@ -190,7 +190,11 @@ void sleeptimer_hal_set_compare(uint32_t value)
 
   if (((sl_hal_sysrtc_get_group_interrupts(0u) & SYSRTC_GRP0_IEN_CMP0) != 0)
       || get_time_diff(compare, counter) > SLEEPTIMER_COMPARE_MIN_DIFF
-      || compare == counter) {
+      || compare == counter
+#if defined(_SILICON_LABS_32B_SERIES_3_CONFIG_353)
+      || cc_disabled
+#endif
+      ) {
     // Add margin if necessary
     if (get_time_diff(compare_value, counter) < SLEEPTIMER_COMPARE_MIN_DIFF) {
       compare_value = counter + SLEEPTIMER_COMPARE_MIN_DIFF;
@@ -203,7 +207,7 @@ void sleeptimer_hal_set_compare(uint32_t value)
   CORE_EXIT_CRITICAL();
 
   if (cc_disabled) {
-    SYSRTC0->GRP0_CTRL_SET = SYSRTC_GRP0_CTRL_CMP0EN;
+    SYSRTC_GRP_INST->GRP0_CTRL_SET = SYSRTC_GRP0_CTRL_CMP0EN;
     cc_disabled = false;
   }
 }
@@ -240,8 +244,8 @@ void sleeptimer_hal_set_compare_prs_hfxo_startup(int32_t value)
   CORE_EXIT_CRITICAL();
 
   if (cc1_disabled) {
-    SYSRTC0->GRP0_CTRL_SET = SYSRTC_GRP0_CTRL_CMP1EN;
-    SYSRTC0->GRP0_CTRL_SET = SYSRTC_GRP0_CTRL_CAP0EN;
+    SYSRTC_GRP_INST->GRP0_CTRL_SET = SYSRTC_GRP0_CTRL_CMP1EN;
+    SYSRTC_GRP_INST->GRP0_CTRL_SET = SYSRTC_GRP0_CTRL_CAP0EN;
     cc1_disabled = false;
   }
 }
@@ -279,7 +283,7 @@ void sleeptimer_hal_disable_int(uint8_t local_flag)
     sysrtc_int_dis |= SYSRTC_GRP0_IEN_CMP0;
 
     cc_disabled = true;
-    SYSRTC0->GRP0_CTRL_CLR = _SYSRTC_GRP0_CTRL_CMP0EN_MASK;
+    SYSRTC_GRP_INST->GRP0_CTRL_CLR = _SYSRTC_GRP0_CTRL_CMP0EN_MASK;
   }
 
   sl_hal_sysrtc_disable_group_interrupts(0u, sysrtc_int_dis);
@@ -291,7 +295,7 @@ void sleeptimer_hal_disable_int(uint8_t local_flag)
 void sleeptimer_hal_set_int(uint8_t local_flag)
 {
   if (local_flag & SLEEPTIMER_EVENT_COMP) {
-    SYSRTC0->GRP0_IF_SET = SYSRTC_GRP0_IF_CMP0;
+    SYSRTC_GRP_INST->GRP0_IF_SET = SYSRTC_GRP0_IF_CMP0;
   }
 }
 
@@ -419,8 +423,8 @@ void sleeptimer_hal_reset_prs_signal(void)
 void sleeptimer_hal_disable_prs_compare_and_capture_channel(void)
 {
   if (!cc1_disabled) {
-    SYSRTC0->GRP0_CTRL_CLR = SYSRTC_GRP0_CTRL_CMP1EN;
-    SYSRTC0->GRP0_CTRL_CLR = SYSRTC_GRP0_CTRL_CAP0EN;
+    SYSRTC_GRP_INST->GRP0_CTRL_CLR = SYSRTC_GRP0_CTRL_CMP1EN;
+    SYSRTC_GRP_INST->GRP0_CTRL_CLR = SYSRTC_GRP0_CTRL_CAP0EN;
     cc1_disabled = true;
   }
 }

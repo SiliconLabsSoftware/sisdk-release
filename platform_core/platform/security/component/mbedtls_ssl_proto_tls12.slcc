@@ -5,17 +5,26 @@ description: >-
   This component enable support for the TLS 1.2 protocol in Mbed TLS.
 category: Platform|Security|Mbed TLS|Upper Layer
 quality: production
+
+# This component is part of the Mbed TLS upper layers (SSL, X509, etc).
+# In the TZ Secure Key Library use case, the Mbed TLS upper layers lives
+# in the TZ NonSecure application, and is not not allowed to be included
+# in the secure library.
+conflicts:
+- name: tz_secure_key_library_s
+
 provides:
 - name: mbedtls_ssl_proto_tls12
 - name: mbedtls_ssl_proto
   allow_multiple: true
 requires:
-  # TLS 1.2 requires SHA-256 or SHA-384 (running handshake hash) 
-- name: psa_crypto_hash
+- name: mbedtls_core
+  # MBEDTLS_SSL_PROTO_TLS1_2 requires PSA_WANT_ALG_SHA_256 or PSA_WANT_ALG_SHA_384.
+- name: mbedtls_ssl_handshake_hash
   # TLS 1.2 requires a MBEDTLS_KEY_EXCHANGE_xxxx
 - name: mbedtls_key_exchange
 recommends:
-- id: psa_crypto_sha256
+- id: mbedtls_ssl_handshake_sha256
   vendor: silabs
 - id: mbedtls_key_exchange_ecdhe_psk
 
@@ -24,7 +33,8 @@ template_contribution:
 - name: mbedtls_config
   value: MBEDTLS_SSL_PROTO_TLS1_2
 documentation:
-  url: https://mbed-tls.readthedocs.io/projects/api/en/development/api/file/mbedtls__config_8h/#c.MBEDTLS_SSL_PROTO_TLS1_2
+  # MBEDTLS_SSL_PROTO_TLS1_2
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/mbedtls__config_8h/#c.MBEDTLS_SSL_PROTO_TLS1_2
 metadata:
   sbom:
     reference: mbedtls_sbom

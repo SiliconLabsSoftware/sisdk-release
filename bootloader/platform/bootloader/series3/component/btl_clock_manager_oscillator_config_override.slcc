@@ -27,3 +27,5 @@ metadata:
     license: Zlib
 provides:
 - name: clock_manager_oscillator_config_override
+documentation:
+  url: https://docs.silabs.com/mcu-bootloader/latest/bootloader-user-guide-series3-and-higher/07-configuring-the-gecko-bootloader

@@ -30,7 +30,7 @@
 
 #include "sli_psa_driver_features.h"
 
-#if defined(MBEDTLS_PSA_CRYPTO_EXTERNAL_RNG) || defined(MBEDTLS_ENTROPY_HARDWARE_ALT)
+#if defined(MBEDTLS_PSA_CRYPTO_EXTERNAL_RNG) || defined(MBEDTLS_PSA_DRIVER_GET_ENTROPY)
 
 #include "psa/crypto.h"
 #include "psa/crypto_extra.h"
@@ -157,4 +157,4 @@ psa_status_t mbedtls_psa_external_get_random(
   #endif // SLI_PSA_DRIVER_FEATURE_TRNG
 }
 
-#endif // MBEDTLS_PSA_CRYPTO_EXTERNAL_RNG || MBEDTLS_ENTROPY_HARDWARE_ALT
+#endif // MBEDTLS_PSA_CRYPTO_EXTERNAL_RNG || MBEDTLS_PSA_DRIVER_GET_ENTROPY

@@ -9,6 +9,9 @@ metadata:
     id: rail_util_rf_path_switch
     name: RAIL Utility, RF Path Switch Control (RAIL 2.x)
     license: Zlib
+documentation:
+  docset: rail
+  document: rail-api/rail-util-rf-path-switch
 provides:
 - name: rail2_util_rf_path_switch
 requires:

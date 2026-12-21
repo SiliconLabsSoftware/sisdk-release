@@ -1,0 +1,36 @@
+id: cpc_ng_drv_uart_eusart_secondary
+package: cpc_ng
+description: Instantiable UART driver for a CPC-NG Secondary device.
+category: Services|CPC-NG|Driver|Secondary Device
+quality: experimental
+label: CPC-NG Secondary - UART
+metadata:
+  sbom:
+    license: Zlib
+root_path: cpc_ng/port/silabs
+instantiable:
+  prefix: instance
+config_file:
+- path: config/sl_cpc_ng_drv_uart_eusart_{{instance}}_config.h
+  file_id: cpc_ng_drv_uart_eusart_config
+- path: config/sl_cpc_ng_drv_uart_eusart_{{instance}}_kernel_config.h
+  file_id: cpc_ng_drv_uart_eusart_kernel_config
+  condition: [kernel]
+- path: config/sl_cpc_ng_drv_uart_eusart_{{instance}}_pm_runtime_config.h
+  file_id: cpc_ng_drv_uart_eusart_pm_runtime_config
+  condition: [cpc_ng_pm_runtime]
+- path: config/sl_cpc_ng_drv_uart_eusart_{{instance}}_wake_host_config.h
+  file_id: cpc_ng_drv_uart_eusart_wake_host_config
+  condition: [cpc_ng_wake_host]
+provides:
+- name: cpc_ng_drv_uart_eusart_secondary
+- name: cpc_ng_drv_secondary_instance
+  allow_multiple: true
+requires:
+- name: cpc_ng_drv_uart_eusart
+- name: cpc_ng_secondary
+template_contribution:
+- name: cpc_ng_drv_uart_eusart_instances
+  value: "{{instance}}"
+- name: cpc_ng_drv_uart_eusart_role_secondary
+  value: "{{instance}}"

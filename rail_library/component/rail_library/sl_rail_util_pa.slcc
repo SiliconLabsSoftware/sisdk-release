@@ -9,6 +9,9 @@ metadata:
     id: sl_rail_util_pa
     name: RAIL Utility, PA (RAIL 3)
     license: Zlib
+documentation:
+  docset: rail
+  document: rail-api/sl-rail-util-pa
 provides:
 - name: sl_rail_util_pa
 - name: sl_rail_util_pa_integration
@@ -94,6 +97,20 @@ config_file:
   unless:
   - fpga
   file_id: sl_rail_util_pa_config
+- path: plugin/sl_rail_util_pa_conversions/efr32xg2a/config/sl_rail_util_pa_config.h
+  condition:
+  - device_series_2
+  - device_sdid_245
+  unless:
+  - fpga
+  file_id: sl_rail_util_pa_config
+- path: plugin/sl_rail_util_pa_conversions/efr32xg2e/config/sl_rail_util_pa_config.h
+  condition:
+  - device_series_2
+  - device_sdid_265
+  unless:
+  - fpga
+  file_id: sl_rail_util_pa_config
 - path: plugin/sl_rail_util_pa_conversions/efr32xg2b/config/sl_rail_util_pa_config.h
   condition:
   - device_series_2
@@ -112,6 +129,12 @@ config_file:
   condition:
   - device_series_3
   - device_generic_family_sixx301
+  unless:
+  - fpga
+  file_id: sl_rail_util_pa_config
+- path: plugin/sl_rail_util_pa_conversions/siwx353/config/sl_rail_util_pa_config.h
+  condition:
+  - device_generic_family_sixx353
   unless:
   - fpga
   file_id: sl_rail_util_pa_config

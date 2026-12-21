@@ -1,6 +1,6 @@
 project_name: mp-ot-ble-soc-multi-instance
 label: OpenThread BLE DMP - SoC (Multi-instance)
-package: multiprotocol
+package: multiprotocol_app
 description: >
   Demonstrates DMP (Dynamic Multiprotocol) with OpenThread multi-instance and Bluetooth running on FreeRTOS.
 category: OpenThread Examples
@@ -8,6 +8,7 @@ quality: production
 
 component:
   - id: sl_main
+  - id: watchdog_manager
   - id: ot_stack_ftd
   - id: ot_cli_source
   - id: bluetooth_stack
@@ -115,11 +116,16 @@ configuration:
   - name: SL_IOSTREAM_EUSART_VCOM_FLOW_CONTROL_TYPE
     value: SL_IOSTREAM_EUSART_UART_FLOW_CTRL_CTS_RTS
     condition: [iostream_eusart]
+  # Multi-instance BSS + OT RTOS stacks compete for FreeRTOS heap_3 on MG21.
+  # Shrink STACK/SERIAL/APP so start_task can allocate and PSA still has heap.
   - name: SL_OPENTHREAD_SERIAL_TASK_MEM_SIZE
-    value: 5120
+    value: 3072
     condition: [toolchain_lto]
   - name: SL_OPENTHREAD_STACK_TASK_MEM_SIZE
-    value: 7168
+    value: 5120
+    condition: [toolchain_lto]
+  - name: SL_OPENTHREAD_APP_TASK_MEM_SIZE
+    value: 3072
     condition: [toolchain_lto]
   - name: configTOTAL_HEAP_SIZE
     value: 16384

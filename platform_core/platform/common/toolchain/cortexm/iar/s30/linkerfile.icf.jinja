@@ -14,6 +14,18 @@
   {%- set ram_code_alignment = 8 %}
 {%- endif %}
 
+{#- Sixx301 only: Legacy stack (before BSS) and hardcoded region sizes for Co-Packaged Flash #}
+{%- set family_match = namespace(legacy_stack_placement = false, copackaged_flash_region = false) %}
+{%- for family in device_family | default([]) %}
+  {%- set family_lc = family | string | lower %}
+  {%- if family_lc in ['simg301', 'sibg301', 'sixg301'] %}
+    {%- set family_match.legacy_stack_placement = true %}
+    {%- set family_match.copackaged_flash_region = true %}
+  {%- endif %}
+{%- endfor %}
+{%- set legacy_stack_placement = family_match.legacy_stack_placement %}
+{%- set copackaged_flash_region = family_match.copackaged_flash_region %}
+
 {#- Use Secure aliases #}
 {%- if trustzone_secure is defined %}
 {%-  set flash_addr = device_flash_addr_s | first %}
@@ -72,7 +84,7 @@
     {%- set logical_code_region1_size = code_region1_size | first %}
   {%- else %}
 
-    {%- if device_has_ext_mem is defined %}
+    {%- if device_has_ext_mem is defined or not copackaged_flash_region %}
       {#-
         Calculate Code Region 1 size for External Flash parts.
       #}
@@ -278,10 +290,27 @@ define block HEAP with expanding size, alignment = 8
 };
 {%- endif %}
 
+{%- if not legacy_stack_placement %}
+define block MEMORY_MANAGER_STACK with fixed order, alignment = 8
+{
+  block CSTACK,
+{%- if trustzone_secure %}
+  block STACKSEAL,
+{%- endif %}
+};
+{%- endif %}
+
 {#-
-  Exclude the NVM3 region for the TZ secure applications
+  Exclude the NVM3 and upgradable token regions for the TZ secure applications
 #}
 {% if trustzone_secure is not defined %}
+{#- Required for upgradable token storage. #}
+define block uts with alignment = {{ flash_page_size }}
+{
+  section UPGRADABLE_TOKENS,
+};
+keep { block uts };
+
 {%- if linker_zwave_nvm is defined %}
 define block zwavenvm with alignment = {{ flash_page_size }}
 {
@@ -296,15 +325,6 @@ define block nvm with alignment = {{ flash_page_size }}
 };
 keep { block nvm };
 
-{%- if log_section_enable %}
-{%- if log_compact_output_enable %}
-define block logger with alignment = 4
-{
-  section log_fmt,
-};
-keep { block logger };
-{%- endif %}
-{%- endif %}
 {%- endif %} {#- trustzone_secure #}
 {%- if trustzone_secure %}
 define block Veneer$$CMSE with alignment = {{ 32 }}
@@ -406,11 +426,6 @@ define block .text with fixed order
 {
   readonly section .intvec,
   readonly
-{%- if log_section_enable %}
-{%- if not log_compact_output_enable %}
-  , readonly section log_fmt
-{%- endif %}
-{%- endif %}
 };
 
 {%- for component in code_classification_components %}
@@ -453,22 +468,6 @@ initialize manually
 
 {%- endfor %}
 
-{%- if "freertos_kernel" in component_catalog %}
-define block text_freertos_kernel_ram with alignment = {{ram_code_alignment}}
-{
-  readwrite code section text_freertos_kernel_*timecritical*,
-};
-
-define block text_freertos_kernel_ram_init with alignment = {{ram_code_alignment}}
-{
-  readonly code section text_freertos_kernel_*timecritical*_init,
-};
-
-initialize manually
-{
-  readonly section text_freertos_kernel_*timecritical*,
-};
-{%- endif %}
 
 define block text_ram_objects with alignment = {{ram_code_alignment}}
 {
@@ -543,9 +542,6 @@ define block text_ram with alignment = {{ram_code_alignment}}, fixed order
   {%- for component in code_classification_components %}
   block text_{{component}}_ram,
   {%- endfor %}
-  {%- if "freertos_kernel" in component_catalog %}
-  block text_freertos_kernel_ram,
-  {%- endif %}
   block text_ram_objects,
   block text_application_ram,
 {%- if linker_mpu is defined %}
@@ -558,9 +554,6 @@ define block text_ram_init with alignment = {{ram_code_alignment}}
   {%- for component in code_classification_components %}
   block text_{{component}}_ram_init,
   {%- endfor %}
-  {%- if "freertos_kernel" in component_catalog %}
-  block text_freertos_kernel_ram_init,
-  {%- endif %}
   block text_ram_objects_init,
   block text_application_ram_init,
 };
@@ -580,9 +573,11 @@ define block application_ram with fixed order
 {%- if bootloader_enable %}
   block BOOTLOADER_RESET_REASON,
 {%- endif %}
+{%- if legacy_stack_placement %}
   block CSTACK,
 {%- if trustzone_secure %}
   block STACKSEAL,
+{%- endif %}
 {%- endif %}
 {%- if "interrupt_manager" in component_catalog %}
   block vector_table_ram_block,
@@ -603,6 +598,7 @@ initialize by copy { readwrite } except
 initialize by copy { readwrite };
 {%- endif %}
 
+{%- if legacy_stack_placement %}
 define block application_heap with fixed order
 {
 {%- if "memory_manager" in component_catalog %}
@@ -611,6 +607,7 @@ define block application_heap with fixed order
   block HEAP
 {%- endif %}
 };
+{%- endif %}
 
 do not initialize
 {
@@ -618,8 +615,8 @@ do not initialize
   section .reset_reason,
 {%- endif %}
  section .noinit,
-{%- if crash_manager_enable and crash_manager_backend_ram %}
- section .ram_crash_data.noinit,
+{%- if sl_diag_enable %}
+ section .sl_diag_retained.noinit,
 {%- endif %}
  section .stack,
 {%- if trustzone_secure %}
@@ -632,16 +629,12 @@ do not initialize
 {%- else %}
   section .heap
 {%- endif %}
-{%- if trustzone_secure is not defined %}
-{%- if log_section_enable %}
-{%- if log_compact_output_enable %}
-  , section log_fmt
-{%- endif %}
-{%- endif %}
-{%- endif %}
 };
 
 keep { section .intvec };
+{%- if sl_diag_enable %}
+keep { section .sl_diag_retained.noinit };
+{%- endif %}
 
 {%- if bootloader_enable %}
 place in ROM_region   { block ROM_CONTENT };
@@ -681,20 +674,35 @@ place at start of ROM_region
 place at end of MAIN_FLASH_region {
   block storage,
 {% if trustzone_secure is not defined %}
+  block uts,
 {%- if linker_zwave_nvm is defined %}
   block zwavenvm,
 {%- endif %}
   block nvm,
-{%- if log_section_enable %}
-{%- if log_compact_output_enable %}
-  block logger,
-{%- endif %}
-{%- endif %}
 {%- endif %} {#- trustzone_secure #}
 {%- if trustzone_secure %}
   block Veneer$$CMSE,
 {%- endif %}
 };
+
+{%- if trustzone_secure is not defined %}
+{%- if log_section_enable %}
+{%- if log_compact_output_enable %}
+/* Keep compact format strings in the ELF for host decode, but do not load
+ * them into flash (noload at 0xF0000000; same fixed window as GCC INFO). */
+/* Noload ELF window only (not device memory). Keep large like GCC INFO. */
+define symbol LOG_FMT_NOLOAD_SIZE = 1M;
+define exported symbol __start_log_fmt = 0xF0000000;
+keep { readonly section log_fmt };
+define region LOG_FMT_NOLOAD_REGION = mem:[from 0xF0000000 size LOG_FMT_NOLOAD_SIZE];
+"log_fmt":
+place noload at start of LOG_FMT_NOLOAD_REGION
+{
+  readonly section log_fmt
+};
+{%- endif %}
+{%- endif %}
+{%- endif %} {#- trustzone_secure #}
 
 place in STATIC_SECURE_TOKENS_REGION { block static_secure_tokens };
 
@@ -720,7 +728,16 @@ place in RAM_region {
 
 "application_heap":
 place in RAM_region {
+{%- if not legacy_stack_placement %}
+{%- if "memory_manager" in component_catalog %}
+  block MEMORY_MANAGER_HEAP,
+{%- else %}
+  block HEAP,
+{%- endif %}
+  last block MEMORY_MANAGER_STACK,
+{%- else %}
   block application_heap,
+{%- endif %}
 };
 
 /* Linker file assertions. */

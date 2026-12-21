@@ -9,6 +9,9 @@ metadata:
     id: sl_rail_util_ant_div_cli
     name: RAIL Utility, Antenna Diversity CLI (RAIL 3)
     license: Zlib
+documentation:
+  docset: rail
+  document: rail-api/rail-util-ant-div-cli
 provides:
 - name: sl_rail_util_ant_div_cli
 - name: rail_util_ant_div_cli

@@ -48,7 +48,6 @@ board_ref_ignore:
     - BRD8010
     - BRD8029
     - BRD8049
-
 socket_boards:
     - BRD1020A
     - BRD1021A
@@ -76,10 +75,12 @@ board_release_whitelist:
     - BRD2603B
     - BRD2603C
     - BRD2606A
+    - BRD2606B
     - BRD2608A
     - BRD2608B
     - BRD2610A
     - BRD2611A
+    - BRD2612A
     - BRD2703A
     - BRD2704A
     - BRD2705A
@@ -88,6 +89,7 @@ board_release_whitelist:
     - BRD2711A
     - BRD2713A
     - BRD2715A
+    - BRD2718A
     - BRD2719A
     - BRD2900A
     - BRD2901A
@@ -99,12 +101,14 @@ board_release_whitelist:
     - BRD4001A
     - BRD4002A
     - BRD4002B
+    - BRD6000A
     - BRD4108A
     - BRD4109A
     - BRD4110A
     - BRD4110B
     - BRD4111A
     - BRD4111B
+    - BRD4112A
     - BRD4113A
     - BRD4115A
     - BRD4115B
@@ -219,6 +223,8 @@ board_release_whitelist:
     - BRD4351A
     - BRD4356A
     - BRD4356Z
+    - BRD4360A
+    - BRD6360A
     - BRD4400A
     - BRD4400B
     - BRD4400C

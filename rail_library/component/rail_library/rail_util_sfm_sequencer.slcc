@@ -9,6 +9,9 @@ metadata:
     id: rail_util_sfm_sequencer
     name: RAIL Utility, SFM Sequencer Image Selection (RAIL 2.x)
     license: Zlib
+documentation:
+  docset: rail
+  document: rail-api/rail-util-sfm-sequencer
 provides:
 - name: rail2_util_sfm_sequencer
 requires:

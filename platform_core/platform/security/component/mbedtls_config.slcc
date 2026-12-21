@@ -11,7 +11,6 @@ provides:
 include:
 - path: config
   file_list:
-  - path: sli_mbedtls_acceleration.h
   - path: sli_mbedtls_omnipresent.h
 
 - path: config/preset
@@ -52,16 +51,6 @@ config_file:
   export: true
   condition: [trustzone_nonsecure]
 
-- path: config/template/sl_mbedtls_device_config.h
-  file_id: sl_mbedtls_device_config
-    # We use tz_secure_key_library_s instead of trustzone_secure since the
-    # secure bootloader will need this file to build.
-  unless: [tz_secure_key_library_s, trustzone_nonsecure]
-- path: config/template/sl_mbedtls_device_config.h
-  file_id: sl_mbedtls_device_config
-  export: true
-  condition: [trustzone_nonsecure]
-
 define:
 - name: SLI_MBEDTLS_CONFIG_AUTOGEN_OVERRIDE_FILE
   value: "<sli_mbedtls_config_se_cpc_primary.h>"
@@ -87,6 +76,9 @@ recommends:
 - id: mbedtls_platform_dynamic_memory_allocation_config_default
   condition: [device_cortexm, device_efx]
   vendor: silabs
+documentation:
+  # Mbed TLS configuration (mbedtls_config.h)
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/mbedtls__config_8h/
 metadata:
   sbom:
     license: Zlib

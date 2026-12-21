@@ -1,5 +1,5 @@
 id: log_backend_iostream_compact
-label: Log Backend I/O Stream – Compact Binary Output
+label: Compact Binary Output
 package: platform_core
 description: >
   Compact binary output for the I/O Stream log backend. Events are written as
@@ -7,8 +7,8 @@ description: >
   handling. This format minimizes on-wire overhead and is intended for offline
   parsing by host-side tooling. Requires the log_backend_iostream component
   for transport.
-category: Services|Log
-quality: evaluation
+category: Services|Log|Log Backend I/O Stream
+quality: production
 metadata:
   sbom:
     license: Zlib
@@ -16,7 +16,6 @@ provides:
 - name: log_backend
 - name: log_backend_iostream_impl
 - name: log_backend_iostream_compact
-  condition: [device_si91x]
 requires:
 - name: iostream_recommended_console
 - name: log
@@ -40,3 +39,6 @@ template_contribution:
   value: 1
 - name: log_compact_output_enable
   value: 1
+documentation:
+  docset: gecko-platform
+  document: platform-service/iostream

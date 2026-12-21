@@ -138,7 +138,7 @@ typedef enum IRQn{
 #define __DSP_PRESENT             1U      /**< Presence of DSP  */
 #define __FPU_PRESENT             1U      /**< Presence of FPU  */
 #define __MPU_PRESENT             1U      /**< Presence of MPU  */
-#define __SAUREGION_PRESENT       1U      /**< Presence of FPU  */
+#define __SAUREGION_PRESENT       1U      /**< Presence of SAU regions  */
 #define __TZ_PRESENT              1U      /**< Presence of TrustZone */
 #define __VTOR_PRESENT            1U      /**< Presence of VTOR register in SCB  */
 #define __NVIC_PRIO_BITS          4U      /**< NVIC interrupt priority bits */
@@ -1196,6 +1196,12 @@ typedef enum IRQn{
 #define RDMEM_SEQ_RAM_TOTAL_SIZE                0x4000UL  /**> SEQ_RAM_TOTAL_SIZE */
 #define PRORTC_CC_NUM                           0x2UL     /**> None */
 
+/* Instance macros for DPLL */
+#define DPLL(n)                        (((n) == 0) ? DPLL0 \
+                                        : 0x0UL)
+#define DPLL_NUM(ref)                  (((ref) == DPLL0) ? 0 \
+                                        : -1)
+
 /* Instance macros for EUSART */
 #define EUSART(n)                      (((n) == 0) ? EUART0 \
                                         : 0x0UL)
@@ -1208,6 +1214,12 @@ typedef enum IRQn{
 
 /* Instance macros for GPCRC */
 #define GPCRC_NUM(ref)                 (((ref) == GPCRC) ? 0 \
+                                        : -1)
+
+/* Instance macros for HFRCO */
+#define HFRCO(n)                       (((n) == 0) ? HFRCO0 \
+                                        : 0x0UL)
+#define HFRCO_NUM(ref)                 (((ref) == HFRCO0) ? 0 \
                                         : -1)
 
 /* Instance macros for I2C */

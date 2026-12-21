@@ -205,6 +205,12 @@ RAIL_ENUM(RAIL_BLE_Phy_t) {
    * @deprecated RAIL 2.x synonym of \ref SL_RAIL_BLE_PHY_CS_2_MBPS.
    */
   RAIL_BLE_CS2Mbps = 8U,
+  /**
+   * BLE 2 Mbps 2BT PHY with CS.
+   *
+   * @deprecated RAIL 2.x synonym of \ref SL_RAIL_BLE_PHY_CS_2_MBPS_2_BT.
+   */
+  RAIL_BLE_CS2Mbps2BT = 9U,
 };
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
@@ -218,6 +224,7 @@ RAIL_ENUM(RAIL_BLE_Phy_t) {
 #define RAIL_BLE_Quuppa1Mbps  ((RAIL_BLE_Phy_t) RAIL_BLE_Quuppa1Mbps)
 #define RAIL_BLE_CS1Mbps      ((RAIL_BLE_Phy_t) RAIL_BLE_CS1Mbps)
 #define RAIL_BLE_CS2Mbps      ((RAIL_BLE_Phy_t) RAIL_BLE_CS2Mbps)
+#define RAIL_BLE_CS2Mbps2BT   ((RAIL_BLE_Phy_t) RAIL_BLE_CS2Mbps2BT)
 #endif //DOXYGEN_SHOULD_SKIP_THIS
 
 ///
@@ -284,6 +291,14 @@ extern const RAIL_ChannelConfig_t *const RAIL_BLE_Phy1MbpsViterbiCs;
  * @deprecated RAIL 2.x synonym of \ref sl_rail_ble_phy_2_mbps_cs.
  */
 extern const RAIL_ChannelConfig_t *const RAIL_BLE_Phy2MbpsViterbiCs;
+
+/**
+ * Default PHY to use for BLE 2 Mbps 2BT Viterbi CS. Will be NULL if
+ * \ref SL_RAIL_BLE_SUPPORTS_CS_HW_BLOCK is 0.
+ *
+ * @deprecated RAIL 2.x synonym of \ref sl_rail_ble_phy_2_mbps_2bt_cs.
+ */
+extern const RAIL_ChannelConfig_t *const RAIL_BLE_Phy2Mbps2BtViterbiCs;
 #endif//DOXYGEN_UNDOCUMENTED
 
 /**
@@ -640,6 +655,22 @@ RAIL_Status_t RAIL_BLE_ConfigPhy1MbpsCs(RAIL_Handle_t railHandle);
  * @deprecated RAIL 2.x synonym of \ref sl_rail_ble_config_phy_2_mbps_cs().
  */
 RAIL_Status_t RAIL_BLE_ConfigPhy2MbpsCs(RAIL_Handle_t railHandle);
+
+/**
+ * Switch to the 2 Mbps 2BT BLE PHY for CS.
+ *
+ * @param[in] railHandle A handle for RAIL instance.
+ * @return Status code indicating success of the function call.
+ *
+ * Use this function to switch back to the BLE 2 Mbps 2BT CS PHY from
+ * another configuration. You may only call this
+ * function after initializing BLE and while the radio is idle.
+ *
+ * @note This PHY is only supported when \ref RAIL_BLE_SUPPORTS_CS_HW_BLOCK is not 0.
+ *
+ * @deprecated RAIL 2.x synonym of \ref sl_rail_ble_config_phy_2_mbps_2bt_cs().
+ */
+RAIL_Status_t RAIL_BLE_ConfigPhy2Mbps2BtCs(RAIL_Handle_t railHandle);
 #endif //DOXYGEN_UNDOCUMENTED
 
 #endif//SLI_LIBRAIL_ALIAS
@@ -1362,6 +1393,13 @@ typedef struct RAIL_BLE_CsConfig {
    */
   bool forceAgcGain;
   /**
+   * Debug flag to enable inline PCT measurements. Only valid when
+   * \ref SL_RAIL_BLE_SUPPORTS_CS_HW_BLOCK is true.
+   *
+   * @deprecated RAIL 2.x synonym of \ref sl_rail_ble_cs_config_t::inline_pct_enable.
+   */
+  bool inlinePctEnable;
+  /**
    * Pointer to an FAE table of size \ref RAIL_BLE_CS_NUM_ALLOWED_CHANNELS
    * that holds the FAE value for each allowed CS channel in units of
    * parts-per-32-million (pp32m). In units of parts-per-million (ppm),
@@ -1371,6 +1409,14 @@ typedef struct RAIL_BLE_CsConfig {
    * @deprecated RAIL 2.x synonym of \ref sl_rail_ble_cs_config_t::p_fae_table.
    */
   int8_t(*pFaeTable)[RAIL_BLE_CS_NUM_ALLOWED_CHANNELS];
+  /**
+   * Debug value to apply a residual frequency offset to the FFO computation,
+   * in units of Hz. If set to zero, the residual frequency offset will not
+   * be applied.
+   *
+   * @deprecated RAIL 2.x synonym of \ref sl_rail_ble_cs_config_t::residual_frequency_offset_hz.
+   */
+  int32_t residualFrequencyOffsetHz;
   /**
    * Equivalent AGC STATUS0 register to force.
    *
@@ -2239,16 +2285,15 @@ typedef struct RAIL_BLE_CsStepConfig {
    */
   bool *pSaveIqData;
   /**
-   * Array containing antenna settings for this step. This field has two uses
-   * depending on the mode of the current step.
+   * Antenna used for the CS_SYNC packet on mode 0, mode 1, and mode 3 steps.
+   */
+  RAIL_BLE_CsAntennaId_t csSyncAntenna;
+  /**
+   * Array containing antenna settings for the CS tone on mode 2 and mode 3
+   * steps.
    *
-   * On mode 0 and mode 1 steps, only the first element will be used to
-   * indicate the antenna to be utilized during a mode 0 and
-   * mode 1 step.
-   *
-   * On mode 2 steps, as many elements as
-   * \ref RAIL_BLE_CS_MAX_ANTENNA_SLOTS - 1 that were configured for the
-   * CS event will be applied.
+   * \ref RAIL_BLE_CsConfig_t::slotCount - 1 antennas will be used for CS
+   * tone slots.
    *
    * @note \ref RAIL_BLE_ConfigCsAntenna must be called prior to setting
    *   this field in order to set the antenna count as well as configure

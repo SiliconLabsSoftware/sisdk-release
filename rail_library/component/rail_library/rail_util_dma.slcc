@@ -9,6 +9,9 @@ metadata:
     id: rail_util_dma
     name: RAIL Utility, DMA (RAIL 2.x)
     license: Zlib
+documentation:
+  docset: rail
+  document: rail-api/rail-util-dma
 provides:
 - name: rail2_util_dma
 requires:

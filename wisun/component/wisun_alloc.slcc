@@ -1,5 +1,5 @@
 id: wisun_alloc
-label: Wi-SUN alloc
+label: "Wi-SUN Memory Allocator"
 description: >
   Wi-SUN alloc is an optional application component that reserves a separate heap used for critical features needed
   to maintain the Wi-SUN network. This includes all cryptographic operations.
@@ -26,14 +26,18 @@ source:
 template_contribution:
 - name: component_catalog
   value: wisun_alloc
-- name: mbedtls_config
+- name: psa_crypto_config
   value: MBEDTLS_PLATFORM_C
-- name: mbedtls_config
+- name: psa_crypto_config
   value: MBEDTLS_PLATFORM_MEMORY
-- name: mbedtls_config
+- name: psa_crypto_config
   value: MBEDTLS_PLATFORM_CALLOC_MACRO sl_wisun_calloc
-- name: mbedtls_config
+- name: psa_crypto_config
   value: MBEDTLS_PLATFORM_FREE_MACRO   sl_wisun_free
+
+documentation:
+  docset: wisun
+  document: wisun-stack-api/sl-wisun-alloc
 
 metadata:
   sbom:

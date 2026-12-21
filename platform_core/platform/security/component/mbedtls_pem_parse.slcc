@@ -2,18 +2,21 @@ id: mbedtls_pem_parse
 package: platform_core
 label: PEM Parsing
 description: >-
-  This component provides support for reading PEM formatted keys and certificates in Mbed TLS.
+  This component provides support for reading standard base64-wrapped PEM
+  formatted keys and certificates in Mbed TLS. Password-encrypted PEM is not
+  included; add mbedtls_pem_rfc1421 for that.
 category: Platform|Security|Mbed TLS|Upper Layer
 quality: production
 provides:
 - name: mbedtls_pem_parse
 requires:
-- name: mbedtls_cipher
 - name: mbedtls_base64
-- name: mbedtls_core
 template_contribution:
-- name: mbedtls_config
+- name: psa_crypto_config
   value: MBEDTLS_PEM_PARSE_C
+documentation:
+  # MBEDTLS_PEM_PARSE_C
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.MBEDTLS_PEM_PARSE_C
 metadata:
   sbom:
     reference: mbedtls_sbom

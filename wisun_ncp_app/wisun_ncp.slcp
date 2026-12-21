@@ -7,6 +7,7 @@ description: >
   radio microcontroller, communicating with a host processor through UART or CPC
   (Co-Processor Communication) interfaces.
 quality: production
+category: "Wi-SUN Examples"
 package: wisun_ncp_app
 
 component:
@@ -14,6 +15,8 @@ component:
   - id: wisun_stack_debug
   - id: wisun_stack_lfn
   - id: wisun_stack_ffn
+  - id: wisun_lfn_parent
+    condition: [wisun_stack_ffn]
   - id: wisun_default_radioconf
   - id: sl_main
   - id: device_init
@@ -37,7 +40,7 @@ source:
   - path: ncp/sl_wsncp_buffer.c
 
 define:
-  - name: DEBUG_EFM_USER
+  - name: DEBUG_EFM
   # NCP Task Configuration
   - name: SL_WSNCP_TASK_STACK_SIZE
     value: 500
@@ -72,11 +75,17 @@ configuration:
     condition: [cpc_secondary, cpc_secondary_driver_uart_eusart]
   - name: SL_BOARD_ENABLE_VCOM
     value: 1
-  - name: SL_UARTDRV_EUSART_VCOM_FLOW_CONTROL_TYPE
-    value: uartdrvFlowControlHwUart
+  - name: SL_UART_EUSART_VCOM_FLOW_CONTROL
+    value: SL_UART_FLOW_CONTROL_CTS_RTS
     condition: [device_has_eusart]
-  - name: SL_UARTDRV_USART_VCOM_FLOW_CONTROL_TYPE
-    value: uartdrvFlowControlHwUart
+  - name: SL_UART_USART_VCOM_FLOW_CONTROL
+    value: SL_UART_FLOW_CONTROL_CTS_RTS
+    unless: [device_has_eusart]
+  - name: SL_UART_EUSART_VCOM_ASYNC_ENABLE
+    value: 1
+    condition: [device_has_eusart]
+  - name: SL_UART_USART_VCOM_ASYNC_ENABLE
+    value: 1
     unless: [device_has_eusart]
   - name: CPU_CFG_TS_32_EN
     value: 1
@@ -132,4 +141,3 @@ filter:
 
 tag:
   - prebuilt_demo
-  - hwfilter:device:device_supports_wisun

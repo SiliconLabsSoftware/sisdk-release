@@ -45,6 +45,10 @@ extern "C" {
 #include "sl_enum.h"
 #include "sl_hal_syscfg.h"
 
+#if defined(SL_CATALOG_HAL_DCDC_S3_PRESENT)
+#include "sl_hal_dcdc_s3.h"
+#endif
+
 // *****************************************************************************
 /// @addtogroup emu EMU - Energy management unit
 /// @brief Energy management unit control peripheral
@@ -71,15 +75,6 @@ extern "C" {
 // DC-DC boost converter present.
 #define SL_HAL_EMU_DCDC_BOOST_PRESENT
 #endif
-
-#if defined(SL_HAL_EMU_DCDC_BOOST_PRESENT)
-#if defined(_DCDC_LEDVDDRAMPCFG_MASK)
-/** Default LEDVDD ramp parameters (when @c DCDC_LEDVDDRAMPCFG is present). */
-#define SL_HAL_EMU_DCDC_BOOST_LEDVDD_RAMP_STEPSIZE_DEFAULT       ((uint8_t)_DCDC_LEDVDDRAMPCFG_LEDVDDVREGSTEPSIZE_DEFAULT)
-#define SL_HAL_EMU_DCDC_BOOST_LEDVDD_RAMP_TIMEOUT_CNTLD_DEFAULT  ((uint8_t)_DCDC_LEDVDDRAMPCFG_LEDVDDTOCNTLD_DEFAULT)
-#define SL_HAL_EMU_DCDC_BOOST_LEDVDD_RAMP_STEPUP_WAIT_DEFAULT   ((uint8_t)_DCDC_LEDVDDRAMPCFG_LEDVDDSTEPUPWAIT_DEFAULT)
-#endif /* defined(_DCDC_LEDVDDRAMPCFG_MASK) */
-#endif /* defined(SL_HAL_EMU_DCDC_BOOST_PRESENT) */
 #endif /* defined(_SILICON_LABS_DCDC_FEATURE) && defined(_SILICON_LABS_32B_SERIES) && (_SILICON_LABS_32B_SERIES == 2) */
 
 /** @endcond */
@@ -102,6 +97,7 @@ SL_ENUM(sl_hal_emu_reset_mode_t) {
   SL_HAL_EMU_RESET_MODE_ENABLED  = 1,  ///< Reset mode enabled.
 };
 
+#if defined(_EMU_RSTCTRL_MASK)
 /// Peripheral reset control and reset source control.
 SL_ENUM(sl_hal_emu_reset_source_t) {
 #if defined(_EMU_RSTCTRL_WDOG0RMODE_SHIFT)
@@ -138,6 +134,124 @@ SL_ENUM(sl_hal_emu_reset_source_t) {
   SL_HAL_EMU_RESET_SE_LOCKUP    = _EMU_RSTCTRL_SEM0LOCKUPRMODE_SHIFT,  ///< M0+ (SE) lockup select.
 #endif
 };
+#endif
+
+#if defined(_EMU_HARDRSTCTRL_MASK)
+/// Peripheral hard reset control and hard reset source control.
+SL_ENUM_GENERIC(sl_hal_emu_hard_reset_source_t, uint32_t) {
+#if defined(_EMU_HARDRSTCTRL_RMODE_POR)
+  SL_HAL_EMU_HARD_RESET_POR          = _EMU_HARDRSTCTRL_RMODE_POR,              ///< POR hard reset select.
+#endif
+#if defined(_EMU_HARDRSTCTRL_RMODE_PIN)
+  SL_HAL_EMU_HARD_RESET_PIN          = _EMU_HARDRSTCTRL_RMODE_PIN,              ///< PIN hard reset select.
+#endif
+#if defined(_EMU_HARDRSTCTRL_RMODE_DVDDBOD)
+  SL_HAL_EMU_HARD_RESET_DVDDBOD      = _EMU_HARDRSTCTRL_RMODE_DVDDBOD,          ///< DVDDBOD hard reset select.
+#endif
+#if defined(_EMU_HARDRSTCTRL_RMODE_DVDDLEBOD)
+  SL_HAL_EMU_HARD_RESET_DVDDLEBOD    = _EMU_HARDRSTCTRL_RMODE_DVDDLEBOD,        ///< DVDDLEBOD hard reset select.
+#endif
+#if defined(_EMU_HARDRSTCTRL_RMODE_DECBOD)
+  SL_HAL_EMU_HARD_RESET_DECBOD       = _EMU_HARDRSTCTRL_RMODE_DECBOD,           ///< DECBOD hard reset select.
+#endif
+#if defined(_EMU_HARDRSTCTRL_RMODE_DECBODHI)
+  SL_HAL_EMU_HARD_RESET_DECBODHI     = _EMU_HARDRSTCTRL_RMODE_DECBODHI,         ///< DECBODHI hard reset select.
+#endif
+#if defined(_EMU_HARDRSTCTRL_RMODE_HVBOD0)
+  SL_HAL_EMU_HARD_RESET_HVBOD0       = _EMU_HARDRSTCTRL_RMODE_HVBOD0,           ///< HVBOD0 hard reset select.
+#endif
+#if defined(_EMU_HARDRSTCTRL_RMODE_HVBOD1)
+  SL_HAL_EMU_HARD_RESET_HVBOD1       = _EMU_HARDRSTCTRL_RMODE_HVBOD1,           ///< HVBOD1 hard reset select.
+#endif
+#if defined(_EMU_HARDRSTCTRL_RMODE_TAMPER)
+  SL_HAL_EMU_HARD_RESET_TAMPER       = _EMU_HARDRSTCTRL_RMODE_TAMPER,           ///< TAMPER hard reset select.
+#endif
+#if defined(_EMU_HARDRSTCTRL_RMODE_EFSREQ)
+  SL_HAL_EMU_HARD_RESET_EFSREQ       = _EMU_HARDRSTCTRL_RMODE_EFSREQ,           ///< EFSREQ hard reset select.
+#endif
+};
+#endif
+
+#if defined(_EMU_SOFTRSTCTRL_MASK)
+/// Peripheral soft reset control and soft reset source control.
+SL_ENUM_GENERIC(sl_hal_emu_soft_reset_source_t, uint32_t) {
+#if defined(_EMU_SOFTRSTCTRL_RMODE_EM4)
+  SL_HAL_EMU_SOFT_RESET_EM4          = _EMU_SOFTRSTCTRL_RMODE_EM4,              ///< EM4 soft reset select.
+#endif
+#if defined(_EMU_SOFTRSTCTRL_RMODE_WDOG0)
+  SL_HAL_EMU_SOFT_RESET_WDOG0        = _EMU_SOFTRSTCTRL_RMODE_WDOG0,            ///< WDOG0 soft reset select.
+#endif
+#if defined(_EMU_SOFTRSTCTRL_RMODE_WDOG1)
+  SL_HAL_EMU_SOFT_RESET_WDOG1        = _EMU_SOFTRSTCTRL_RMODE_WDOG1,            ///< WDOG1 soft reset select.
+#endif
+#if defined(_EMU_SOFTRSTCTRL_RMODE_WDOG2)
+  SL_HAL_EMU_SOFT_RESET_WDOG2        = _EMU_SOFTRSTCTRL_RMODE_WDOG2,            ///< WDOG2 soft reset select.
+#endif
+#if defined(_EMU_SOFTRSTCTRL_RMODE_WDOG3)
+  SL_HAL_EMU_SOFT_RESET_WDOG3        = _EMU_SOFTRSTCTRL_RMODE_WDOG3,            ///< WDOG3 soft reset select.
+#endif
+#if defined(_EMU_SOFTRSTCTRL_RMODE_CPU0LOCKUP)
+  SL_HAL_EMU_SOFT_RESET_CPU0LOCKUP   = _EMU_SOFTRSTCTRL_RMODE_CPU0LOCKUP,       ///< CPU0 lockup soft reset select.
+#endif
+#if defined(_EMU_SOFTRSTCTRL_RMODE_CPU0SYSREQ)
+  SL_HAL_EMU_SOFT_RESET_CPU0SYSREQ   = _EMU_SOFTRSTCTRL_RMODE_CPU0SYSREQ,       ///< CPU0 sysreq soft reset select.
+#endif
+#if defined(_EMU_SOFTRSTCTRL_RMODE_CPU1LOCKUP)
+  SL_HAL_EMU_SOFT_RESET_CPU1LOCKUP   = _EMU_SOFTRSTCTRL_RMODE_CPU1LOCKUP,       ///< CPU1 lockup soft reset select.
+#endif
+#if defined(_EMU_SOFTRSTCTRL_RMODE_CPU1SYSREQ)
+  SL_HAL_EMU_SOFT_RESET_CPU1SYSREQ   = _EMU_SOFTRSTCTRL_RMODE_CPU1SYSREQ,       ///< CPU1 sysreq soft reset select.
+#endif
+#if defined(_EMU_SOFTRSTCTRL_RMODE_AVDDBOD)
+  SL_HAL_EMU_SOFT_RESET_AVDDBOD      = _EMU_SOFTRSTCTRL_RMODE_AVDDBOD,          ///< AVDDBOD soft reset select.
+#endif
+#if defined(_EMU_SOFTRSTCTRL_RMODE_VDDIO0BOD)
+  SL_HAL_EMU_SOFT_RESET_VDDIO0BOD    = _EMU_SOFTRSTCTRL_RMODE_VDDIO0BOD,        ///< VDDIO0BOD soft reset select.
+#endif
+#if defined(_EMU_SOFTRSTCTRL_RMODE_VDDIO1BOD)
+  SL_HAL_EMU_SOFT_RESET_VDDIO1BOD    = _EMU_SOFTRSTCTRL_RMODE_VDDIO1BOD,        ///< VDDIO1BOD soft reset select.
+#endif
+#if defined(_EMU_SOFTRSTCTRL_RMODE_BOD3S1BOD0)
+  SL_HAL_EMU_SOFT_RESET_BOD3S1BOD0   = _EMU_SOFTRSTCTRL_RMODE_BOD3S1BOD0,       ///< BOD3S1BOD0 soft reset select.
+#endif
+#if defined(_EMU_SOFTRSTCTRL_RMODE_BOD3S1BOD1)
+  SL_HAL_EMU_SOFT_RESET_BOD3S1BOD1   = _EMU_SOFTRSTCTRL_RMODE_BOD3S1BOD1,       ///< BOD3S1BOD1 soft reset select.
+#endif
+#if defined(_EMU_SOFTRSTCTRL_RMODE_BOD3S1BOD2)
+  SL_HAL_EMU_SOFT_RESET_BOD3S1BOD2   = _EMU_SOFTRSTCTRL_RMODE_BOD3S1BOD2,       ///< BOD3S1BOD2 soft reset select.
+#endif
+#if defined(_EMU_SOFTRSTCTRL_RMODE_BOD3S2BOD0)
+  SL_HAL_EMU_SOFT_RESET_BOD3S2BOD0   = _EMU_SOFTRSTCTRL_RMODE_BOD3S2BOD0,       ///< BOD3S2BOD0 soft reset select.
+#endif
+#if defined(_EMU_SOFTRSTCTRL_RMODE_BOD3S2BOD1)
+  SL_HAL_EMU_SOFT_RESET_BOD3S2BOD1   = _EMU_SOFTRSTCTRL_RMODE_BOD3S2BOD1,       ///< BOD3S2BOD1 soft reset select.
+#endif
+#if defined(_EMU_SOFTRSTCTRL_RMODE_BOD3S2BOD2)
+  SL_HAL_EMU_SOFT_RESET_BOD3S2BOD2   = _EMU_SOFTRSTCTRL_RMODE_BOD3S2BOD2,       ///< BOD3S2BOD2 soft reset select.
+#endif
+#if defined(_EMU_SOFTRSTCTRL_RMODE_LPWCORESYSREQ)
+  SL_HAL_EMU_SOFT_RESET_LPWCORESYSREQ = _EMU_SOFTRSTCTRL_RMODE_LPWCORESYSREQ,   ///< LPW core sysreq soft reset select.
+#endif
+#if defined(_EMU_SOFTRSTCTRL_RMODE_LPWCORELOCKUP)
+  SL_HAL_EMU_SOFT_RESET_LPWCORELOCKUP = _EMU_SOFTRSTCTRL_RMODE_LPWCORELOCKUP,   ///< LPW core lockup soft reset select.
+#endif
+#if defined(_EMU_SOFTRSTCTRL_RMODE_SECORESYSREQ)
+  SL_HAL_EMU_SOFT_RESET_SECORESYSREQ = _EMU_SOFTRSTCTRL_RMODE_SECORESYSREQ,     ///< SE core sysreq soft reset select.
+#endif
+#if defined(_EMU_SOFTRSTCTRL_RMODE_SECORELOCKUP)
+  SL_HAL_EMU_SOFT_RESET_SECORELOCKUP = _EMU_SOFTRSTCTRL_RMODE_SECORELOCKUP,     ///< SE core lockup soft reset select.
+#endif
+#if defined(_EMU_SOFTRSTCTRL_RMODE_EM4BU)
+  SL_HAL_EMU_SOFT_RESET_EM4BU        = _EMU_SOFTRSTCTRL_RMODE_EM4BU,            ///< EM4BU soft reset select.
+#endif
+#if defined(_EMU_SOFTRSTCTRL_RMODE_LFXOFAILDET)
+  SL_HAL_EMU_SOFT_RESET_LFXOFAILDET  = _EMU_SOFTRSTCTRL_RMODE_LFXOFAILDET,      ///< LFXO fail detect soft reset select.
+#endif
+#if defined(_EMU_SOFTRSTCTRL_RMODE_HFXOFAILDET)
+  SL_HAL_EMU_SOFT_RESET_HFXOFAILDET  = _EMU_SOFTRSTCTRL_RMODE_HFXOFAILDET,      ///< HFXO fail detect soft reset select.
+#endif
+};
+#endif
 
 #if defined(_EMU_CTRL_HDREGSTOPGEAR_MASK)
 /// HDREG Stop Gear Max Current Type.
@@ -153,6 +267,7 @@ SL_ENUM(sl_hal_emu_hdreg_stop_gear_current_limit_t) {
 };
 #endif
 
+#if defined(_SILICON_LABS_32B_SERIES_2)
 #if defined(SL_HAL_EMU_DCDC_BUCK_PRESENT) \
   || defined(SL_HAL_EMU_DCDC_BOOST_PRESENT)
 /// DCDC mode.
@@ -165,22 +280,14 @@ SL_ENUM(sl_hal_emu_dcdc_mode_t) {
 #if defined(SL_HAL_EMU_DCDC_BOOST_PRESENT)
 /// DCDC Boost drive speed.
 SL_ENUM(sl_hal_emu_dcdc_boost_drive_speed_t) {
-#if defined(_DCDC_BSTEM01CTRL_DRVSPEED_MASK)
   SL_HAL_EMU_DCDC_BOOST_DRIVE_SPEED_BEST_EMI        = _DCDC_BSTEM01CTRL_DRVSPEED_DEFAULT_SETTING,     ///< Recommend no options other than DEFAULT be used here, as there is no benefit.
   SL_HAL_EMU_DCDC_BOOST_DRIVE_SPEED_DEFAULT         = _DCDC_BSTEM01CTRL_DRVSPEED_DEFAULT_SETTING,     ///< Recommend no options other than DEFAULT be used here, as there is no benefit.
   SL_HAL_EMU_DCDC_BOOST_DRIVE_SPEED_INTERMEDIATE    = _DCDC_BSTEM01CTRL_DRVSPEED_DEFAULT_SETTING,     ///< Recommend no options other than DEFAULT be used here, as there is no benefit.
   SL_HAL_EMU_DCDC_BOOST_DRIVE_SPEED_BEST_EFFICIENCY = _DCDC_BSTEM01CTRL_DRVSPEED_DEFAULT_SETTING      ///< Recommend no options other than DEFAULT be used here, as there is no benefit.
-#else
-  SL_HAL_EMU_DCDC_BOOST_DRIVE_SPEED_BEST_EMI        = _DCDC_EM01CTRL0_DRVSPEED_DEFAULT_SETTING,        ///< Recommend no options other than DEFAULT be used here, as there is no benefit.
-  SL_HAL_EMU_DCDC_BOOST_DRIVE_SPEED_DEFAULT         = _DCDC_EM01CTRL0_DRVSPEED_DEFAULT_SETTING,        ///< Recommend no options other than DEFAULT be used here, as there is no benefit.
-  SL_HAL_EMU_DCDC_BOOST_DRIVE_SPEED_INTERMEDIATE    = _DCDC_EM01CTRL0_DRVSPEED_DEFAULT_SETTING,        ///< Recommend no options other than DEFAULT be used here, as there is no benefit.
-  SL_HAL_EMU_DCDC_BOOST_DRIVE_SPEED_BEST_EFFICIENCY = _DCDC_EM01CTRL0_DRVSPEED_DEFAULT_SETTING         ///< Recommend no options other than DEFAULT be used here, as there is no benefit.
-#endif
 };
 
 /// DCDC Boost EM01 peak current setting.
 SL_ENUM(sl_hal_emu_dcdc_boost_em01_peak_current_t) {
-#if defined(_DCDC_BSTEM01CTRL_IPKVAL_MASK)
   SL_HAL_EMU_DCDC_BOOST_EM01_PEAK_CURRENT_LOAD_10MA = _DCDC_BSTEM01CTRL_IPKVAL_Load10mA,   ///< Load 10mA.
   SL_HAL_EMU_DCDC_BOOST_EM01_PEAK_CURRENT_LOAD_11MA = _DCDC_BSTEM01CTRL_IPKVAL_Load11mA,   ///< Load 11mA.
   SL_HAL_EMU_DCDC_BOOST_EM01_PEAK_CURRENT_LOAD_13MA = _DCDC_BSTEM01CTRL_IPKVAL_Load13mA,   ///< Load 13mA.
@@ -191,22 +298,10 @@ SL_ENUM(sl_hal_emu_dcdc_boost_em01_peak_current_t) {
   SL_HAL_EMU_DCDC_BOOST_EM01_PEAK_CURRENT_LOAD_21MA = _DCDC_BSTEM01CTRL_IPKVAL_Load21mA,   ///< Load 21mA.
   SL_HAL_EMU_DCDC_BOOST_EM01_PEAK_CURRENT_LOAD_23MA = _DCDC_BSTEM01CTRL_IPKVAL_Load23mA,   ///< Load 23mA.
   SL_HAL_EMU_DCDC_BOOST_EM01_PEAK_CURRENT_LOAD_25MA = _DCDC_BSTEM01CTRL_IPKVAL_Load25mA    ///< Load 25mA.
-#else
-  SL_HAL_EMU_DCDC_BOOST_EM01_PEAK_CURRENT_LOAD_36MA = _DCDC_EM01CTRL0_IPKVAL_Load36mA,     ///< Load 36mA.
-  SL_HAL_EMU_DCDC_BOOST_EM01_PEAK_CURRENT_LOAD_40MA = _DCDC_EM01CTRL0_IPKVAL_Load40mA,     ///< Load 40mA.
-  SL_HAL_EMU_DCDC_BOOST_EM01_PEAK_CURRENT_LOAD_44MA = _DCDC_EM01CTRL0_IPKVAL_Load44mA,     ///< Load 44mA.
-  SL_HAL_EMU_DCDC_BOOST_EM01_PEAK_CURRENT_LOAD_48MA = _DCDC_EM01CTRL0_IPKVAL_Load48mA,     ///< Load 48mA.
-  SL_HAL_EMU_DCDC_BOOST_EM01_PEAK_CURRENT_LOAD_52MA = _DCDC_EM01CTRL0_IPKVAL_Load52mA,     ///< Load 52mA.
-  SL_HAL_EMU_DCDC_BOOST_EM01_PEAK_CURRENT_LOAD_56MA = _DCDC_EM01CTRL0_IPKVAL_Load56mA,     ///< Load 56mA.
-  SL_HAL_EMU_DCDC_BOOST_EM01_PEAK_CURRENT_LOAD_60MA = _DCDC_EM01CTRL0_IPKVAL_Load60mA      ///< Load 60mA.
-#endif
 };
 
 /// DCDC Boost peak current detection maximum timeout.
 SL_ENUM(sl_hal_emu_dcdc_boost_ton_max_timeout_t) {
-#if defined(_DCDC_DVDDBBCFG_MASK)
-  SL_HAL_EMU_DCDC_BOOST_TON_MAX_TIMEOUT_DEFAULT = _DCDC_CTRL_IPKTMAXCTRL_DEFAULT,
-#else
   SL_HAL_EMU_DCDC_BOOST_TON_MAX_TIMEOUT_OFF    = _DCDC_BSTCTRL_IPKTMAXCTRL_OFF,            ///< Ton max off.
   SL_HAL_EMU_DCDC_BOOST_TON_MAX_TIMEOUT_0P35US = _DCDC_BSTCTRL_IPKTMAXCTRL_TMAX_0P35us,    ///< Ton max is 0.35us.
   SL_HAL_EMU_DCDC_BOOST_TON_MAX_TIMEOUT_0P63US = _DCDC_BSTCTRL_IPKTMAXCTRL_TMAX_0P63us,    ///< Ton max is 0.63us.
@@ -215,23 +310,16 @@ SL_ENUM(sl_hal_emu_dcdc_boost_ton_max_timeout_t) {
   SL_HAL_EMU_DCDC_BOOST_TON_MAX_TIMEOUT_1P47US = _DCDC_BSTCTRL_IPKTMAXCTRL_TMAX_1P47us,    ///< Ton max is 1.47us.
   SL_HAL_EMU_DCDC_BOOST_TON_MAX_TIMEOUT_1P75US = _DCDC_BSTCTRL_IPKTMAXCTRL_TMAX_1P75us,    ///< Ton max is 1.75us.
   SL_HAL_EMU_DCDC_BOOST_TON_MAX_TIMEOUT_2P03US = _DCDC_BSTCTRL_IPKTMAXCTRL_TMAX_2P03us     ///< Ton max is 2.03us.
-#endif
 };
 
 /// DCDC Boost EM23 peak current setting.
 SL_ENUM(sl_hal_emu_dcdc_boost_em23_peak_current_t) {
-#if defined(_DCDC_DVDDBBCFG_MASK)
-  SL_HAL_EMU_DCDC_BOOST_EM23_PEAK_CURRENT_LOAD_5MA = _DCDC_EM23CTRL0_IPKVAL_Load5mA,     ///< Load 5mA.
-  SL_HAL_EMU_DCDC_BOOST_EM23_PEAK_CURRENT_LOAD_10MA = _DCDC_EM23CTRL0_IPKVAL_Load10mA   ///< Load 10mA.
-#else
   SL_HAL_EMU_DCDC_BOOST_EM23_PEAK_CURRENT_LOAD_10MA = _DCDC_BSTEM23CTRL_IPKVAL_Load10mA  ///< Load 10mA.
-#endif
 };
 
-#if defined(_DCDC_CTRL_DVDDBSTPRG_MASK) || defined(_DCDC_DVDDBBCFG_MASK)
+#if defined(_DCDC_CTRL_DVDDBSTPRG_MASK)
 /// DCDC Boost output voltage.
 SL_ENUM(sl_hal_emu_dcdc_boost_output_voltage_t) {
-#if defined(_DCDC_CTRL_DVDDBSTPRG_MASK)
   SL_HAL_EMU_DCDC_BOOST_OUTPUT_VOLTAGE_1V8 = _DCDC_CTRL_DVDDBSTPRG_BOOST_1V8,     ///< Output voltage is 1.8V.
   SL_HAL_EMU_DCDC_BOOST_OUTPUT_VOLTAGE_1V9 = _DCDC_CTRL_DVDDBSTPRG_BOOST_1V9,     ///< Output voltage is 1.9V.
   SL_HAL_EMU_DCDC_BOOST_OUTPUT_VOLTAGE_2V0 = _DCDC_CTRL_DVDDBSTPRG_BOOST_2V,      ///< Output voltage is 2.0V.
@@ -239,102 +327,6 @@ SL_ENUM(sl_hal_emu_dcdc_boost_output_voltage_t) {
   SL_HAL_EMU_DCDC_BOOST_OUTPUT_VOLTAGE_2V2 = _DCDC_CTRL_DVDDBSTPRG_BOOST_2V2,     ///< Output voltage is 2.2V.
   SL_HAL_EMU_DCDC_BOOST_OUTPUT_VOLTAGE_2V3 = _DCDC_CTRL_DVDDBSTPRG_BOOST_2V3,     ///< Output voltage is 2.3V.
   SL_HAL_EMU_DCDC_BOOST_OUTPUT_VOLTAGE_2V4 = _DCDC_CTRL_DVDDBSTPRG_BOOST_2V4      ///< Output voltage is 2.4V.
-#elif defined(_DCDC_DVDDBBCFG_MASK)
-  SL_HAL_EMU_DCDC_BOOST_OUTPUT_VOLTAGE_1V8 = 1,   ///< Output voltage is 1.8V.
-  SL_HAL_EMU_DCDC_BOOST_OUTPUT_VOLTAGE_3V8 = 2    ///< Output voltage is 3.8V.
-#endif
-};
-#endif
-
-#if defined(_DCDC_DVDDBBCFG_MASK)
-SL_ENUM(sl_hal_emu_dcdc_boost_em01_ipkledval_t) {
-#if defined(_DCDC_EM01CTRL0_IPKLEDVAL_Load28mA)
-  SL_HAL_EMU_DCDC_BOOST_EM01_IPKLEDVAL_LOAD_28MA = _DCDC_EM01CTRL0_IPKLEDVAL_Load28mA,  ///< Load 28mA
-#endif
-#if defined(_DCDC_EM01CTRL0_IPKLEDVAL_Load32mA)
-  SL_HAL_EMU_DCDC_BOOST_EM01_IPKLEDVAL_LOAD_32MA = _DCDC_EM01CTRL0_IPKLEDVAL_Load32mA,  ///< Load 32mA
-#endif
-#if defined(_DCDC_EM01CTRL0_IPKLEDVAL_Load36mA)
-  SL_HAL_EMU_DCDC_BOOST_EM01_IPKLEDVAL_LOAD_36MA = _DCDC_EM01CTRL0_IPKLEDVAL_Load36mA,  ///< Load 36mA
-#endif
-#if defined(_DCDC_EM01CTRL0_IPKLEDVAL_Load40mA)
-  SL_HAL_EMU_DCDC_BOOST_EM01_IPKLEDVAL_LOAD_40MA = _DCDC_EM01CTRL0_IPKLEDVAL_Load40mA,  ///< Load 40mA
-#endif
-#if defined(_DCDC_EM01CTRL0_IPKLEDVAL_Load44mA)
-  SL_HAL_EMU_DCDC_BOOST_EM01_IPKLEDVAL_LOAD_44MA = _DCDC_EM01CTRL0_IPKLEDVAL_Load44mA,  ///< Load 44mA
-#endif
-#if defined(_DCDC_EM01CTRL0_IPKLEDVAL_Load48mA)
-  SL_HAL_EMU_DCDC_BOOST_EM01_IPKLEDVAL_LOAD_48MA = _DCDC_EM01CTRL0_IPKLEDVAL_Load48mA,  ///< Load 48mA
-#endif
-#if defined(_DCDC_EM01CTRL0_IPKLEDVAL_Load52mA)
-  SL_HAL_EMU_DCDC_BOOST_EM01_IPKLEDVAL_LOAD_52MA = _DCDC_EM01CTRL0_IPKLEDVAL_Load52mA,  ///< Load 52mA
-#endif
-#if defined(_DCDC_EM01CTRL0_IPKLEDVAL_Load56mA)
-  SL_HAL_EMU_DCDC_BOOST_EM01_IPKLEDVAL_LOAD_56MA = _DCDC_EM01CTRL0_IPKLEDVAL_Load56mA,  ///< Load 56mA
-#endif
-#if defined(_DCDC_EM01CTRL0_IPKLEDVAL_Load60mA)
-  SL_HAL_EMU_DCDC_BOOST_EM01_IPKLEDVAL_LOAD_60MA = _DCDC_EM01CTRL0_IPKLEDVAL_Load60mA,  ///< Load 60mA
-#endif
-#if defined(_DCDC_EM01CTRL0_IPKLEDVAL_Load64mA)
-  SL_HAL_EMU_DCDC_BOOST_EM01_IPKLEDVAL_LOAD_64MA = _DCDC_EM01CTRL0_IPKLEDVAL_Load64mA,  ///< Load 64mA
-#endif
-#if defined(_DCDC_EM01CTRL0_IPKLEDVAL_Load68mA)
-  SL_HAL_EMU_DCDC_BOOST_EM01_IPKLEDVAL_LOAD_68MA = _DCDC_EM01CTRL0_IPKLEDVAL_Load68mA,  ///< Load 68mA
-#endif
-#if defined(_DCDC_EM01CTRL0_IPKLEDVAL_Load72mA)
-  SL_HAL_EMU_DCDC_BOOST_EM01_IPKLEDVAL_LOAD_72MA = _DCDC_EM01CTRL0_IPKLEDVAL_Load72mA,  ///< Load 72mA
-#endif
-#if defined(_DCDC_EM01CTRL0_IPKLEDVAL_Load76mA)
-  SL_HAL_EMU_DCDC_BOOST_EM01_IPKLEDVAL_LOAD_76MA = _DCDC_EM01CTRL0_IPKLEDVAL_Load76mA,  ///< Load 76mA
-#endif
-#if defined(_DCDC_EM01CTRL0_IPKLEDVAL_Load80mA)
-  SL_HAL_EMU_DCDC_BOOST_EM01_IPKLEDVAL_LOAD_80MA = _DCDC_EM01CTRL0_IPKLEDVAL_Load80mA,  ///< Load 80mA
-#endif
-};
-
-SL_ENUM(sl_hal_emu_dcdc_boost_em23_ipkledval_t) {
-#if defined(_DCDC_EM23CTRL0_IPKLEDVAL_Load28mA)
-  SL_HAL_EMU_DCDC_BOOST_EM23_IPKLEDVAL_LOAD_28MA = _DCDC_EM23CTRL0_IPKLEDVAL_Load28mA,  ///< Load 28mA.
-#endif
-#if defined(_DCDC_EM23CTRL0_IPKLEDVAL_Load32mA)
-  SL_HAL_EMU_DCDC_BOOST_EM23_IPKLEDVAL_LOAD_32MA = _DCDC_EM23CTRL0_IPKLEDVAL_Load32mA,  ///< Load 32mA.
-#endif
-#if defined(_DCDC_EM23CTRL0_IPKLEDVAL_Load36mA)
-  SL_HAL_EMU_DCDC_BOOST_EM23_IPKLEDVAL_LOAD_36MA = _DCDC_EM23CTRL0_IPKLEDVAL_Load36mA,  ///< Load 36mA.
-#endif
-#if defined(_DCDC_EM23CTRL0_IPKLEDVAL_Load40mA)
-  SL_HAL_EMU_DCDC_BOOST_EM23_IPKLEDVAL_LOAD_40MA = _DCDC_EM23CTRL0_IPKLEDVAL_Load40mA,  ///< Load 40mA.
-#endif
-#if defined(_DCDC_EM23CTRL0_IPKLEDVAL_Load44mA)
-  SL_HAL_EMU_DCDC_BOOST_EM23_IPKLEDVAL_LOAD_44MA = _DCDC_EM23CTRL0_IPKLEDVAL_Load44mA,  ///< Load 44mA.
-#endif
-#if defined(_DCDC_EM23CTRL0_IPKLEDVAL_Load48mA)
-  SL_HAL_EMU_DCDC_BOOST_EM23_IPKLEDVAL_LOAD_48MA = _DCDC_EM23CTRL0_IPKLEDVAL_Load48mA,  ///< Load 48mA.
-#endif
-#if defined(_DCDC_EM23CTRL0_IPKLEDVAL_Load52mA)
-  SL_HAL_EMU_DCDC_BOOST_EM23_IPKLEDVAL_LOAD_52MA = _DCDC_EM23CTRL0_IPKLEDVAL_Load52mA,  ///< Load 52mA.
-#endif
-#if defined(_DCDC_EM23CTRL0_IPKLEDVAL_Load56mA)
-  SL_HAL_EMU_DCDC_BOOST_EM23_IPKLEDVAL_LOAD_56MA = _DCDC_EM23CTRL0_IPKLEDVAL_Load56mA,  ///< Load 56mA.
-#endif
-#if defined(_DCDC_EM23CTRL0_IPKLEDVAL_Load60mA)
-  SL_HAL_EMU_DCDC_BOOST_EM23_IPKLEDVAL_LOAD_60MA = _DCDC_EM23CTRL0_IPKLEDVAL_Load60mA,  ///< Load 60mA.
-#endif
-#if defined(_DCDC_EM23CTRL0_IPKLEDVAL_Load64mA)
-  SL_HAL_EMU_DCDC_BOOST_EM23_IPKLEDVAL_LOAD_64MA = _DCDC_EM23CTRL0_IPKLEDVAL_Load64mA,  ///< Load 64mA.
-#endif
-#if defined(_DCDC_EM23CTRL0_IPKLEDVAL_Load68mA)
-  SL_HAL_EMU_DCDC_BOOST_EM23_IPKLEDVAL_LOAD_68MA = _DCDC_EM23CTRL0_IPKLEDVAL_Load68mA,  ///< Load 68mA.
-#endif
-#if defined(_DCDC_EM23CTRL0_IPKLEDVAL_Load72mA)
-  SL_HAL_EMU_DCDC_BOOST_EM23_IPKLEDVAL_LOAD_72MA = _DCDC_EM23CTRL0_IPKLEDVAL_Load72mA,  ///< Load 72mA.
-#endif
-#if defined(_DCDC_EM23CTRL0_IPKLEDVAL_Load76mA)
-  SL_HAL_EMU_DCDC_BOOST_EM23_IPKLEDVAL_LOAD_76MA = _DCDC_EM23CTRL0_IPKLEDVAL_Load76mA,  ///< Load 76mA.
-#endif
-#if defined(_DCDC_EM23CTRL0_IPKLEDVAL_Load80mA)
-  SL_HAL_EMU_DCDC_BOOST_EM23_IPKLEDVAL_LOAD_80MA = _DCDC_EM23CTRL0_IPKLEDVAL_Load80mA,  ///< Load 80mA.
-#endif
 };
 #endif
 #endif /* defined(SL_HAL_EMU_DCDC_BOOST_PRESENT) */
@@ -346,6 +338,14 @@ SL_ENUM(sl_hal_emu_vregin_cmp_threshold_t) {
   SL_HAL_EMU_VREGIN_CMP_THRESHOLD_2V2 = 2,   ///< Comparator threshold is 2.2V.
   SL_HAL_EMU_VREGIN_CMP_THRESHOLD_2V3 = 3    ///< Comparator threshold is 2.3V.
 };
+
+#if defined(_DCDC_DVDDBBCFG_MASK)
+/// DCDC Boost output voltage.
+SL_ENUM(sl_hal_emu_dcdc_ledboost_output_voltage_t) {
+  SL_HAL_EMU_DCDC_BOOST_OUTPUT_VOLTAGE_1V8 = 1,   ///< Output voltage is 1.8V.
+  SL_HAL_EMU_DCDC_BOOST_OUTPUT_VOLTAGE_3V8 = 2    ///< Output voltage is 3.8V.
+};
+#endif
 
 #if defined(SL_HAL_EMU_DCDC_BUCK_PRESENT)
 /// DCDC Buck Ton max timeout.
@@ -425,9 +425,10 @@ SL_ENUM(sl_hal_emu_dcdc_drive_speed_t) {
 SL_ENUM(sl_hal_emu_dcdc_peak_current_t) {
 #if defined(_DCDC_EM23CTRL0_IPKVAL_Load5mA)
   SL_HAL_EMU_DCDC_PEAK_CURRENT_LOAD_5MA     = _DCDC_EM23CTRL0_IPKVAL_Load5mA,    ///< Load 5mA, peak current 90mA.
-#endif
-#if defined(_DCDC_EM23CTRL0_IPKVAL_LOAD5MA)
+#elif defined(_DCDC_EM23CTRL0_IPKVAL_LOAD5MA)
   SL_HAL_EMU_DCDC_PEAK_CURRENT_LOAD_5MA     = _DCDC_EM23CTRL0_IPKVAL_LOAD5MA,    ///< Load 5mA, peak current 90mA.
+#elif defined(_DCDC_EM23CTRL0_IPKVAL_DEFAULT)
+  SL_HAL_EMU_DCDC_PEAK_CURRENT_LOAD_5MA     = _DCDC_EM23CTRL0_IPKVAL_DEFAULT,    ///< Default peak current in EM2/3.
 #endif
 #if defined(_DCDC_EM23CTRL0_IPKVAL_Load10mA)
   SL_HAL_EMU_DCDC_PEAK_CURRENT_LOAD_10MA    = _DCDC_EM23CTRL0_IPKVAL_Load10mA,   ///< Load 10mA, peak current 150mA.
@@ -497,15 +498,15 @@ SL_ENUM(sl_hal_emu_dcdc_vrl_pulse_num_t) {
 
 /// DCDC VRL regulator-off delay before applying the load.
 SL_ENUM(sl_hal_emu_dcdc_vrl_regulator_off_delay_t) {
-  SL_HAL_EMU_DCDC_VRL_REGULATOR_OFF_DELAY_0US    = _DCDC_VRLCFG_VRLCNTLOAD_regoff0us,           ///< 0 us regulator-off delay.
-  SL_HAL_EMU_DCDC_VRL_REGULATOR_OFF_DELAY_2P5US  = _DCDC_VRLCFG_VRLCNTLOAD_regoff2p5us,         ///< 2.5 us regulator-off delay.
-  SL_HAL_EMU_DCDC_VRL_REGULATOR_OFF_DELAY_5US    = _DCDC_VRLCFG_VRLCNTLOAD_regoff5us,           ///< 5 us regulator-off delay.
-  SL_HAL_EMU_DCDC_VRL_REGULATOR_OFF_DELAY_7P5US  = _DCDC_VRLCFG_VRLCNTLOAD_regoff7p5us,         ///< 7.5 us regulator-off delay.
-  SL_HAL_EMU_DCDC_VRL_REGULATOR_OFF_DELAY_10US   = _DCDC_VRLCFG_VRLCNTLOAD_regoff10us_default,  ///< 10 us regulator-off delay.
-  SL_HAL_EMU_DCDC_VRL_REGULATOR_OFF_DELAY_12P5US = _DCDC_VRLCFG_VRLCNTLOAD_regoff12p5us,        ///< 12.5 us regulator-off delay.
-  SL_HAL_EMU_DCDC_VRL_REGULATOR_OFF_DELAY_15US   = _DCDC_VRLCFG_VRLCNTLOAD_regoff15us,          ///< 15 us regulator-off delay.
-  SL_HAL_EMU_DCDC_VRL_REGULATOR_OFF_DELAY_17P5US = _DCDC_VRLCFG_VRLCNTLOAD_regoff17p5us,        ///< 17.5 us regulator-off delay.
-  SL_HAL_EMU_DCDC_VRL_REGULATOR_OFF_DELAY_20US   = _DCDC_VRLCFG_VRLCNTLOAD_regoff20us           ///< 20 us regulator-off delay.
+  SL_HAL_EMU_DCDC_VRL_REGULATOR_OFF_DELAY_0US    = _DCDC_VRLCFG_VRLCNTLOAD_delay_0us,     ///< 0 us regulator-off delay.
+  SL_HAL_EMU_DCDC_VRL_REGULATOR_OFF_DELAY_2P5US  = _DCDC_VRLCFG_VRLCNTLOAD_delay_2p5us,   ///< 2.5 us regulator-off delay.
+  SL_HAL_EMU_DCDC_VRL_REGULATOR_OFF_DELAY_5US    = _DCDC_VRLCFG_VRLCNTLOAD_delay_5us,     ///< 5 us regulator-off delay.
+  SL_HAL_EMU_DCDC_VRL_REGULATOR_OFF_DELAY_7P5US  = _DCDC_VRLCFG_VRLCNTLOAD_delay_7p5us,   ///< 7.5 us regulator-off delay.
+  SL_HAL_EMU_DCDC_VRL_REGULATOR_OFF_DELAY_10US   = _DCDC_VRLCFG_VRLCNTLOAD_delay_10us,    ///< 10 us regulator-off delay.
+  SL_HAL_EMU_DCDC_VRL_REGULATOR_OFF_DELAY_12P5US = _DCDC_VRLCFG_VRLCNTLOAD_delay_12p5us,  ///< 12.5 us regulator-off delay.
+  SL_HAL_EMU_DCDC_VRL_REGULATOR_OFF_DELAY_15US   = _DCDC_VRLCFG_VRLCNTLOAD_delay_15us,    ///< 15 us regulator-off delay.
+  SL_HAL_EMU_DCDC_VRL_REGULATOR_OFF_DELAY_17P5US = _DCDC_VRLCFG_VRLCNTLOAD_delay_17p5us,  ///< 17.5 us regulator-off delay.
+  SL_HAL_EMU_DCDC_VRL_REGULATOR_OFF_DELAY_20US   = _DCDC_VRLCFG_VRLCNTLOAD_delay_20us     ///< 20 us regulator-off delay.
 };
 #endif /* defined(DCDC_VRLCFG_VRLEN) */
 
@@ -524,14 +525,6 @@ typedef struct {
   sl_hal_emu_dcdc_boost_em23_peak_current_t     peak_current_em23;           ///< EM2/3 peak current setting.
 #if defined(_DCDC_CTRL_DVDDBSTPRG_MASK)
   sl_hal_emu_dcdc_boost_output_voltage_t        output_voltage;              ///< DCDC Boost output voltage.
-#endif
-#if defined(_DCDC_DVDDBBCFG_MASK)
-  sl_hal_emu_vregin_cmp_threshold_t             comparator_threshold;        ///< VREGIN comparator threshold.
-  sl_hal_emu_dcdc_boost_em01_ipkledval_t        led_peak_current_em01;       ///< EM0/1 LED peak current setting.
-  sl_hal_emu_dcdc_boost_em23_ipkledval_t        led_peak_current_em23;       ///< EM2/3 LED peak current setting.
-  uint8_t                                       ledvdd_ramp_stepsize;        ///< LEDVDD ramp regulator step size.
-  uint8_t                                       ledvdd_ramp_timeout_cntld;   ///< LEDVDD ramp timeout counter load.
-  uint8_t                                       ledvdd_ramp_stepup_wait;     ///< LEDVDD ramp step-up wait.
 #endif
 } sl_hal_emu_dcdc_boost_init_t;
 
@@ -603,23 +596,7 @@ typedef struct {
   }
 #endif
 #else
-#if defined(_DCDC_DVDDBBCFG_MASK)
-#define SL_HAL_EMU_DCDC_BOOST_INIT_DEFAULT                                                                  \
-  {                                                                                                         \
-    SL_HAL_EMU_DCDC_BOOST_TON_MAX_TIMEOUT_DEFAULT,           /*< Ton max default. */                        \
-    true,                                                    /*< disable DCDC boost mode with BOOST_EN=0 */ \
-    SL_HAL_EMU_DCDC_BOOST_DRIVE_SPEED_DEFAULT,               /*< Default efficiency in EM0/1. */            \
-    SL_HAL_EMU_DCDC_BOOST_DRIVE_SPEED_DEFAULT,               /*< Default efficiency in EM2/3. */            \
-    SL_HAL_EMU_DCDC_BOOST_EM01_PEAK_CURRENT_LOAD_60MA,       /*< Default peak current in EM0/1. */          \
-    SL_HAL_EMU_DCDC_BOOST_EM23_PEAK_CURRENT_LOAD_5MA,        /*< Default peak current in EM2/3. */          \
-    SL_HAL_EMU_VREGIN_CMP_THRESHOLD_2V3,                     /*< 2.3V VREGIN comparator threshold. */       \
-    SL_HAL_EMU_DCDC_BOOST_EM01_IPKLEDVAL_LOAD_60MA,          /*< EM0/1 LED peak current. */                 \
-    SL_HAL_EMU_DCDC_BOOST_EM23_IPKLEDVAL_LOAD_60MA,          /*< EM2/3 LED peak current. */                 \
-    SL_HAL_EMU_DCDC_BOOST_LEDVDD_RAMP_STEPSIZE_DEFAULT,      /*< LEDVDD ramp regulator step size. */        \
-    SL_HAL_EMU_DCDC_BOOST_LEDVDD_RAMP_TIMEOUT_CNTLD_DEFAULT, /*< LEDVDD ramp timeout counter load. */       \
-    SL_HAL_EMU_DCDC_BOOST_LEDVDD_RAMP_STEPUP_WAIT_DEFAULT    /*< LEDVDD ramp step-up wait. */               \
-  }
-#else
+#if !defined(_DCDC_DVDDBBCFG_MASK)
 #define SL_HAL_EMU_DCDC_BOOST_INIT_DEFAULT                                                                  \
   {                                                                                                         \
     SL_HAL_EMU_DCDC_BOOST_TON_MAX_TIMEOUT_1P19US,            /*< Ton max is 1.19us. */                      \
@@ -690,6 +667,7 @@ typedef struct {
 #endif
 #endif /* defined(SL_HAL_EMU_DCDC_BUCK_PRESENT) */
 
+
 #if defined(DCDC_VRLCFG_VRLEN)
 /// Default DCDC Variable Resistive Load (VRL) initialization.
 #define SL_HAL_EMU_DCDC_VRL_INIT_DEFAULT                                              \
@@ -700,6 +678,8 @@ typedef struct {
     false                                            /*< PRS forced refresh off. */   \
   }
 #endif /* defined(DCDC_VRLCFG_VRLEN) */
+
+#endif /* defined(_SILICON_LABS_32B_SERIES_2) */
 
 /** @cond DO_NOT_INCLUDE_WITH_DOXYGEN */
 // Alias for deprecated macro names used for backward compatibility purposes.
@@ -766,6 +746,7 @@ void sl_hal_emu_ram_power_down(uint32_t start,
  ******************************************************************************/
 void sl_hal_emu_ram_power_up(void);
 
+#if defined(_SILICON_LABS_32B_SERIES_2)
 #if (defined(SL_HAL_EMU_DCDC_BUCK_PRESENT) \
   || defined(SL_HAL_EMU_DCDC_BOOST_PRESENT))
 /***************************************************************************//**
@@ -818,9 +799,6 @@ sl_status_t sl_hal_emu_dcdc_power_off(void);
  * @param[in] init
  *   The DCDC initialization structure.
  *
- * @return
- *   True if initialization parameters are valid.
- *
  * @note
  *   Make sure the DCDC is enabled and unlocked before calling this function.
  ******************************************************************************/
@@ -851,11 +829,12 @@ void sl_hal_emu_set_em01_boost_peak_current(const sl_hal_emu_dcdc_boost_em01_pea
  ******************************************************************************/
 void sl_hal_emu_set_dcdc_boost_output_voltage(const sl_hal_emu_dcdc_boost_output_voltage_t boost_output_voltage);
 #endif
+#endif /* defined(SL_HAL_EMU_DCDC_BOOST_PRESENT) */
 
 #if defined(_DCDC_DVDDBBCFG_MASK)
 /***************************************************************************//**
  * @brief
- *   Set DCDC boost LEDVDD output level (LEDVDDBCTRL.CMDLEDVSCALE).
+ *   Set DCDC boost LEDVDD output level.
  *
  * @param[in] boost_voltage
  *   @ref SL_HAL_EMU_DCDC_BOOST_OUTPUT_VOLTAGE_1V8 (1.8 V) or @ref SL_HAL_EMU_DCDC_BOOST_OUTPUT_VOLTAGE_3V8 (3.8 V).
@@ -863,9 +842,8 @@ void sl_hal_emu_set_dcdc_boost_output_voltage(const sl_hal_emu_dcdc_boost_output
  * @note
  *   Make sure the DCDC is unlocked before calling this function.
  ******************************************************************************/
-void sl_hal_emu_set_dcdc_boost_output_voltage(const sl_hal_emu_dcdc_boost_output_voltage_t boost_voltage);
+void sl_hal_emu_set_dcdc_ledboost_output_voltage(const sl_hal_emu_dcdc_ledboost_output_voltage_t boost_voltage);
 #endif
-#endif /* defined(SL_HAL_EMU_DCDC_BOOST_PRESENT) */
 
 #if defined(SL_HAL_EMU_DCDC_BUCK_PRESENT)
 /***************************************************************************//**
@@ -1067,6 +1045,7 @@ void sl_hal_emu_dcdc_vrl_enable(void);
 void sl_hal_emu_dcdc_vrl_disable(void);
 #endif /* defined(DCDC_VRLCFG_VRLEN) */
 
+#endif /* defined(_SILICON_LABS_32B_SERIES_2) */
 
 /***************************************************************************//**
  * @brief
@@ -1277,6 +1256,17 @@ __INLINE void sl_hal_emu_clear_reset_cause(void)
 
 /***************************************************************************//**
  * @brief
+ *   Check whether the last reset was caused by an EM4 wake-up.
+ *
+ * @return
+ *   True if the last reset was caused by an EM4 wake-up, false otherwise or
+ *   if the device does not report EM4 as a reset cause.
+ ******************************************************************************/
+bool sl_hal_emu_is_reset_cause_em4(void);
+
+#if defined(_EMU_RSTCTRL_MASK)
+/***************************************************************************//**
+ * @brief
  *   Get the cause of the last reset.
  *
  * @details
@@ -1310,6 +1300,83 @@ __INLINE void sl_hal_emu_set_reset_control(sl_hal_emu_reset_source_t reset,
     EMU->RSTCTRL_CLR = 1U << (uint32_t)reset;
   }
 }
+#endif
+
+#if defined(_EMU_HARDRSTCTRL_MASK)
+/***************************************************************************//**
+ * @brief
+ *   Get the cause of the last hard reset.
+ *
+ * @details
+ *   To be useful, the hard reset cause must be cleared by software before a new
+ *   reset occurs. Otherwise, reset causes may accumulate, See
+ *   sl_hal_emu_clear_hard_reset_cause(). This function call will return the main cause for
+ *   hard reset, which can be a bit mask (several causes) and clear away "noise".
+ *
+ * @return
+ *   A hard reset cause mask. See the reference manual for a description
+ *   of the hard reset cause mask.
+ ******************************************************************************/
+uint32_t sl_hal_emu_get_hard_reset_cause(void);
+
+/***************************************************************************//**
+ * @brief
+ *   Disable/enable hard reset for various peripherals and signal sources.
+ *
+ * @param[in] reset
+ *   Hard reset types to enable/disable.
+ *
+ * @param[in] mode
+ *   Hard reset mode.
+ ******************************************************************************/
+__INLINE void sl_hal_emu_set_hard_reset_control(sl_hal_emu_hard_reset_source_t reset,
+                                                sl_hal_emu_reset_mode_t mode)
+{
+  if (mode == 1) {
+    EMU->HARDRSTCTRL_SET = (uint32_t)reset;
+  } else {
+    EMU->HARDRSTCTRL_CLR = (uint32_t)reset;
+  }
+}
+#endif
+
+#if defined(_EMU_SOFTRSTCTRL_MASK)
+/***************************************************************************//**
+ * @brief
+ *   Get the cause of the last soft reset.
+ *
+ * @details
+ *   To be useful, the soft reset cause must be cleared by software before a new
+ *   reset occurs. Otherwise, reset causes may accumulate, See
+ *   sl_hal_emu_clear_soft_reset_cause(). This function call will return the main cause for
+ *   soft reset, which can be a bit mask (several causes) and clear away "noise".
+ *
+ * @return
+ *   A soft reset cause mask. See the reference manual for a description
+ *   of the soft reset cause mask.
+ ******************************************************************************/
+uint32_t sl_hal_emu_get_soft_reset_cause(void);
+
+/***************************************************************************//**
+ * @brief
+ *   Disable/enable soft reset for various peripherals and signal sources.
+ *
+ * @param[in] reset
+ *   Soft reset types to enable/disable.
+ *
+ * @param[in] mode
+ *   Soft reset mode.
+ ******************************************************************************/
+__INLINE void sl_hal_emu_set_soft_reset_control(sl_hal_emu_soft_reset_source_t reset,
+                                                sl_hal_emu_reset_mode_t mode)
+{
+  if (mode == 1) {
+    EMU->SOFTRSTCTRL_SET = (uint32_t)reset;
+  } else {
+    EMU->SOFTRSTCTRL_CLR = (uint32_t)reset;
+  }
+}
+#endif
 
 #if defined(_EMU_CTRL_HDREGEM2EXITCLIM_MASK)
 /***************************************************************************//**
@@ -1477,6 +1544,7 @@ __INLINE uint32_t sl_hal_emu_efp_get_enabled_pending_interrupts(void)
   return EMU->EFPIF & ien;
 }
 
+#if defined(_EMU_CTRL_EFPDRVDVDD_MASK)
 /***************************************************************************//**
  * @brief
  *   Enable EFP to drive DVDD voltage.
@@ -1540,6 +1608,7 @@ __INLINE void sl_hal_emu_disable_efp_drive_decouple(void)
 {
   EMU->CTRL_CLR = EMU_CTRL_EFPDRVDECOUPLE;
 }
+#endif
 #endif /* defined(_EMU_EFPIF_MASK) */
 
 #if defined(_DCDC_LOCK_MASK)
@@ -1716,6 +1785,14 @@ __INLINE void sl_hal_emu_dcdc_clear_pending_interrupts(uint32_t flags)
  *    #if defined(SL_HAL_EMU_DCDC_BUCK_PRESENT)
  *    // Initialize clocks for DCDC
  *    sl_clock_manager_enable_bus_clock(SL_BUS_CLOCK_DCDC);
+ *    #if defined(_DCDC_EN_EN_MASK)
+ *    // Enable the DCDC before writing its registers
+ *    sl_hal_emu_enable_dcdc();
+ *    #endif
+ *    #if defined(_DCDC_LOCK_MASK)
+ *    // Unlock DCDC registers before writing them
+ *    sl_hal_emu_dcdc_unlock();
+ *    #endif
  *    // Initialize DCDC regulator
  *    sl_hal_emu_dcdc_init_t init = SL_HAL_EMU_DCDC_INIT_DEFAULT;
  *    sl_hal_emu_init_dcdc(&init);

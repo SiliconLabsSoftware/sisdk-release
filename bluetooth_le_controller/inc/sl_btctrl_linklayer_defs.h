@@ -53,6 +53,8 @@ typedef struct {
   uint8_t pawr_tx_max;
   uint8_t pawr_rx_min;
   uint8_t pawr_rx_max;
+  uint8_t iso_conn_min;
+  uint8_t iso_conn_max;
 } sl_btctrl_ll_priorities;
 
 /**
@@ -148,6 +150,18 @@ struct sl_btctrl_cs_config {
   uint8_t procedures;
   /** max number of antennas used in channel sounding sync packets */
   uint8_t cs_sync_antennas_max;
+};
+
+/** Absolute maximum supported CTE antenna switching pattern length. */
+#define SLI_BT_CONTROLLER_CTE_PATTERN_LENGTH_DEFAULT       (66)
+#define SLI_BT_CONTROLLER_CTE_PATTERN_LENGTH_ABSOLUTE_MAX (74)
+
+/**
+ * Constant Tone Extension configuration.
+ */
+struct sl_btctrl_cte_config {
+  /** Maximum antenna switching pattern length accepted by the controller. */
+  uint8_t max_pattern_length;
 };
 
 struct sl_btctrl_adv_config {

@@ -16,7 +16,7 @@ It is therefore essential that Bluetooth solution suppliers can offer their cust
 
 One of the most common use cases for Bluetooth-enabled devices is interaction with smartphones, where a mobile app is used for command and control of the Bluetooth device. This use case places IOP in the spotlight because of the large number of permutations between smartphone hardware (namely Bluetooth chipset), low-level firmware (typically the Bluetooth LE (BLE) link layer), mobile OS (typically the BLE host stack), and mobile OS version.
 
-Silicon Labs provides a framework to test IOP between the EFR32 family of SoCs and a large number of smartphones currently on the market. This framework is used to run IOP testing periodically against a large list of devices. [AN1309](https://www.silabs.com/documents/public/application-notes/an1309-ble-interop-testing-report.pdf) contains both IOP test results and the IOP test plan.
+Silicon Labs provides a framework to test IOP between the EFR32 family of SoCs and a large number of smartphones currently on the market. This framework is used to run IOP testing periodically against a large list of devices. [Bluetooth Low Energy Interoperability Testing Report](https://docs.silabs.com/bluetooth/latest/bluetooth-interoperability-testing-report/) contains both IOP test results and the IOP test plan.
 
 Subsequent sections describe:
 
@@ -33,11 +33,11 @@ The IOP embedded software is available for virtually any Silicon Labs kit that s
 
 ### Software Requirements
 
-The presence of Simplicity Studio 5 and Simplicity SDK. For more information about installing Simplicity Studio 5, see the [Simplicity Studio 5 documentation](https://docs.silabs.com/simplicity-studio-5-users-guide/5.2.1/ss-5-users-guide-getting-started/install-ss-5-and-software).
+The presence of Simplicity Studio 6 and the Bluetooth LE SDK. For more information about installing Simplicity Studio 6, see [Install Simplicity Studio](https://docs.silabs.com/ssv6ug/latest/install-ssv6/install-simplicity-studio/).
 
 ### Mobile App Requirements
 
-To enable IOP testing framework on a smartphone, install the Simplicity Connect mobile app (version 2.4 or newer) for [Android](https://play.google.com/store/apps/details?id=com.siliconlabs.bledemo&hl=en&gl=US) or [iOS](https://apps.apple.com/us/app/simplicity-connect/id1030932759). Source code for the mobile app is available on Github for [Android](https://github.com/SiliconLabs/SimplicityConnect-android) and [iOS](https://github.com/SiliconLabs/SimplicityConnect-ios).
+To enable IOP testing framework on a smartphone, install the Simplicity Connect mobile app (version 2.4 or newer) for [Android](https://play.google.com/store/apps/details?id=com.siliconlabs.bledemo&hl=en&gl=US) or [iOS](https://apps.apple.com/us/app/simplicity-connect/id1030932759). Source code for the mobile app is available on Github for [Android](https://github.com/SiliconLabsSoftware/simplicity-connect-android) and [iOS](https://github.com/SiliconLabsSoftware/simplicity-connect-ios).
 
 Ensure that there is **no existing bond** with the embedded device before initiating the IOP test sequence, which you can check from the phone Bluetooth settings. If the device is already bonded, the bond must be removed before proceeding with IOP testing.
 
@@ -130,7 +130,6 @@ This combined binary is named after the example solution, e.g. `bt_soc_iop_test_
 
 Flashing only the application binary (e.g., `bt_soc_iop_test.s37`) will work only if a compatible bootloader is already present on the device.
 
-
 ### Programming the Radio Board
 
 Before programming the radio board mounted on the mainboard, make sure the power supply switch is in the AEM position (right side) as shown below.
@@ -140,18 +139,15 @@ Before programming the radio board mounted on the mainboard, make sure the power
 **Important Notes:**
 - when you flash your application image to the device, use the *.hex* or *.s37* output file. Flashing *.bin* files may overwrite (erase) the bootloader.
 
-
 ## Resources
 
-[Bluetooth Documentation](https://docs.silabs.com/bluetooth/latest/)
+[Developing with Silicon Labs Bluetooth Low Energy (LE)](https://docs.silabs.com/bluetooth/latest/)
 
-[UG103.14: Bluetooth LE Fundamentals](https://www.silabs.com/documents/public/user-guides/ug103-14-fundamentals-ble.pdf)
+[Bluetooth Developer Journey](https://www.silabs.com/wireless/bluetooth/bluetooth-developer-journey/)
 
-[QSG169: Bluetooth SDK v3.x Quick Start Guide](https://www.silabs.com/documents/public/quick-start-guides/qsg169-bluetooth-sdk-v3x-quick-start-guide.pdf)
+For Simplicity Studio 6 development, check the [Simplicity Studio 6 Overview](https://docs.silabs.com/ssv6ug/latest/ssv6ug-overview/) and the [Simplicity Studio Extension for VS Code](https://docs.silabs.com/ss-vscode/latest/ss-vscode-start/).
 
-[UG434: Silicon Labs Bluetooth ® C Application Developer's Guide for SDK v3.x](https://www.silabs.com/documents/public/user-guides/ug434-bluetooth-c-soc-dev-guide-sdk-v3x.pdf)
-
-[Bluetooth Training](https://www.silabs.com/support/training/bluetooth)
+To learn the Bluetooth technology basics, see [Bluetooth LE Fundamentals](https://docs.silabs.com/bluetooth/latest/bluetooth-le-fundamentals/).
 
 ## Report Bugs & Get Support
 

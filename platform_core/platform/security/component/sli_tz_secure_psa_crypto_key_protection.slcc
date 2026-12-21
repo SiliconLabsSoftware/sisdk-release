@@ -16,8 +16,12 @@ requires:
   condition: [trustzone_nonsecure]
 - name: tz_service_psa_crypto
   condition: [trustzone_secure]
+- name: tz_common
 
 include:
+- path: inc/common
+  file_list:
+  - path: sli_tz_key_check.h
 - path: inc
   file_list:
   - path: sli_tz_secure_psa_key_protection.h
@@ -43,6 +47,10 @@ template_contribution:
   value: TZ_PSA_KEY_PROTECTION_ENABLED
   condition: [trustzone_nonsecure]
 
+documentation:
+  docset: gecko-platform
+  document:
+  - page: platform-security-psa-crypto
 metadata:
   sbom:
     license: Zlib

@@ -10,10 +10,12 @@ provides:
 requires:
 - name: mbedtls_asn1_parse
 - name: mbedtls_pk
-- name: mbedtls_oid
 template_contribution:
-- name: mbedtls_config
+- name: psa_crypto_config
   value: MBEDTLS_PK_PARSE_C
+documentation:
+  # MBEDTLS_PK_PARSE_C
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.MBEDTLS_PK_PARSE_C
 metadata:
   sbom:
     reference: mbedtls_sbom

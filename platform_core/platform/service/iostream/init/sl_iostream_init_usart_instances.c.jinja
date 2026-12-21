@@ -3,6 +3,7 @@
 #endif
 #if defined(SL_CATALOG_POWER_MANAGER_PRESENT)
 #include "sl_power_manager.h"
+#include "sli_iostream_uart.h"
 #endif
 #include "em_device.h"
 #include "sl_device_peripheral.h"
@@ -11,6 +12,7 @@
 #include "sl_iostream_usart.h"
 {% if "vcom" in iostream_usart_instances and enable_config_over_swo %}
 #include "sl_cos.h"
+#include "sl_log_helper.h"
 {% endif %}
 
 // Include instance config {# Include instance config #}
@@ -51,6 +53,9 @@
 #endif // _SILICON_LABS_32B_SERIES_2
 static void events_handler(sl_power_manager_em_t from,
                            sl_power_manager_em_t to);
+static void usart_sleep_entry_hook(void);
+static void usart_sleep_exit_hook(void);
+static sl_power_manager_sleep_hook_handle_t usart_sleep_hook_handle;
 static sl_power_manager_em_transition_event_info_t events_info =
 {
   .event_mask = SLEEP_EM_EVENT_MASK,
@@ -61,6 +66,7 @@ static sl_power_manager_em_transition_event_handle_t events_handle;
 
 {% for instance in iostream_usart_instances %}
 sl_status_t sl_iostream_usart_init_{{ instance }}(void);
+sl_status_t sl_iostream_usart_deinit_{{ instance }}(void);
 {% endfor %}
 
 // Instance(s) handle and context variable {# Generate iostream handle and context variable(s) #}
@@ -89,12 +95,15 @@ sl_iostream_instance_info_t sl_iostream_instance_{{ instance }}_info = {
 sl_status_t sl_iostream_usart_init_{{ instance }}(void)
 {
   sl_status_t status;
+  const int flow_control_type = SL_IOSTREAM_USART_{{ instance | upper }}_FLOW_CONTROL_TYPE;
   USART_InitAsync_TypeDef init_{{ instance }} = USART_INITASYNC_DEFAULT;
   init_{{ instance }}.baudrate = SL_IOSTREAM_USART_{{ instance | upper }}_BAUDRATE;
   init_{{ instance }}.parity = SL_IOSTREAM_USART_{{ instance | upper }}_PARITY;
   init_{{ instance }}.stopbits = SL_IOSTREAM_USART_{{ instance | upper }}_STOP_BITS;
 #if (_SILICON_LABS_32B_SERIES > 0)
-  init_{{ instance }}.hwFlowControl = SL_IOSTREAM_USART_{{ instance | upper }}_FLOW_CONTROL_TYPE != uartFlowControlSoftware ? SL_IOSTREAM_USART_{{ instance | upper }}_FLOW_CONTROL_TYPE : usartHwFlowControlNone;
+  init_{{ instance }}.hwFlowControl = flow_control_type != SLI_IOSTREAM_UART_FLOW_CONTROL_SOFTWARE
+                                       ? (USART_HwFlowControl_TypeDef)flow_control_type
+                                       : usartHwFlowControlNone;
 #endif
   sl_iostream_usart_config_t config_{{ instance }} = { {# create init struct #}
     .usart = SL_IOSTREAM_USART_{{ instance | upper }}_PERIPHERAL,
@@ -145,7 +154,7 @@ sl_status_t sl_iostream_usart_init_{{ instance }}(void)
     .rx_when_sleeping = SL_IOSTREAM_USART_{{ instance | upper }}_RESTRICT_ENERGY_MODE_TO_ALLOW_RECEPTION,
     .uart_periph = &uart_periph_{{ instance }}
   };
-  uart_config_{{ instance }}.sw_flow_control = SL_IOSTREAM_USART_{{ instance | upper }}_FLOW_CONTROL_TYPE == uartFlowControlSoftware;
+  uart_config_{{ instance }}.sw_flow_control = flow_control_type == SLI_IOSTREAM_UART_FLOW_CONTROL_SOFTWARE;
 
 
 #if defined(SL_IOSTREAM_USART_{{ instance | upper }}_ASYNC_TX)
@@ -160,7 +169,7 @@ sl_status_t sl_iostream_usart_init_{{ instance }}(void)
                                   &init_{{ instance }},
                                   &config_{{ instance }},
                                   &context_{{ instance }});
-  EFM_ASSERT(status == SL_STATUS_OK);
+  SL_LOG_DEBUG_ASSERT(status == SL_STATUS_OK);
 
   {% if "vcom" in iostream_usart_instances and enable_config_over_swo %}
   // Send VCOM config to WSTK
@@ -168,7 +177,7 @@ sl_status_t sl_iostream_usart_init_{{ instance }}(void)
   // Series 0 boards don't have HWFC.
   #if !defined(_SILICON_LABS_32B_SERIES_0)
   if (!uart_config_{{ instance }}.sw_flow_control) {
-    switch (SL_IOSTREAM_USART_{{ instance | upper }}_FLOW_CONTROL_TYPE) 
+    switch (flow_control_type)
     {
       case uartFlowControlNone:
         flow_control = COS_CONFIG_FLOWCONTROL_NONE;
@@ -184,7 +193,7 @@ sl_status_t sl_iostream_usart_init_{{ instance }}(void)
         break;
       default:
         // Invalid flow control type  
-        EFM_ASSERT(0);
+        SL_LOG_DEBUG_ASSERT(0);
         break;
     }
   }
@@ -193,6 +202,11 @@ sl_status_t sl_iostream_usart_init_{{ instance }}(void)
   {% endif %}
 
   return status;
+}
+
+sl_status_t sl_iostream_usart_deinit_{{ instance }}(void)
+{
+  return sl_iostream_uart_deinit(&sl_iostream_{{ instance }});
 }
 {% endfor %}
 
@@ -203,12 +217,31 @@ void sl_iostream_usart_init_instances(void)
 #if defined(SL_CATALOG_POWER_MANAGER_PRESENT)
   // Enable power manager notifications
   sl_power_manager_subscribe_em_transition_event(&events_handle, &events_info);
+  sl_power_manager_subscribe_sleep_hook(&usart_sleep_hook_handle,
+                                        usart_sleep_entry_hook,
+                                        usart_sleep_exit_hook);
 #endif
 
   // Instantiate usart instance(s) {# Initialize usart instance(s) #}
   {% for instance in iostream_usart_instances %}
   status = sl_iostream_usart_init_{{ instance }}();
-  EFM_ASSERT(status == SL_STATUS_OK);
+  SL_LOG_DEBUG_ASSERT(status == SL_STATUS_OK);
+  (void)status;
+  {% endfor %}
+}
+
+void sl_iostream_usart_deinit_instances(void)
+{
+  sl_status_t status;
+
+#if defined(SL_CATALOG_POWER_MANAGER_PRESENT)
+  sl_power_manager_unsubscribe_sleep_hook(&usart_sleep_hook_handle);
+#endif
+
+  {% for instance in iostream_usart_instances %}
+  status = sl_iostream_usart_deinit_{{ instance }}();
+  SL_LOG_DEBUG_ASSERT(status == SL_STATUS_OK);
+  (void)status;
   {% endfor %}
 }
 
@@ -234,6 +267,24 @@ void SL_IOSTREAM_USART_RX_IRQ_HANDLER(SL_IOSTREAM_USART_{{ instance | upper }}_P
 {% endfor %}
 
 #if defined(SL_CATALOG_POWER_MANAGER_PRESENT) 
+static void usart_sleep_entry_hook(void)
+{
+  {% for instance in iostream_usart_instances %}
+  if (sl_iostream_uart_{{ instance }}_handle->stream.context != NULL) {
+    sli_iostream_uart_suspend_context((sl_iostream_uart_context_t *)sl_iostream_uart_{{ instance }}_handle->stream.context);
+  }
+  {% endfor %}
+}
+
+static void usart_sleep_exit_hook(void)
+{
+  {% for instance in iostream_usart_instances %}
+  if (sl_iostream_uart_{{ instance }}_handle->stream.context != NULL) {
+    sli_iostream_uart_resume_context((const sl_iostream_uart_context_t *)sl_iostream_uart_{{ instance }}_handle->stream.context);
+  }
+  {% endfor %}
+}
+
 #if !defined(SL_CATALOG_KERNEL_PRESENT)
 {% for instance in iostream_usart_instances %} {# Create IRQ Handler(s) #}
 sl_power_manager_on_isr_exit_t sl_iostream_usart_{{ instance }}_sleep_on_isr_exit(void)

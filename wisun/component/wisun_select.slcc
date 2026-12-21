@@ -4,7 +4,7 @@ description: >
   Provides select() implementation for Wi-SUN Socket API. The application must
   integrate the provided callbacks into its event handling.
 package: "wisun"
-category: "Wi-SUN|Wi-SUN Services"
+category: "Wi-SUN|Services"
 quality: "production"
 root_path: "wisun/./stack/"
 
@@ -36,6 +36,10 @@ template_contribution:
 
 - name: component_catalog
   value: wisun_select
+
+documentation:
+  docset: wisun
+  document: wisun-stack-api/sl-wisun-select-api
 
 metadata:
   sbom:

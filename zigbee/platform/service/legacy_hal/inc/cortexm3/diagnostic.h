@@ -30,6 +30,9 @@
 #ifndef DIAGNOSTIC_H
 #define DIAGNOSTIC_H
 
+#include <stdbool.h>
+#include <stdint.h>
+
 /// @brief Define the reset reasons that should print out detailed crash data.
 #define RESET_CRASH_REASON_MASK ((1 << RESET_UNKNOWN)    \
                                  | (1 << RESET_WATCHDOG) \
@@ -821,7 +824,7 @@ typedef union {
     uint32_t                : 17; // B79-95
   } bits;
   uint32_t word[3];
-#elif defined (_SILICON_LABS_32B_SERIES_2_CONFIG_9)
+#elif defined (_SILICON_LABS_32B_SERIES_2_CONFIG_9) || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_14)
     uint32_t SETAMPERHOST_IRQn      : 1;  /*!<  0 EFR32 SETAMPERHOST Interrupt */
     uint32_t SEMBRX_IRQn            : 1;  /*!<  1 EFR32 SEMBRX Interrupt */
     uint32_t SEMBTX_IRQn            : 1;  /*!<  2 EFR32 SEMBTX Interrupt */
@@ -979,7 +982,7 @@ typedef union {
     uint32_t KSULPWAES_IRQn         : 1; /*!< 72 Si KSULPWAES Interrupt */
     uint32_t KSUHOSTSYMCRYPTO_IRQn  : 1; /*!< 73 Si KSUHOSTSYMCRYPTO Interrupt */
     uint32_t SYMCRYPTO_IRQn         : 1; /*!< 74 Si SYMCRYPTO Interrupt */
-    uint32_t AES_IRQn               : 1; /*!< 75 Si AES Interrupt */
+    uint32_t LPWAES_IRQn            : 1; /*!< 75 Si LPWAES Interrupt */
     uint32_t ADC0_IRQn              : 1; /*!< 76 Si ADC0 Interrupt */
     uint32_t LEDDRV0_IRQn           : 1; /*!< 77 Si LEDDRV0 Interrupt */
     uint32_t DPLL0_IRQn             : 1; /*!< 78 Si DPLL0 Interrupt */
@@ -999,12 +1002,21 @@ typedef union {
   uint32_t word[3];
 #elif defined(_SILICON_LABS_32B_SERIES_3_CONFIG_302)
     // There are 100 used bits
-    uint32_t                : 32; // B0-31
-    uint32_t                : 32; // B32-63
-    uint32_t                : 32; // B64-95
-    uint32_t                : 32; // B96-127
+    uint32_t RESERVED0              : 32; // B0-31
+    uint32_t RESERVED1              : 32; // B32-63
+    uint32_t RESERVED2              : 32; // B64-95
+    uint32_t RESERVED3              : 32; // B96-127
   } bits;
   uint32_t word[4];
+#elif defined(_SILICON_LABS_32B_SERIES_3_CONFIG_353)
+    // There are 160 used bits
+    uint32_t RESERVED0              : 32; // B0-31
+    uint32_t RESERVED1              : 32; // B32-63
+    uint32_t RESERVED2              : 32; // B64-95
+    uint32_t RESERVED3              : 32; // B96-127
+    uint32_t RESERVED4              : 32; // B128-159
+  } bits;
+  uint32_t word[5];
 #elif CORTEXM3_EMBER_MICRO
     uint32_t TIM1_IRQn      : 1;  // B0
     uint32_t TIM2_IRQn      : 1;  // B1
@@ -1188,6 +1200,24 @@ void halPrintCrashDetails(uint8_t port);
 
 // Print the complete crash data.
 void halPrintCrashData(uint8_t port);
+
+// Signature written to NO_INIT RAM when WDOG LWM capture succeeds.
+#define HAL_WATCHDOG_LWM_CAPTURE_SIGNATURE  0x5744474Cu
+
+#define HAL_WATCHDOG_LWM_SW_CAPTURE_SIGNATURE  0x57445357u
+
+// Mark that a valid LWM capture is present for the next EXPIRED reset.
+void halWatchdogLwmCaptureMark(uint32_t pc);
+
+#if defined(SL_CATALOG_WATCHDOG_MANAGER_PRESENT)
+void halWatchdogLwmCaptureSetSwUids(const uint32_t *uids, uint32_t count);
+#endif
+
+// Return true if the LWM capture marker and stored PC are valid.
+bool halWatchdogLwmCaptureIsValid(void);
+
+// Clear the LWM capture marker after it has been consumed.
+void halWatchdogLwmCaptureClear(void);
 
 // If last reset was from an assert, return saved assert information.
 const HalAssertInfoType *halGetAssertInfo(void);

@@ -14,15 +14,22 @@ requires:
 - name: device_series_2
 - name: se_manager
   condition: [trustzone_secure]
+- name: se_manager
+  condition: [device_has_semailbox, trustzone_unaware]
 - name: cryptoacc_library
   condition: [device_has_cryptoacc, trustzone_secure]
 - name: psa_driver
-  condition: [device_has_cryptoacc]
+  condition: [device_has_cryptoacc, trustzone_unaware]
+- name: psa_driver
+  condition: [device_has_cryptoacc, trustzone_secure]
 - name: mbedtls_config
   condition: [device_has_cryptoacc]
-- name: mbedtls_slcrypto_driver
-  condition: [device_has_cryptoacc]
 
+documentation:
+  # No dedicated Fault Injection Hardening page; PSA Crypto hub for related docs
+  docset: gecko-platform
+  document:
+  - page: platform-security-psa-crypto
 metadata:
   sbom:
     license: Zlib

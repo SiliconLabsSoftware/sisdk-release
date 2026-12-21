@@ -1,0 +1,178 @@
+project_name: connect_soc_throughput
+label: Connect - SoC Throughput
+package: connect_app
+description: >
+  The Connect SoC Throughput project is based on the empty Connect application
+  and serves as a starting point for measuring and optimizing Connect stack
+  throughput on SoC devices.
+category: Connect Examples
+quality: evaluation
+
+#---------------- UC/UP components -------------------
+component:
+  - id: sl_main
+  - id: clock_manager
+  - id: device_init
+  - id: board_control
+    condition: [hardware_board]
+  - id: connect_app_framework_common
+  - id: sleeptimer
+# ------------ AES Security Plugin -------------------
+  - id: connect_aes_security
+#------------Memory Protection Unit-------------------
+  - id: mpu
+#------------------- CLI -----------------------------
+  - id: cli
+    instance: [cli_inst0]
+  - id: printf
+  - id: app_log
+  - id: app_assert
+  - id: iostream_recommended_stream
+#------------Memory Protection Unit-------------------
+  - id: mpu
+#-------------- Restriction rules -------------------
+  - id: restrictions_profile_connect
+  - id: restrictions_profile_connect_ofdm
+
+#----------------- Require list ----------------------
+requires:
+  - name: a_radio_config
+  - name: radio_config_simple_connect_singlephy
+  - name: radio_config_simple_connect_singlephy_device_family_fgm23
+    condition: [device_family_fgm23]
+
+
+#----------------- Project files ---------------------
+config_file:
+  - path: config/app_config.h
+
+include:
+  - path: .
+    file_list:
+      - path: app_init.h
+      - path: app_process.h
+      - path: app_cli.h
+
+source:
+  - path: app_init.c
+  - path: app_process.c
+  - path: app_cli.c
+
+readme:
+  - path: ../../documentation/connect_soc_throughput/readme.md
+
+#------------ Configuration overrides ----------------
+configuration:
+#------------ RAIL init, Channel Config --------------
+  - name: SL_BOARD_ENABLE_VCOM
+    value: 1
+  - name: SL_IOSTREAM_USART_VCOM_FLOW_CONTROL_TYPE
+    value: usartHwFlowControlCtsAndRts
+    unless: [hardware_board_stk]
+  - name: SL_IOSTREAM_USART_VCOM_FLOW_CONTROL_TYPE
+    value: usartHwFlowControlNone
+    condition: [hardware_board_stk]
+  - name: SL_IOSTREAM_EUSART_VCOM_FLOW_CONTROL_TYPE
+    value: SL_IOSTREAM_EUSART_UART_FLOW_CTRL_CTS_RTS
+    unless: [hardware_board_stk]
+  - name: SL_IOSTREAM_EUSART_VCOM_FLOW_CONTROL_TYPE
+    value: SL_IOSTREAM_EUSART_UART_FLOW_CTRL_NONE
+    condition: [hardware_board_stk]
+  - name: SL_STACK_SIZE
+    value: 8192
+  - name: SL_CLI_MAX_INPUT_ARGUMENTS
+    value: 10
+
+#----------------- Watchdog  -------------------------
+define:
+  - name: SL_CONNECT_DISABLE_WATCHDOG
+
+#-------------- Template Contribution ----------------
+template_contribution:
+#------------------ CLI commands ---------------------
+  - name: cli_command
+    value:
+      name: rx
+      handler: cli_set_receiver
+      help: "Set device as receiver"
+  - name: cli_group
+    value:
+      name: tx
+      help: "Transmitter commands"
+  - name: cli_command
+    value:
+      name: start_measurement
+      group: tx
+      handler: cli_start_measurement
+      help: "Start measurement with the given payload length, 0 selects the maximum"
+      argument:
+        - type: uint16
+          help: "Payload length (bytes)"
+  - name: cli_command
+    value:
+      name: security_enable
+      group: tx
+      handler: cli_security_enable
+      help: "Enable or disable secured frames"
+      argument:
+        - type: uint8
+          help: "0 disables security, any other value enables it"
+  - name: cli_command
+    value:
+      name: ack_enable
+      group: tx
+      handler: cli_ack_enable
+      help: "Enable or disable ACKs"
+      argument:
+        - type: uint8
+          help: "0 disables ACKs, any other value enables it"
+  - name: cli_command
+    value:
+      name: csma_configure
+      group: tx
+      handler: cli_csma_configure
+      help: "Configure CSMA. max_cca_attempts of 0 disables CSMA"
+      argument:
+        - type: int8
+          help: "CCA threshold (dBm)"
+        - type: uint8
+          help: "Max CCA attempts"
+        - type: uint8
+          help: "Min backoff exponent"
+        - type: uint8
+          help: "Max backoff exponent"
+        - type: uint16
+          help: "CCA backoff"
+        - type: uint16
+          help: "CCA duration"
+        - type: uint8
+          help: "Max retries"
+        - type: uint32
+          help: "CSMA timeout"
+
+#--------------------- HWFILTER ------------------------
+tag:
+  - hwfilter:board:hardware:has:vcom
+  - hwfilter:board:hardware:has:pti
+  - hwfilter:ram:31k  
+  - hwfilter:flash:190k
+  - hwfilter:!board:brd2606a
+  - hwfilter:!device:efr32bg22c112f352gm32
+# TODO: Review these filters
+#--------------------- Toolchain ------------------------
+toolchain_settings:
+  - option: optimize
+    value: debug
+
+ui_hints:
+  highlight:
+    - path: readme.md
+      focus: true
+
+filter:
+  - name: Wireless Technology
+    value: [Connect]
+  - name: Device Type
+    value: [SoC]
+  - name: Project Difficulty
+    value: [Beginner]

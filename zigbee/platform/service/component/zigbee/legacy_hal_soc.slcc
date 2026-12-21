@@ -34,6 +34,8 @@ requires:
 - name: common_token_manager
 - name: legacy_hal_wdog
   condition: [device_series_2]
+- name: 154_wdog_implementation
+  condition: [watchdog_manager]
 
 source:
 - path: platform/service/legacy_hal/src/crc.c
@@ -62,7 +64,7 @@ include:
   - path: micro-types.h
   - path: micro.h
   - path: platform-header.h
-  - path: random.h
+  - path: sl_zigbee_random.h
   - path: reset-def.h
   - path: serial.h
   - path: token-manufacturing-series-2.h
@@ -133,6 +135,7 @@ template_contribution:
     event: sleep_on_isr_exit
     include: sl_legacy_hal_integration_hooks.h
     handler: sl_legacy_hal_sleep_on_isr_exit
+  condition: [power_manager]
 - name: component_catalog
   value: legacy_hal_soc
 documentation:

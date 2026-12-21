@@ -4,6 +4,8 @@ from pyradioconfig.parts.common.profiles.profile_common import buildCrcInputs, b
     buildFrameInputs, buildFrameOutputs, buildCrcOutputs, buildWhiteOutputs, buildFecOutputs, build_ircal_sw_vars
 from pyradioconfig.parts.common.profiles.profile_modem import buildModemAdvancedInputs, buildModemInfoOutputs, \
     buildRailOutputs
+from pyradioconfig.calculator_model_framework.interfaces.iprofile import IProfile
+from pycalcmodel.core.output import ModelOutput, ModelOutputType
 from pyradioconfig.parts.common.profiles.curl_regs import build_modem_regs_curl
 from pyradioconfig.parts.curl.ip_collector.ip_collector_curl import IPCollector_Curl
 
@@ -23,29 +25,22 @@ class ProfileBaseCurl(ProfileBaseLion):
 
         family = self._family
 
-        # Build profile
         profile = self._makeProfile(model)
 
-        # Add inputs
         self.build_required_profile_inputs(model, profile)
         self.build_optional_profile_inputs(model, profile)
         self.build_advanced_profile_inputs(model, profile)
         self.build_hidden_profile_inputs(model, profile)
         self.build_deprecated_profile_inputs(model, profile)
 
-        # Frame configuration Inputs
         self.build_frame_configuration_inputs(model, profile)
 
-        # Modem Advanced Inputs
         buildModemAdvancedInputs(model, profile)
 
-        # Informational Output
         buildModemInfoOutputs(model, profile)
 
-        # RAIL Outputs
-        buildRailOutputs(model, profile)
+        self.buildRailOutputs(model, profile)
 
-        # Output fields
         buildFrameOutputs(model, profile)
         buildCrcOutputs(model, profile)
         buildWhiteOutputs(model, profile)
@@ -124,10 +119,12 @@ class ProfileBaseCurl(ProfileBaseLion):
         self.make_optional_input(profile, model.vars.shaping_filter_param, "modem",
                                  readable_name="Shaping Filter Parameter (BT or R)", value_limit_min=0.3,
                                  value_limit_max=1.5, fractional_digits=2, default=0.5)
+        
 
     def build_advanced_profile_inputs(self, model, profile):
         self.make_linked_io(profile, model.vars.lo_injection_side, "Advanced",
                             readable_name="Injection side")
+        self.make_linked_io(profile, model.vars.demod_select, 'Advanced', readable_name="Demod Selection")
 
     def build_hidden_profile_inputs(self, model, profile):
 
@@ -139,11 +136,11 @@ class ProfileBaseCurl(ProfileBaseLion):
         self.make_hidden_input(profile, model.vars.input_decimation_filter_allow_dec8, "modem",
                                    readable_name="1=Allow input decimation filter decimate by 8 in cost function",
                                    value_limit_min=0, value_limit_max=1)
-        self.make_hidden_input(profile, model.vars.demod_select, 'Advanced', readable_name="Demod Selection")
         self.make_hidden_input(profile, model.vars.hadm_enable, 'modem', readable_name="Enable HADM")
         self.make_hidden_input(profile, model.vars.adc_clock_mode, "modem",
                                    readable_name="ADC Clock Mode (XO vs VCO)")
         self.make_hidden_input(profile, model.vars.adc_rate_mode, 'Advanced', readable_name="ADC Rate Mode")
+
     
     def build_deprecated_profile_inputs(self, model, profile):
         pass
@@ -155,6 +152,15 @@ class ProfileBaseCurl(ProfileBaseLion):
         buildWhiteInputs(model, profile)
         buildFecInputs(model, profile)
 
+    def buildHadmOutputs(self, model, profile):
+        profile.outputs.append(ModelOutput(model.vars.cs_rtt_dig_delay_ns, '', ModelOutputType.RAIL_CONFIG,
+                                           readable_name='Time needed for RTT digital delay compensation'))
+        profile.outputs.append(ModelOutput(model.vars.cs_rtt_rbs_bias_ns, '', ModelOutputType.RAIL_CONFIG,
+                                           readable_name='RTT digital bias for fractional time'))
     def buildRegisterOutputs(self, model, profile):
         build_modem_regs_curl(model, profile)
-        IPCollector_Curl(model.part_family, model.part_revision).build_all_peripheral_regs(model, profile)
+        IPCollector_Curl(model.part_family, model.part_revision, self.ip_category).build_all_peripheral_regs(model, profile)
+
+    def buildRailOutputs(self, model, profile):
+        buildRailOutputs(model, profile)
+        self.buildHadmOutputs(model, profile)

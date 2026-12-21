@@ -3,7 +3,7 @@ label: "Wi-SUN Direct Connect Client Support"
 description: >
   Adds Wi-SUN Direct Connect (DC) client capability.
 package: "wisun"
-category: "Wi-SUN|Stack"
+category: "Wi-SUN|Stack Plugin|Direct Connect"
 quality: "production"
 root_path: "wisun/./stack"
 
@@ -20,14 +20,13 @@ root_path: "wisun/./stack"
 # "recommends", but it seems to work in practice.
 
 requires:
-- name: "device_supports_wisun"
 - name: "wisun_dc_client_implementation"
 - name: "wisun_dc_client_plugin"
-  condition: [wisun_stack_ffn]
+  condition: [wisun_stack_supports_dc_client]
 
 recommends:
 - id: "wisun_dc_client_library"
-  unless: [wisun_stack_ffn]
+  unless: [wisun_stack_supports_dc_client]
   vendor: silabs
 
 conflicts:
@@ -40,12 +39,19 @@ source:
     transfer_ownership: true
 
 define:
-- name: "HAVE_DIRECT_CONNECT"
+- name: "HAVE_DC_CLIENT"
+- name: DEBUG_EFM
 
 provides:
 - name: "wisun_stack_dc_client"
-- name: "wisun_stack_device_type"
-  condition: [wisun_dc_client_library]
+
+template_contribution:
+- name: component_catalog
+  value: wisun_dc_client_support
+
+documentation:
+  docset: wisun
+  document: wisun-stack-api
 
 metadata:
   sbom:

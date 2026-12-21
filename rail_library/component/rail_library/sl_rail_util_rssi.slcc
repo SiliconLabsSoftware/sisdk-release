@@ -65,6 +65,16 @@ config_file:
   - device_series_2
   - device_sdid_240
   file_id: rail_util_rssi_config
+- path: plugin/sl_rail_util_rssi/config/efr32xg2a/sl_rail_util_rssi_config.h
+  condition:
+  - device_series_2
+  - device_sdid_245
+  file_id: rail_util_rssi_config
+- path: plugin/sl_rail_util_rssi/config/efr32xg2e/sl_rail_util_rssi_config.h
+  condition:
+  - device_series_2
+  - device_sdid_265
+  file_id: rail_util_rssi_config
 - path: plugin/sl_rail_util_rssi/config/efr32xg2b/sl_rail_util_rssi_config.h
   condition:
   - device_series_2
@@ -79,6 +89,13 @@ config_file:
   condition:
   - device_series_3
   - device_generic_family_sixx301
+  file_id: rail_util_rssi_config
+- path: plugin/sl_rail_util_rssi/config/siwx353/sl_rail_util_rssi_config.h
+  condition:
+  - device_series_3
+  - device_generic_family_sixx353
+  unless:
+  - fpga
   file_id: rail_util_rssi_config
 include:
 - path: plugin/sl_rail_util_rssi

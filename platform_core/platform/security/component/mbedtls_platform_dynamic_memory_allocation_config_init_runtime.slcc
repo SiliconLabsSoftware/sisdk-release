@@ -15,11 +15,14 @@ provides:
 - name: mbedtls_platform_dynamic_memory_allocation_config_init_runtime
 
 template_contribution:
-- name: mbedtls_config
+- name: psa_crypto_config
   value: MBEDTLS_PLATFORM_C
-- name: mbedtls_config
+- name: psa_crypto_config
   value: MBEDTLS_PLATFORM_MEMORY
 
+documentation:
+  # MBEDTLS_PLATFORM_C
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.MBEDTLS_PLATFORM_C
 metadata:
   sbom:
     reference: mbedtls_sbom

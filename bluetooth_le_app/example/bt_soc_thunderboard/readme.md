@@ -8,7 +8,7 @@ This example collects and processes sensor data from a Thunderboard or DevKit bo
 
 ## Getting Started
 
-To get started with Silicon Labs Bluetooth and Simplicity Studio, see [QSG169: Bluetooth® Quick-Start Guide for SDK v3.x and Higher](https://www.silabs.com/documents/public/quick-start-guides/qsg169-bluetooth-sdk-v3x-quick-start-guide.pdf).
+To get started with Silicon Labs Bluetooth and Simplicity Studio, see [Developing with Silicon Labs Bluetooth Low Energy (LE)](https://docs.silabs.com/bluetooth/latest/) and [Simplicity Studio 6 Overview](https://docs.silabs.com/ssv6ug/latest/ssv6ug-overview/).
 
 To run this example, you need either a Thunderboard or a DevKit board, a mobile device, and the Simplicity Connect mobile application, available for [iOS](https://apps.apple.com/us/app/id1030932759) and [Android](https://play.google.com/store/apps/details?id=com.siliconlabs.bledemo).
 
@@ -42,7 +42,7 @@ The project code is the same for all Thunderboard / DevKit boards. The different
 
 The Bluetooth-related event handling is implemented in the function `sl_bt_on_event`.
 
-The projects contain the needed services in the GATT database. GATT definitions can be extended using the GATT Configurator, which can be found under the Configuration Tools tab. To learn how to use the GATT Configurator, see [UG438: GATT Configurator User’s Guide for Bluetooth SDK v3.x](https://www.silabs.com/documents/public/user-guides/ug438-gatt-configurator-users-guide-sdk-v3x.pdf).
+The projects contain the needed services in the GATT database. GATT definitions can be extended using the GATT Configurator, which can be found under the Configuration Tools tab. To learn how to use the GATT Configurator, see [GATT Configurator User's Guide for Bluetooth LE and Bluetooth Mesh](https://docs.silabs.com/bluetooth/latest/gatt-configurator-users-guide-ble-btmesh/).
 
 The sensors and I/O are also handled in this file by overriding the default weak implementation of the service handling functions.
 
@@ -56,21 +56,19 @@ This example solution includes 2 projects: the application example and a compati
 When flashing this solution to the device, make sure to select the combined binary from the `artifact` folder.
 This combined binary is named after the example solution, e.g. `bt_soc_iop_test_btl.s37`.
 
-Flashing only the application binary (e.g., `bt_soc_iop_test.s37`) will work only if a compatible bootloader is already present on the device.
+Flashing only the application binary (e.g., `bt_soc_thunderboard_brd4184b.s37`) will work only if a compatible bootloader is already present on the device.
 
 You can also decide to remove the DFU functionality by uninstalling the *In-Place OTA DFU* software component. This will automatically put your application code to the start address of the flash, which means that a bootloader is no longer needed, but also that you will not be able to upgrade your firmware.
 
 ## Resources
 
-[Bluetooth Documentation](https://docs.silabs.com/bluetooth/latest/)
+[Developing with Silicon Labs Bluetooth Low Energy (LE)](https://docs.silabs.com/bluetooth/latest/)
 
-[UG103.14: Bluetooth LE Fundamentals](https://www.silabs.com/documents/public/user-guides/ug103-14-fundamentals-ble.pdf)
+[Bluetooth Developer Journey](https://www.silabs.com/wireless/bluetooth/bluetooth-developer-journey/)
 
-[QSG169: Bluetooth SDK v3.x Quick Start Guide](https://www.silabs.com/documents/public/quick-start-guides/qsg169-bluetooth-sdk-v3x-quick-start-guide.pdf)
+For Simplicity Studio 6 development, check the [Simplicity Studio 6 Overview](https://docs.silabs.com/ssv6ug/latest/ssv6ug-overview/) and the [Simplicity Studio Extension for VS Code](https://docs.silabs.com/ss-vscode/latest/ss-vscode-start/).
 
-[UG434: Silicon Labs Bluetooth® C Application Developer's Guide for SDK v3.x](https://www.silabs.com/documents/public/user-guides/ug434-bluetooth-c-soc-dev-guide-sdk-v3x.pdf)
-
-[Bluetooth Training](https://www.silabs.com/support/training/bluetooth)
+To learn the Bluetooth technology basics, see [Bluetooth LE Fundamentals](https://docs.silabs.com/bluetooth/latest/bluetooth-le-fundamentals/).
 
 ## Report Bugs & Get Support
 

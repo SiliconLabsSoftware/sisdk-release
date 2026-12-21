@@ -31,12 +31,15 @@ provides:
 - name: emlib_cmu_impl
   condition: [device_sdid_240]
 - name: emlib_cmu_impl
+  condition: [device_sdid_245]
+- name: emlib_cmu_impl
   condition: [device_sdid_250]
 - name: emlib_cmu_impl
   condition: [device_sdid_260]
 - name: emlib_cmu_impl
   condition: [device_sdid_265]
 requires:
+- name: log_none
 - name: emlib_cmu
 - name: device
 - name: device_has_cmu

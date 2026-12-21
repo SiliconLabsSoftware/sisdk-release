@@ -41,8 +41,15 @@
 #include "sl_core.h"
 #include "sl_code_classification.h"
 #include "sl_device_peripheral_types.h"
+#if defined(SL_COMPONENT_CATALOG_PRESENT)
+#include "sl_component_catalog.h"
+#endif
 #if defined(SL_CATALOG_POWER_MANAGER_RETENTION_PRESENT)
 #include "sl_power_manager_retention_config.h"
+#endif
+#if defined(SL_CATALOG_POWER_MANAGER_EM4_PRESENT)
+#include "sl_power_manager_em4.h"
+#include "sl_power_manager_em4_config.h"
 #endif
 
 #include <stdbool.h>
@@ -109,6 +116,22 @@ typedef struct {
   sl_slist_node_t node;                                     ///< List node.
   const sl_power_manager_em_transition_event_info_t *info;  ///< Handle event info.
 } sl_power_manager_em_transition_event_handle_t;
+
+/***************************************************************************//**
+ * Typedef for the user supplied sleep hook callback function.
+ *
+ * Used for both sleep entry (before the energy mode decision) and sleep exit.
+ * The same function may be registered for both.
+ * A NULL callback means a hook is not registered.
+ ******************************************************************************/
+typedef void (*sl_power_manager_on_sleep_hook_t)(void);
+
+/// @brief Struct representing a sleep hook handle
+typedef struct {
+  sl_slist_node_t node;                                     ///< List node.
+  sl_power_manager_on_sleep_hook_t on_sleep_entry;          ///< Sleep entry callback, or NULL.
+  sl_power_manager_on_sleep_hook_t on_sleep_exit;           ///< Sleep exit callback, or NULL.
+} sl_power_manager_sleep_hook_handle_t;
 
 /// On ISR Exit Hook answer
 SL_ENUM(sl_power_manager_on_isr_exit_t) {
@@ -265,9 +288,58 @@ void sl_power_manager_subscribe_em_transition_event(sl_power_manager_em_transiti
  * @param event_handle  Event handle which must be unregistered (must have been
  *                      registered previously).
  *
- * @note  An EFM_ASSERT is thrown if the handle is not found.
+ * @note  An SL_LOG_DEBUG_ASSERT is thrown if the handle is not found.
  ******************************************************************************/
 void sl_power_manager_unsubscribe_em_transition_event(sl_power_manager_em_transition_event_handle_t *event_handle);
+
+/***************************************************************************//**
+ * Registers sleep entry and/or sleep exit callbacks.
+ *
+ * @param hook_handle  Hook handle (no initialization needed).
+ *
+ * @param on_sleep_entry  Function called before the energy mode decision when
+ *                        EM2 or lower is a candidate, or NULL if unused.
+ *                        Skipped when an EM1 requirement is already present.
+ *
+ * @param on_sleep_exit  Function called after sleep or NULL if unused.
+ *
+ * Usage example:
+ *
+ * ```c
+ * sl_power_manager_sleep_hook_handle_t hook_handle;
+ *
+ * void my_sleep_entry_callback(void)
+ * {
+ *   [...]
+ * }
+ *
+ * void my_sleep_exit_callback(void)
+ * {
+ *   [...]
+ * }
+ *
+ * void main(void)
+ * {
+ *   sl_power_manager_init();
+ *   sl_power_manager_subscribe_sleep_hook(&hook_handle,
+ *                                         my_sleep_entry_callback,
+ *                                         my_sleep_exit_callback);
+ * }
+ * ```
+ ******************************************************************************/
+void sl_power_manager_subscribe_sleep_hook(sl_power_manager_sleep_hook_handle_t *hook_handle,
+                                           sl_power_manager_on_sleep_hook_t     on_sleep_entry,
+                                           sl_power_manager_on_sleep_hook_t     on_sleep_exit);
+
+/***************************************************************************//**
+ * Unregisters a sleep hook handle.
+ *
+ * @param hook_handle  Hook handle which must be unregistered (must have been
+ *                     registered previously).
+ *
+ * @note Unregistering a handle that is not in the list has no effect.
+ ******************************************************************************/
+void sl_power_manager_unsubscribe_sleep_hook(sl_power_manager_sleep_hook_handle_t *hook_handle);
 
 /***************************************************************************//**
  * Get configurable overhead value for early restore time in Sleeptimer ticks
@@ -279,6 +351,7 @@ void sl_power_manager_unsubscribe_em_transition_event(sl_power_manager_em_transi
  *       power_manager_no_deepsleep component, which configures the
  *       lowest energy mode as EM1.
  ******************************************************************************/
+SL_CODE_CLASSIFY(SL_CODE_COMPONENT_POWER_MANAGER, SL_CODE_CLASS_TIME_CRITICAL)
 int32_t sl_power_manager_schedule_wakeup_get_restore_overhead_tick(void);
 
 /***************************************************************************//**
@@ -341,7 +414,7 @@ uint32_t sl_power_manager_schedule_wakeup_get_minimum_offtime_tick(void);
 void sl_power_manager_schedule_wakeup_set_minimum_offtime_tick(uint32_t minimum_offtime_tick);
 
 /***************************************************************************//**
- * Enable or disable fast wake-up in EM2 and EM3
+ * Enable or disable fast wake-up in EM2 and EM3 for voltage scaling.
  *
  * @param enable True False variable act as a switch for this api
  *
@@ -352,6 +425,19 @@ void sl_power_manager_schedule_wakeup_set_minimum_offtime_tick(uint32_t minimum_
  *       lowest energy mode as EM1.
  ******************************************************************************/
 void sl_power_manager_em23_voltage_scaling_enable_fast_wakeup(bool enable);
+
+/***************************************************************************//**
+ * Enable or disable fast wake-up in EM2 and EM3 for flash deep power-down.
+ *
+ * @param enable True False variable act as a switch for this api
+ *
+ * @note Will also update the wake up time from EM2 to EM0.
+ *
+ * @note This function will do nothing when a project contains the
+ *       power_manager_no_deepsleep component, which configures the
+ *       lowest energy mode as EM1.
+ ******************************************************************************/
+void sl_power_manager_em23_flash_power_down_enable_fast_wakeup(bool enable);
 
 /**************************************************************************//**
  * Determines if the HFXO interrupt was part of the last wake-up and/or if
@@ -367,31 +453,6 @@ void sl_power_manager_em23_voltage_scaling_enable_fast_wakeup(bool enable);
  *****************************************************************************/
 SL_CODE_CLASSIFY(SL_CODE_COMPONENT_POWER_MANAGER, SL_CODE_CLASS_TIME_CRITICAL)
 bool sl_power_manager_is_latest_wakeup_internal(void);
-
-/***************************************************************************//**
- * Enter energy mode 4 (EM4).
- *
- * @note  You should not expect to return from this function. Once the device
- *        enters EM4, only a power on reset or external reset pin can wake the
- *        device.
- *
- * @note  On xG22 devices, this function re-configures the IADC if EM4 entry
- *        is possible.
- ******************************************************************************/
-void sl_power_manager_enter_em4(void);
-
-/***************************************************************************//**
- *   When EM4 pin retention is set to power_manager_pin_retention_latch,
- *   then pins are retained through EM4 entry and wakeup. The pin state is
- *   released by calling this function. The feature allows peripherals or
- *   GPIO to be re-initialized after EM4 exit (reset), and when
- *   initialization is done, this function can release pins and return
- *   control to the peripherals or GPIO.
- *
- * @note When the EM4 Pin Retention feature is not available on a device,
- *       calling this function will do nothing.
- ******************************************************************************/
-void sl_power_manager_em4_unlatch_pin_retention(void);
 
 /***************************************************************************//**
  * Energy mode 4 pre-sleep hook function.
@@ -479,6 +540,41 @@ sl_status_t sl_power_manager_set_peripheral_retention_strategy(const sl_peripher
  *         or 0xFFu if the peripheral is NULL or not found).
  ******************************************************************************/
 uint8_t sl_power_manager_get_peripheral_retention_strategy(const sl_peripheral_t peripheral);
+
+/***************************************************************************//**
+ * Gets whether Power Manager software retention is enabled for a peripheral.
+ *
+ * @param peripheral  A pointer to peripheral.
+ *
+ * @return 1 if software retention is enabled (save/restore active),
+ *         0 if software retention is disabled or SL_PM_<PERIPHERAL>_RETAINED == 0,
+ *         0xFFu if the peripheral is NULL or not found.
+ ******************************************************************************/
+ uint8_t sl_power_manager_get_peripheral_retention(const sl_peripheral_t peripheral);
+
+/***************************************************************************//**
+ * Disables Power Manager save/restore for a peripheral.
+ *
+ * @param peripheral  A pointer to peripheral.
+ *
+ * @return SL_STATUS_OK if retention was disabled successfully.
+ *         SL_STATUS_INVALID_PARAMETER if the peripheral is NULL or
+ *         SL_PM_<PERIPHERAL>_RETAINED == 0.
+ *         SL_STATUS_NOT_SUPPORTED if retention is not supported.
+ ******************************************************************************/
+sl_status_t sl_power_manager_disable_peripheral_retention(const sl_peripheral_t peripheral);
+
+/***************************************************************************//**
+ * Enables Power Manager save/restore for a peripheral.
+ *
+ * @param peripheral  A pointer to peripheral.
+ *
+ * @return SL_STATUS_OK if retention was enabled successfully.
+ *         SL_STATUS_INVALID_PARAMETER if the peripheral is NULL or
+ *         SL_PM_<PERIPHERAL>_RETAINED == 0.
+ *         SL_STATUS_NOT_SUPPORTED if retention is not supported.
+ ******************************************************************************/
+sl_status_t sl_power_manager_enable_peripheral_retention(const sl_peripheral_t peripheral);
 /** @} (end addtogroup power_manager) */
 
 #ifdef __cplusplus
@@ -649,28 +745,18 @@ uint8_t sl_power_manager_get_peripheral_retention_strategy(const sl_peripheral_t
 *
 * ## EM4 Sleep
 *
-* The Power Manager module provides support for entering Energy Mode 4 (EM4),
-* the lowest energy mode available.
+* See @ref power_manager_em4 for EM4 entry and pin retention APIs.
 *
-* To enter EM4, the @ref sl_power_manager_enter_em4() function is used. This function
-* ensures that the system transitions to EM4 safely and performs any necessary
-* pre-sleep operations via the @ref sl_power_manager_em4_presleep_hook() function,
-* which can be overridden by the application if additional actions are required.
+* ## LFXO EM2 CTUNE compensation (Series 2)
 *
-* Additionally, the Power Manager provides support for EM4 pin retention. Use the
-* `SL_POWER_MANAGER_INIT_EMU_EM4_PIN_RETENTION_MODE` configuration to set the pin
-* retention mode in EM4. When enabled, pins retain their state through EM4 entry
-* and wake-up. The retained pin state can be released after wake-up by calling
-* the @ref sl_power_manager_em4_unlatch_pin_retention() function.
-*
-* Keep in mind that EM4 entry is irreversible, and waking up from this energy
-* mode will result in a system reset. Careful consideration should be given to
-* the conditions under which EM4 is entered.
-*
-* If `SL_SLEEPTIMER_PERIPHERAL` is set to `SL_SLEEPTIMER_PERIPHERAL_BURTC` in
-* `sl_sleeptimer_config.h`, it does not configure EM4 wake on BURTC and does
-* not support EM4 timekeeping; see @ref sleeptimer_burtc_em4 in the Sleeptimer
-* in the Sleeptimer documentation.
+* On Series 2 devices, LFXO-based timekeeping can drift between EM0 and EM2.
+* When this matters for your application, enable
+* `SL_POWER_MANAGER_ENABLE_LFXO_EM2_CTUNE_COMPENSATION` in the Power Manager
+* component configuration. Power Manager then asks Clock Manager to lower LFXO
+* CAPTUNE by four steps immediately before EM2/EM3 entry and to restore the
+* saved value on wake-up.
+* The compensation is disabled by default and applies only when LFXO is running.
+* Override the step count at compile time with `LFXO_CTUNE_EM2_OFFSET`.
 *
 * ## Update Power Manager after runtime clock changes
 *

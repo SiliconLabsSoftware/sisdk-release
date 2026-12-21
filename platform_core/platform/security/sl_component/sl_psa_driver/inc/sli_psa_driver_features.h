@@ -31,7 +31,7 @@
 #ifndef SLI_PSA_DRIVER_FEATURES_H
 #define SLI_PSA_DRIVER_FEATURES_H
 
-#include "mbedtls/build_info.h"
+#include "tf-psa-crypto/build_info.h"
 
 // -----------------------------------------------------------------------------
 // Feature inclusion (available AND requested)
@@ -63,13 +63,8 @@
 
 #if defined(SLI_MBEDTLS_DEVICE_HSE)           \
   || defined(SLI_MBEDTLS_DEVICE_VSE)          \
-  || defined(SLI_MBEDTLS_DEVICE_S1_WITH_TRNG) \
   || defined(SLI_MBEDTLS_DEVICE_SI91X)
   #define SLI_PSA_DRIVER_FEATURE_TRNG
-#endif
-
-#if defined(SLI_MBEDTLS_DEVICE_S1_WITH_TRNG_ERRATA)
-  #define SLI_PSA_DRIVER_FEATURE_TRNG_ERRATA_HANDLING
 #endif
 
 // -------------------------------------
@@ -80,15 +75,25 @@
 #endif
 
 // -------------------------------------
+// TLS identity
+
+// Mirrors SLI_SE_SUPPORTS_TLS_IDENTITY_KEY in sli_se_manager_features.h, stated
+// in terms of the macros available here so that this header does not have to
+// depend on SE Manager. Both resolve to Wi-Fi parts with Secure Vault.
+#if defined(SLI_MBEDTLS_DEVICE_HSE_VAULT_HIGH) && defined(_SI_WIFI_FAMILY)
+  #define SLI_PSA_DRIVER_FEATURE_TLS_IDENTITY
+#endif
+
+// -------------------------------------
 // AEAD
 
-#if defined(PSA_WANT_ALG_CCM) && defined(MBEDTLS_PSA_ACCEL_ALG_CCM)
+#if defined(PSA_WANT_ALG_CCM) && defined(SLI_PSA_ACCEL_ALG_CCM)
   #define SLI_PSA_DRIVER_FEATURE_AEAD
   #define SLI_PSA_DRIVER_FEATURE_AEAD_MULTIPART
   #define SLI_PSA_DRIVER_FEATURE_CCM
 #endif
 
-#if defined(PSA_WANT_ALG_GCM) && defined(MBEDTLS_PSA_ACCEL_ALG_GCM)
+#if defined(PSA_WANT_ALG_GCM) && defined(SLI_PSA_ACCEL_ALG_GCM)
   #define SLI_PSA_DRIVER_FEATURE_AEAD
   #define SLI_PSA_DRIVER_FEATURE_AEAD_MULTIPART
   #define SLI_PSA_DRIVER_FEATURE_GCM
@@ -100,7 +105,7 @@
   #endif
 #endif
 
-#if defined(PSA_WANT_ALG_CHACHA20_POLY1305) && defined(MBEDTLS_PSA_ACCEL_ALG_CHACHA20_POLY1305)
+#if defined(PSA_WANT_ALG_CHACHA20_POLY1305) && defined(SLI_PSA_ACCEL_ALG_CHACHA20_POLY1305)
   #define SLI_PSA_DRIVER_FEATURE_AEAD
   #define SLI_PSA_DRIVER_FEATURE_CHACHAPOLY
 #endif
@@ -108,18 +113,18 @@
 // -------------------------------------
 // Cipher
 
-#if defined(PSA_WANT_KEY_TYPE_AES) && defined(MBEDTLS_PSA_ACCEL_KEY_TYPE_AES)
+#if defined(PSA_WANT_KEY_TYPE_AES) && defined(SLI_PSA_ACCEL_KEY_TYPE_AES)
 
   #define SLI_PSA_DRIVER_FEATURE_AES
 
-  #if defined(PSA_WANT_ALG_ECB_NO_PADDING) && defined(MBEDTLS_PSA_ACCEL_ALG_ECB_NO_PADDING)
+  #if defined(PSA_WANT_ALG_ECB_NO_PADDING) && defined(SLI_PSA_ACCEL_ALG_ECB_NO_PADDING)
     #define SLI_PSA_DRIVER_FEATURE_CIPHER
     #define SLI_PSA_DRIVER_FEATURE_BLOCK_CIPHER
     #define SLI_PSA_DRIVER_FEATURE_AES_ECB
     #define SLI_PSA_DRIVER_FEATURE_CIPHER_MULTIPART
   #endif
 
-  #if defined(PSA_WANT_ALG_CTR) && defined(MBEDTLS_PSA_ACCEL_ALG_CTR)
+  #if defined(PSA_WANT_ALG_CTR) && defined(SLI_PSA_ACCEL_ALG_CTR)
     #define SLI_PSA_DRIVER_FEATURE_CIPHER
     #define SLI_PSA_DRIVER_FEATURE_BLOCK_CIPHER
     #define SLI_PSA_DRIVER_FEATURE_AES_CTR
@@ -127,21 +132,21 @@
     #define SLI_PSA_DRIVER_FEATURE_CIPHER_MULTIPART
   #endif
 
-  #if defined(PSA_WANT_ALG_CFB) && defined(MBEDTLS_PSA_ACCEL_ALG_CFB)
+  #if defined(PSA_WANT_ALG_CFB) && defined(SLI_PSA_ACCEL_ALG_CFB)
     #define SLI_PSA_DRIVER_FEATURE_CIPHER
     #define SLI_PSA_DRIVER_FEATURE_BLOCK_CIPHER
     #define SLI_PSA_DRIVER_FEATURE_AES_CFB
     #define SLI_PSA_DRIVER_FEATURE_CIPHER_MULTIPART
   #endif
 
-  #if defined(PSA_WANT_ALG_OFB) && defined(MBEDTLS_PSA_ACCEL_ALG_OFB)
+  #if defined(PSA_WANT_ALG_OFB) && defined(SLI_PSA_ACCEL_ALG_OFB)
     #define SLI_PSA_DRIVER_FEATURE_CIPHER
     #define SLI_PSA_DRIVER_FEATURE_BLOCK_CIPHER
     #define SLI_PSA_DRIVER_FEATURE_AES_OFB
     #define SLI_PSA_DRIVER_FEATURE_CIPHER_MULTIPART
   #endif
 
-  #if defined(PSA_WANT_ALG_CCM) && defined(MBEDTLS_PSA_ACCEL_ALG_CCM)
+  #if defined(PSA_WANT_ALG_CCM) && defined(SLI_PSA_ACCEL_ALG_CCM)
     #define SLI_PSA_DRIVER_FEATURE_CIPHER
     #define SLI_PSA_DRIVER_FEATURE_BLOCK_CIPHER
     #define SLI_PSA_DRIVER_FEATURE_AES_CCM_STAR_NO_TAG
@@ -149,7 +154,7 @@
     #define SLI_PSA_DRIVER_FEATURE_CIPHER_MULTIPART
   #endif
 
-  #if defined(PSA_WANT_ALG_CBC_NO_PADDING) && defined(MBEDTLS_PSA_ACCEL_ALG_CBC_NO_PADDING)
+  #if defined(PSA_WANT_ALG_CBC_NO_PADDING) && defined(SLI_PSA_ACCEL_ALG_CBC_NO_PADDING)
     #define SLI_PSA_DRIVER_FEATURE_CIPHER
     #define SLI_PSA_DRIVER_FEATURE_BLOCK_CIPHER
     #define SLI_PSA_DRIVER_FEATURE_AES_CBC_NO_PADDING
@@ -157,7 +162,7 @@
     #define SLI_PSA_DRIVER_FEATURE_CIPHER_MULTIPART
   #endif
 
-  #if defined(PSA_WANT_ALG_CBC_PKCS7) && defined(MBEDTLS_PSA_ACCEL_ALG_CBC_PKCS7)
+  #if defined(PSA_WANT_ALG_CBC_PKCS7) && defined(SLI_PSA_ACCEL_ALG_CBC_PKCS7)
     #define SLI_PSA_DRIVER_FEATURE_CIPHER
     #define SLI_PSA_DRIVER_FEATURE_BLOCK_CIPHER
     #define SLI_PSA_DRIVER_FEATURE_AES_CBC_PKCS7
@@ -168,7 +173,7 @@
 #endif
 
 #if defined(PSA_WANT_KEY_TYPE_CHACHA20) && defined(PSA_WANT_ALG_STREAM_CIPHER) \
-  && defined(MBEDTLS_PSA_ACCEL_KEY_TYPE_CHACHA20)
+  && defined(SLI_PSA_ACCEL_KEY_TYPE_CHACHA20)
   #define SLI_PSA_DRIVER_FEATURE_CIPHER
   #define SLI_PSA_DRIVER_FEATURE_STREAM_CIPHER
   #define SLI_PSA_DRIVER_FEATURE_CHACHA20
@@ -212,35 +217,35 @@
 // -------------------------------------
 // Hash
 
-#if defined(PSA_WANT_ALG_SHA_1) && defined(MBEDTLS_PSA_ACCEL_ALG_SHA_1)
+#if defined(PSA_WANT_ALG_SHA_1) && defined(SLI_PSA_ACCEL_ALG_SHA_1)
   #define SLI_PSA_DRIVER_FEATURE_HASH
   #define SLI_PSA_DRIVER_FEATURE_HASH_MULTIPART
   #define SLI_PSA_DRIVER_FEATURE_SHA1
   #define SLI_PSA_DRIVER_FEATURE_HASH_STATE_32
 #endif
 
-#if defined(PSA_WANT_ALG_SHA_224) && defined(MBEDTLS_PSA_ACCEL_ALG_SHA_224)
+#if defined(PSA_WANT_ALG_SHA_224) && defined(SLI_PSA_ACCEL_ALG_SHA_224)
   #define SLI_PSA_DRIVER_FEATURE_HASH
   #define SLI_PSA_DRIVER_FEATURE_HASH_MULTIPART
   #define SLI_PSA_DRIVER_FEATURE_SHA224
   #define SLI_PSA_DRIVER_FEATURE_HASH_STATE_32
 #endif
 
-#if defined(PSA_WANT_ALG_SHA_256) && defined(MBEDTLS_PSA_ACCEL_ALG_SHA_256)
+#if defined(PSA_WANT_ALG_SHA_256) && defined(SLI_PSA_ACCEL_ALG_SHA_256)
   #define SLI_PSA_DRIVER_FEATURE_HASH
   #define SLI_PSA_DRIVER_FEATURE_HASH_MULTIPART
   #define SLI_PSA_DRIVER_FEATURE_SHA256
   #define SLI_PSA_DRIVER_FEATURE_HASH_STATE_32
 #endif
 
-#if defined(PSA_WANT_ALG_SHA_384) && defined(MBEDTLS_PSA_ACCEL_ALG_SHA_384)
+#if defined(PSA_WANT_ALG_SHA_384) && defined(SLI_PSA_ACCEL_ALG_SHA_384)
   #define SLI_PSA_DRIVER_FEATURE_HASH
   #define SLI_PSA_DRIVER_FEATURE_HASH_MULTIPART
   #define SLI_PSA_DRIVER_FEATURE_SHA384
   #define SLI_PSA_DRIVER_FEATURE_HASH_STATE_64
 #endif
 
-#if defined(PSA_WANT_ALG_SHA_512) && defined(MBEDTLS_PSA_ACCEL_ALG_SHA_512)
+#if defined(PSA_WANT_ALG_SHA_512) && defined(SLI_PSA_ACCEL_ALG_SHA_512)
   #define SLI_PSA_DRIVER_FEATURE_HASH
   #define SLI_PSA_DRIVER_FEATURE_HASH_MULTIPART
   #define SLI_PSA_DRIVER_FEATURE_SHA512
@@ -250,19 +255,19 @@
 // -------------------------------------
 // MAC
 
-#if defined(PSA_WANT_ALG_HMAC) && defined(MBEDTLS_PSA_ACCEL_ALG_HMAC)
+#if defined(PSA_WANT_ALG_HMAC) && defined(SLI_PSA_ACCEL_ALG_HMAC)
   #define SLI_PSA_DRIVER_FEATURE_MAC
   #define SLI_PSA_DRIVER_FEATURE_MAC_MULTIPART
   #define SLI_PSA_DRIVER_FEATURE_HMAC
 #endif
 
-#if defined(PSA_WANT_ALG_CMAC) && defined(MBEDTLS_PSA_ACCEL_ALG_CMAC)
+#if defined(PSA_WANT_ALG_CMAC) && defined(SLI_PSA_ACCEL_ALG_CMAC)
   #define SLI_PSA_DRIVER_FEATURE_MAC
   #define SLI_PSA_DRIVER_FEATURE_MAC_MULTIPART
   #define SLI_PSA_DRIVER_FEATURE_CMAC
 #endif
 
-#if defined(PSA_WANT_ALG_CBC_MAC) && defined(MBEDTLS_PSA_ACCEL_ALG_CBC_MAC)
+#if defined(PSA_WANT_ALG_CBC_MAC) && defined(SLI_PSA_ACCEL_ALG_CBC_MAC)
   #define SLI_PSA_DRIVER_FEATURE_MAC
   #define SLI_PSA_DRIVER_FEATURE_MAC_MULTIPART
   #define SLI_PSA_DRIVER_FEATURE_CBC_MAC
@@ -271,12 +276,15 @@
 // -------------------------------------
 // Elliptic curve cryptography
 
+// P-192 is no longer supported by PSA Crypto / Mbed TLS 4.x.
+// Silicon Labs hardware still supports it through the internal
+// SLI_PSA_WANT_ECC_SECP_R1_192 enablement path.
 #if (defined(PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_BASIC)     \
   || defined (PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_IMPORT)   \
   || defined (PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_EXPORT)   \
   || defined (PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_GENERATE) \
   || defined(PSA_WANT_KEY_TYPE_ECC_PUBLIC_KEY))        \
-  && defined(PSA_WANT_ECC_SECP_R1_192)
+  && defined(SLI_PSA_WANT_ECC_SECP_R1_192)
   #define SLI_PSA_DRIVER_FEATURE_ECC
   #define SLI_PSA_DRIVER_FEATURE_SECPR1
   #define SLI_PSA_DRIVER_FEATURE_P192R1
@@ -311,7 +319,7 @@
   || defined (PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_GENERATE) \
   || defined(PSA_WANT_KEY_TYPE_ECC_PUBLIC_KEY))        \
   && defined(PSA_WANT_ECC_SECP_R1_384)                 \
-  && defined(MBEDTLS_PSA_ACCEL_ECC_SECP_R1_384)
+  && defined(SLI_PSA_ACCEL_ECC_SECP_R1_384)
   #define SLI_PSA_DRIVER_FEATURE_ECC
   #define SLI_PSA_DRIVER_FEATURE_SECPR1
   #define SLI_PSA_DRIVER_FEATURE_P384R1
@@ -323,7 +331,7 @@
   || defined (PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_GENERATE) \
   || defined(PSA_WANT_KEY_TYPE_ECC_PUBLIC_KEY))        \
   && defined(PSA_WANT_ECC_SECP_R1_521)                 \
-  && defined(MBEDTLS_PSA_ACCEL_ECC_SECP_R1_521)
+  && defined(SLI_PSA_ACCEL_ECC_SECP_R1_521)
   #define SLI_PSA_DRIVER_FEATURE_ECC
   #define SLI_PSA_DRIVER_FEATURE_SECPR1
   #define SLI_PSA_DRIVER_FEATURE_P521R1
@@ -359,7 +367,7 @@
   || defined (PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_GENERATE) \
   || defined(PSA_WANT_KEY_TYPE_ECC_PUBLIC_KEY))        \
   && defined(PSA_WANT_ECC_MONTGOMERY_448)              \
-  && defined(MBEDTLS_PSA_ACCEL_ECC_MONTGOMERY_448)
+  && defined(SLI_PSA_ACCEL_ECC_MONTGOMERY_448)
   #define SLI_PSA_DRIVER_FEATURE_ECC
   #define SLI_PSA_DRIVER_FEATURE_MONTGOMERY
   #define SLI_PSA_DRIVER_FEATURE_CURVE448
@@ -380,16 +388,25 @@
 // -------------------------------------
 // Key agreement
 
-#if defined(PSA_WANT_ALG_ECDH) && defined(MBEDTLS_PSA_ACCEL_ALG_ECDH) \
+#if defined(PSA_WANT_ALG_ECDH) && defined(SLI_PSA_ACCEL_ALG_ECDH) \
   && defined(SLI_PSA_DRIVER_FEATURE_ECC)
   #define SLI_PSA_DRIVER_FEATURE_KEY_AGREEMENT
   #define SLI_PSA_DRIVER_FEATURE_ECDH
 #endif
 
 // -------------------------------------
+// PAKE
+
+#if defined(PSA_WANT_ALG_JPAKE) && defined(SLI_PSA_ACCEL_ALG_JPAKE) \
+  && defined(SLI_MBEDTLS_DEVICE_HSE)
+  #define SLI_PSA_DRIVER_FEATURE_PAKE
+  #define SLI_PSA_DRIVER_FEATURE_JPAKE
+#endif
+
+// -------------------------------------
 // Signature
 
-#if defined(PSA_WANT_ALG_ECDSA) && defined(MBEDTLS_PSA_ACCEL_ALG_ECDSA) \
+#if defined(PSA_WANT_ALG_ECDSA) && defined(SLI_PSA_ACCEL_ALG_ECDSA) \
   && (defined(SLI_PSA_DRIVER_FEATURE_SECPR1)                            \
   || defined(SLI_PSA_DRIVER_FEATURE_SECPK1))
   #define SLI_PSA_DRIVER_FEATURE_SIGNATURE
@@ -399,6 +416,20 @@
 #if defined(PSA_WANT_ALG_EDDSA) && defined(SLI_PSA_DRIVER_FEATURE_EDWARDS)
   #define SLI_PSA_DRIVER_FEATURE_SIGNATURE
   #define SLI_PSA_DRIVER_FEATURE_EDDSA
+#endif
+
+// RSA signature (sign/verify-message) on SE-equipped devices where the SE
+// firmware supports RSA. Transparent PSA RSA key buffers are PKCS#1 DER; the
+// SE driver parses them with mbedtls ASN.1 APIs and builds raw N||D / N||E
+// for the mailbox. mbedtls software fallback still handles
+// PSA_ALG_RSA_PSS_ANY_SALT on verify (fixed salt length only in the SE API).
+#if defined(SLI_MBEDTLS_DEVICE_HSE)                                 \
+  && ((defined(PSA_WANT_ALG_RSA_PKCS1V15_SIGN)                      \
+       && defined(MBEDTLS_PSA_BUILTIN_ALG_RSA_PKCS1V15_SIGN))       \
+  || (defined(PSA_WANT_ALG_RSA_PSS)                                 \
+      && defined(MBEDTLS_PSA_BUILTIN_ALG_RSA_PSS)))
+  #define SLI_PSA_DRIVER_FEATURE_SIGNATURE
+  #define SLI_PSA_DRIVER_FEATURE_RSA_SIGN
 #endif
 
 #endif // SLI_PSA_DRIVER_FEATURES_H

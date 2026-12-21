@@ -6,19 +6,25 @@ description: >-
   ECDSA using Mbed TLS.
 category: Platform|Security|Mbed TLS|Signatures
 quality: production
+ui_hints:
+  visibility: never
 provides:
 - name: mbedtls_ecdsa
 requires:
 - name: mbedtls_ecc
-- name: mbedtls_asn1
+- name: mbedtls_asn1_parse
+- name: mbedtls_asn1_write
 - name: psa_crypto_ecdsa
   condition: [psa_crypto]
 recommends:
 - id: mbedtls_sha256
   vendor: silabs
 template_contribution:
-- name: mbedtls_config
+- name: psa_crypto_builtin_config
   value: MBEDTLS_ECDSA_C
+documentation:
+  # Builtin primitive (mbedtls/private/ecdsa.h)
+  url: https://github.com/Mbed-TLS/TF-PSA-Crypto/blob/v1.1.1/drivers/builtin/include/mbedtls/private/ecdsa.h
 metadata:
   sbom:
     reference: mbedtls_sbom

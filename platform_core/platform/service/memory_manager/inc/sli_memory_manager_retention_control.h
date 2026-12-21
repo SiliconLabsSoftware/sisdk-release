@@ -148,7 +148,7 @@ void sli_memory_manager_retention_add_size(sl_memory_heap_t *heap,
  * @param[in]  size_bytes  Size in bytes to subtract.
  ******************************************************************************/
 void sli_memory_manager_retention_subtract_size(sl_memory_heap_t *heap,
-                                           size_t size_bytes);
+                                                size_t size_bytes);
 
 /***************************************************************************//**
  * Updates the retained high watermark from the current retained_size.
@@ -158,6 +158,20 @@ void sli_memory_manager_retention_subtract_size(sl_memory_heap_t *heap,
  * @param[in]  heap  Heap Handle.
  ******************************************************************************/
 void sli_memory_manager_retention_update_high_watermark(const sl_memory_heap_t *heap);
+
+/***************************************************************************//**
+ * Apply memory-manager retention policy immediately before entering EM2/EM3.
+ *
+ * @note FOR INTERNAL USE ONLY. Called by the power manager around __WFI().
+ ******************************************************************************/
+void sli_memory_manager_retention_em23_presleep(void);
+
+/***************************************************************************//**
+ * Restore memory-manager retention policy immediately after exiting EM2/EM3.
+ *
+ * @note FOR INTERNAL USE ONLY. Called by the power manager around __WFI().
+ ******************************************************************************/
+void sli_memory_manager_retention_em23_postsleep(void);
 
 #ifdef __cplusplus
 }

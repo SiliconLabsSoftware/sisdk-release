@@ -1,6 +1,6 @@
 project_name: ot-tz-secure-application
 label: Sample project for TrustZone Secure Key Library
-package: multiprotocol
+package: multiprotocol_app
 description: >
   This is a trustzone enabled application used to manage security operations from trustzone aware OpenThread applications.
 
@@ -66,7 +66,7 @@ template_contribution:
     value: 0x20000000
 
   - name: memory_ram_size
-    value: 0x3000
+    value: 0x6000
 
 tag:
   - companion:nonsecure_app # Needs a companion app and cannot be built alone

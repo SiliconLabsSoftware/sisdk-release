@@ -24,6 +24,10 @@ include:
 - path: platform/bootloader
   file_list:
   - path: config/btl_config.h
+- path: platform/bootloader/series3/driver
+  condition: [device_series_3]
+  file_list:
+  - path: btl_driver_cmu.h
 requires:
 - name: bootloader_interface_common
   condition: [trustzone_unaware]
@@ -37,6 +41,8 @@ config_file:
 - path: platform/bootloader/debug/config/btl_debug_cfg.h
 validation_helper:
 - path: platform/bootloader/component/scripts/bootloader_debug_validation.lua
+documentation:
+  url: https://docs.silabs.com/mcu-bootloader/latest/gecko-bootloader-api/debug
 metadata:
   sbom:
     license: MSLA

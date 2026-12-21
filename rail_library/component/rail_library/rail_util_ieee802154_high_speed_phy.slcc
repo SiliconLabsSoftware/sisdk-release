@@ -9,6 +9,9 @@ metadata:
     id: rail_util_ieee802154_high_speed_phy
     name: RAIL Utility, IEEE802.15.4 High Speed PHY Configuration (RAIL 2.x)
     license: Zlib
+documentation:
+  docset: rail
+  document: rail-api/rail-util-ieee802154-high-speed
 provides:
 - name: rail2_util_ieee802154_high_speed_phy
 requires:

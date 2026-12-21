@@ -30,10 +30,14 @@ config_file:
   condition: [device_sdid_235]
 - path: platform/emdrv/dmadrv/config/s2_8ch/dmadrv_config.h
   condition: [device_sdid_240]
+- path: platform/emdrv/dmadrv/config/s2_16ch/dmadrv_config.h
+  condition: [device_sdid_245]
 - path: platform/emdrv/dmadrv/config/s2_8ch/dmadrv_config.h
-  condition: [device_generic_family_efr32xg2b]
+  condition: [device_sdid_250]
 - path: platform/emdrv/dmadrv/config/s2_8ch/dmadrv_config.h
   condition: [device_sdid_260]
+- path: platform/emdrv/dmadrv/config/s2_8ch/dmadrv_config.h
+  condition: [device_sdid_265]
 - path: platform/emdrv/dmadrv/config/s3_8ch/dmadrv_config.h
   condition: [device_generic_family_sixx301]
 source:
@@ -62,5 +66,5 @@ define:
   value: dmadrv
 documentation:
   docset: gecko-platform
-  document: driver/api/group-dmadrv
+  document: platform-driver/dmadrv
 root_path: platform_core

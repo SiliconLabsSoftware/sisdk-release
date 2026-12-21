@@ -18,8 +18,12 @@ template_contribution:
 - name: psa_crypto_builtin_config
   value: "MBEDTLS_PSA_BUILTIN_ALG_GCM 1"
   condition: [mbedtls_gcm]
+- name: psa_crypto_builtin_config
+  value: "MBEDTLS_PSA_BUILTIN_AEAD 1"
+  condition: [mbedtls_gcm]
 documentation:
-  url: https://armmbed.github.io/mbed-crypto/html/api/ops/aead.html#c.PSA_ALG_GCM
+  # PSA_WANT_ALG_GCM
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.PSA_WANT_ALG_GCM
 metadata:
   sbom:
     reference: mbedtls_sbom

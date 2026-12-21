@@ -1,0 +1,71 @@
+/***************************************************************************//**
+ * @file
+ * @brief UART driver instances
+ *******************************************************************************
+ * # License
+ * <b>Copyright 2026 Silicon Laboratories Inc. www.silabs.com</b>
+ *******************************************************************************
+ *
+ * SPDX-License-Identifier: Zlib
+ *
+ * The licensor of this software is Silicon Laboratories Inc.
+ *
+ * This software is provided 'as-is', without any express or implied
+ * warranty. In no event will the authors be held liable for any damages
+ * arising from the use of this software.
+ *
+ * Permission is granted to anyone to use this software for any purpose,
+ * including commercial applications, and to alter it and redistribute it
+ * freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software
+ *    in a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ ******************************************************************************/
+{# Build a single list of complete instance names (peripheral_type + instance). #}
+{% set ns = namespace(instances=[]) %}
+{% for instance in uart_eusart_instances | default([], true) | list %}
+  {% set ns.instances = ns.instances + ['eusart_' ~ instance] %}
+{% endfor %}
+{% for instance in uart_usart_instances | default([], true) | list %}
+  {% set ns.instances = ns.instances + ['usart_' ~ instance] %}
+{% endfor %}
+{% set uart_instances_it = ns.instances %}
+#ifndef SL_UART_INSTANCES_H
+#define SL_UART_INSTANCES_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#include "sl_uart.h"
+#include "sl_common.h"
+{% for instance in uart_instances_it %}
+#include "sl_uart_{{ instance }}_config.h"
+{% endfor %}
+
+{% for instance in uart_instances_it %}
+extern sl_uart_handle_t sl_uart_{{ instance }}_handle;
+{% endfor %}
+
+/***************************************************************************//**
+ * Initializes all UART driver instances declared via SLC.
+ *
+ * Calls @ref sl_uart_init and @ref sl_uart_configure_line for every statically
+ * declared UART instance.
+ *
+ * @note When sl_main is present, this function is invoked automatically during
+ *       driver initialization.
+ ******************************************************************************/
+void sl_uart_instances_init(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // SL_UART_INSTANCES_H

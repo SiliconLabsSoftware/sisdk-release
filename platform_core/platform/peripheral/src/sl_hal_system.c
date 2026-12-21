@@ -32,13 +32,15 @@
 #include "sl_hal_syscfg.h"
 #include "em_device.h"
 #include <stdbool.h>
-#if defined(_SILICON_LABS_32B_SERIES_3)
+#if defined(_SILICON_LABS_32B_SERIES_3) && !defined(SLI_SE_FIRMWARE_UNAVAILABLE)
 #include "sl_se_manager.h"
 #include "sli_se_manager_device_data.h"
 #endif
 #include "sl_status.h"
-#include "sl_assert.h"
-#if defined(_SILICON_LABS_GECKO_INTERNAL_SDID_240) || defined(_SILICON_LABS_GECKO_INTERNAL_SDID_250)
+#include "sl_log_helper.h"
+#if defined(_SILICON_LABS_GECKO_INTERNAL_SDID_240) || defined(_SILICON_LABS_GECKO_INTERNAL_SDID_250) \
+  || defined(_SILICON_LABS_GECKO_INTERNAL_SDID_265)
+#include "em_chip.h"
 #include "em_cmu.h"
 #endif
 /***************************************************************************//**
@@ -49,13 +51,23 @@
 /*******************************************************************************
  *******************************   DEFINES   ************************************
  ******************************************************************************/
-
-#define HFRCO_DPLL_FREQUENCY_TABLE_SIZE  11
-
 #define DEVINFO_TEMPERATURE_CALTEMP_INTEGER_SHIFT  4
 
-#if defined(_SILICON_LABS_32B_SERIES_3)
+// Calibration getters read DEVINFO via an SE command; disable them without SE
+// firmware so the calls cannot hang.
+#if defined(_SILICON_LABS_32B_SERIES_3) && !defined(SLI_SE_FIRMWARE_UNAVAILABLE)
+#if defined(DEVINFO_GP_HFRCODPLLBAND14_OFFSET)
+#define HFRCO_DPLL_FREQUENCY_TABLE_SIZE  15
+#else
+#define HFRCO_DPLL_FREQUENCY_TABLE_SIZE  11
+#endif
 #define HAL_SYSTEM_CALIBRATION_SUPPORT
+#endif
+
+#if defined(DEVINFO_GP_DPLL0OFFSETK0N0_DPLL0_OFFSET_K0_BAND0_MASK) \
+  && defined(DEVINFO_GP_DPLL0OFFSETK0N0_DPLL0_OFFSET_K0_BAND1_SHIFT)
+#define DPLL_K0_OFFSET_EVEN_BAND_MASK  DEVINFO_GP_DPLL0OFFSETK0N0_DPLL0_OFFSET_K0_BAND0_MASK
+#define DPLL_K0_OFFSET_ODD_BAND_SHIFT  DEVINFO_GP_DPLL0OFFSETK0N0_DPLL0_OFFSET_K0_BAND1_SHIFT
 #endif
 
 #if defined(_SYSCFG_ITCMNUMSRAMBLK_MASK)
@@ -74,6 +86,7 @@
 typedef struct hfrco_dpll_cal_element {
   uint32_t min_freq;
   uint32_t max_freq;
+  uint32_t otp_offset;
 } hfrco_dpll_cal_element_t;
 #endif
 
@@ -94,6 +107,26 @@ const sl_hal_system_devinfo_adc_t SL_HAL_SYSTEM_DEVINFO_ADC_RESET_VALUES = {
   }
 };
 
+/* Soft fallback when DEVINFO OPA cal cannot be read. Packed as DEVINFO
+ * OPAxTRIM0/1 (not OPA_TRIM). TRIMOUTBIAS=P00 at [31:30] matches OPA_TRIM
+ * hardware reset (0x400); offset fields remain 0. */
+#if defined(DEVINFO_GP_OPA0TRIM0_TRIMOUTBIAS_SHIFT)
+#define SLI_HAL_SYSTEM_OPA_TRIM0_RESET  (1UL << DEVINFO_GP_OPA0TRIM0_TRIMOUTBIAS_SHIFT)
+#else
+#define SLI_HAL_SYSTEM_OPA_TRIM0_RESET  0UL
+#endif
+
+const sl_hal_system_devinfo_opa_block_t SL_HAL_SYSTEM_DEVINFO_OPA_RESET_VALUES = {
+  .opa0 = {
+    .trim0 = SLI_HAL_SYSTEM_OPA_TRIM0_RESET,
+    .trim1 = 0U
+  },
+  .opa1 = {
+    .trim0 = SLI_HAL_SYSTEM_OPA_TRIM0_RESET,
+    .trim1 = 0U
+  }
+};
+
 const sl_hal_system_devinfo_temperature_t SL_HAL_SYSTEM_DEVINFO_TEMPERATURE_RESET_VALUES = {
   .emu_temp_room = 0,
   .cal_temp = 0
@@ -101,17 +134,23 @@ const sl_hal_system_devinfo_temperature_t SL_HAL_SYSTEM_DEVINFO_TEMPERATURE_RESE
 
 #if defined(HAL_SYSTEM_CALIBRATION_SUPPORT)
 static const hfrco_dpll_cal_element_t HFRCO_DPLL_FREQUENCY_TABLE[HFRCO_DPLL_FREQUENCY_TABLE_SIZE] = {
-  { .min_freq = 16000000, .max_freq = 20000000 }, /// 18MHz calibration central frequency.
-  { .min_freq = 20000000, .max_freq = 24500000 }, /// 22MHz calibration central frequency.
-  { .min_freq = 24500000, .max_freq = 30000000 }, /// 27MHz calibration central frequency.
-  { .min_freq = 30000000, .max_freq = 36000000 }, /// 33MHz calibration central frequency.
-  { .min_freq = 36000000, .max_freq = 42500000 }, /// 39MHz calibration central frequency.
-  { .min_freq = 42500000, .max_freq = 50500000 }, /// 46MHz calibration central frequency.
-  { .min_freq = 50500000, .max_freq = 60000000 }, /// 55MHz calibration central frequency.
-  { .min_freq = 60000000, .max_freq = 70000000 }, /// 65MHz calibration central frequency.
-  { .min_freq = 70000000, .max_freq = 80000000 }, /// 75MHz calibration central frequency.
-  { .min_freq = 80000000, .max_freq = 90000000 }, /// 85MHz calibration central frequency.
-  { .min_freq = 90000000, .max_freq = 100000000 } /// 95MHz calibration central frequency.
+  { .min_freq = 16000000, .max_freq = 20000000, .otp_offset = DEVINFO_GP_HFRCODPLLBAND0_OFFSET }, /// 18MHz calibration central frequency.
+  { .min_freq = 20000000, .max_freq = 24500000, .otp_offset = DEVINFO_GP_HFRCODPLLBAND1_OFFSET }, /// 22MHz calibration central frequency.
+  { .min_freq = 24500000, .max_freq = 30000000, .otp_offset = DEVINFO_GP_HFRCODPLLBAND2_OFFSET }, /// 27MHz calibration central frequency.
+  { .min_freq = 30000000, .max_freq = 36000000, .otp_offset = DEVINFO_GP_HFRCODPLLBAND3_OFFSET }, /// 33MHz calibration central frequency.
+  { .min_freq = 36000000, .max_freq = 42500000, .otp_offset = DEVINFO_GP_HFRCODPLLBAND4_OFFSET }, /// 39MHz calibration central frequency.
+  { .min_freq = 42500000, .max_freq = 50500000, .otp_offset = DEVINFO_GP_HFRCODPLLBAND5_OFFSET }, /// 46MHz calibration central frequency.
+  { .min_freq = 50500000, .max_freq = 60000000, .otp_offset = DEVINFO_GP_HFRCODPLLBAND6_OFFSET }, /// 55MHz calibration central frequency.
+  { .min_freq = 60000000, .max_freq = 70000000, .otp_offset = DEVINFO_GP_HFRCODPLLBAND7_OFFSET }, /// 65MHz calibration central frequency.
+  { .min_freq = 70000000, .max_freq = 80000000, .otp_offset = DEVINFO_GP_HFRCODPLLBAND8_OFFSET }, /// 75MHz calibration central frequency.
+  { .min_freq = 80000000, .max_freq = 90000000, .otp_offset = DEVINFO_GP_HFRCODPLLBAND9_OFFSET }, /// 85MHz calibration central frequency.
+  { .min_freq = 90000000, .max_freq = 100000000, .otp_offset = DEVINFO_GP_HFRCODPLLBAND10_OFFSET }, /// 95MHz calibration central frequency.
+#if defined(DEVINFO_GP_HFRCODPLLBAND14_OFFSET)
+  { .min_freq = 100000000, .max_freq = 110000000, .otp_offset = DEVINFO_GP_HFRCODPLLBAND11_OFFSET }, /// 105MHz calibration central frequency.
+  { .min_freq = 110000000, .max_freq = 120000000, .otp_offset = DEVINFO_GP_HFRCODPLLBAND12_OFFSET }, /// 115MHz calibration central frequency.
+  { .min_freq = 120000000, .max_freq = 130000000, .otp_offset = DEVINFO_GP_HFRCODPLLBAND13_OFFSET }, /// 125MHz calibration central frequency.
+  { .min_freq = 130000000, .max_freq = 140000000, .otp_offset = DEVINFO_GP_HFRCODPLLBAND14_OFFSET }, /// 135MHz calibration central frequency.
+#endif
 };
 #endif
 
@@ -135,7 +174,7 @@ char sli_get_n_digit(uint16_t input_number,
   uint32_t number = input_number;
 
   if (position > 4) {
-    EFM_ASSERT(false);
+    SL_LOG_DEBUG_ASSERT(false);
     return '0';
   }
 
@@ -284,12 +323,10 @@ void sl_hal_system_init(void)
   }
 #endif
 
-#if defined(_SILICON_LABS_GECKO_INTERNAL_SDID_240) || defined(_SILICON_LABS_GECKO_INTERNAL_SDID_250)
-
+#if defined(_SILICON_LABS_GECKO_INTERNAL_SDID_240) || defined(_SILICON_LABS_GECKO_INTERNAL_SDID_250) \
+  || defined(_SILICON_LABS_GECKO_INTERNAL_SDID_265)
   // Enable ICache out of reset.
-  CMU->CLKEN1_SET = _CMU_CLKEN1_ICACHE0_MASK;
-  ICACHE0->CTRL_CLR = _ICACHE_CTRL_CACHEDIS_MASK;
-  CMU->CLKEN1_CLR = _CMU_CLKEN1_ICACHE0_MASK;
+  sli_chip_enable_icache();
 
   CMU->CLKEN0_SET = _CMU_CLKEN0_HFRCO0_MASK;
 
@@ -299,7 +336,6 @@ void sl_hal_system_init(void)
   }
 
   CMU->CLKEN0_CLR = _CMU_CLKEN0_HFRCO0_MASK;
-
 #endif
 }
 /***************************************************************************//**
@@ -406,18 +442,21 @@ uint32_t sl_hal_system_get_hfrcodpll_band_calibration(uint32_t frequency)
     return 0;
   }
 
-  // Calculate memory offset based on the band index we want.
-  offset = (band_index * 4) + DEVINFO_GP_HFRCODPLLBAND0_OFFSET;
+  offset = HFRCO_DPLL_FREQUENCY_TABLE[band_index].otp_offset;
 
   // Initialize command context.
   status = sl_se_init_command_context(&se_command_ctx);
   if (status != SL_STATUS_OK) {
+    SL_PRINT_STRING_ERROR("SYSTEM: SE init failed (HFRCODPLL calibration), status=0x%08lx\r\n",
+                          (unsigned long)status);
     return 0;
   }
 
   // Send the SE command to retrieve the HFRCODPLL calibration for a given band from the DEVINFO OTP section.
   status = sli_se_device_data_read_word(&se_command_ctx, otp_section_id, offset, &calibration_value);
   if (status != SL_STATUS_OK) {
+    SL_PRINT_STRING_ERROR("SYSTEM: OTP read failed (HFRCODPLL calibration), status=0x%08lx\r\n",
+                          (unsigned long)status);
     return 0;
   }
 
@@ -432,9 +471,9 @@ uint32_t sl_hal_system_get_hfrcodpll_band_calibration(uint32_t frequency)
       calibration_value = DEVINFO->HFRCODPLLCAL[0].HFRCODPLLCAL;
       break;
 
-  #if defined(_SILICON_LABS_32B_SERIES_2_CONFIG_2) || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_4) \
+  #if defined(_SILICON_LABS_32B_SERIES_2_CONFIG_2) || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_4)     \
       || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_7)  || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_9) \
-      || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_11) \
+      || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_11)                                                 \
       || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_14)
     case SL_HAL_SYSTEM_HFRCODPLL_FREQ_5M0Hz:
       calibration_value = DEVINFO->HFRCODPLLCAL[1].HFRCODPLLCAL;
@@ -513,6 +552,59 @@ uint32_t sl_hal_system_get_hfrcodpll_band_calibration(uint32_t frequency)
 }
 
 /***************************************************************************//**
+ * Get the DPLL K0 offset value for a given HFRCODPLL frequency band.
+ ******************************************************************************/
+uint32_t sl_hal_system_get_dpll_k0_offset(uint32_t frequency)
+{
+#if defined(HAL_SYSTEM_CALIBRATION_SUPPORT) && defined(DEVINFO_GP_DPLL0OFFSETK0N0_OFFSET)
+  sl_status_t status;
+  uint8_t band_index = 0xFF;
+  sl_se_command_context_t se_command_ctx;
+  sli_se_device_data_t otp_section_id = (sli_se_device_data_t)(SLI_SE_DEVICE_DATA_DI0 + DEVINFO_GP_FRAGMENT_INDEX);
+  uint32_t offset;
+  uint32_t k0_word = 0;
+
+  for (uint8_t i = 0; i < HFRCO_DPLL_FREQUENCY_TABLE_SIZE; i++) {
+    if ((frequency >= HFRCO_DPLL_FREQUENCY_TABLE[i].min_freq)
+        && (frequency <= HFRCO_DPLL_FREQUENCY_TABLE[i].max_freq)) {
+      band_index = i;
+      break;
+    }
+  }
+
+  if (band_index >= HFRCO_DPLL_FREQUENCY_TABLE_SIZE) {
+    return 0;
+  }
+
+  // K0 values are packed two per 32-bit word: even bands at bits [11:0], odd bands at bits [27:16].
+  // Calculate the word offset for the pair containing our band.
+  offset = ((band_index / 2) * 4) + DEVINFO_GP_DPLL0OFFSETK0N0_OFFSET;
+
+  // Initialize command context.
+  status = sl_se_init_command_context(&se_command_ctx);
+  if (status != SL_STATUS_OK) {
+    return 0;
+  }
+
+  // Send the SE command to retrieve the packed K0 word from the DEVINFO OTP section.
+  status = sli_se_device_data_read_word(&se_command_ctx, otp_section_id, offset, &k0_word);
+  if (status != SL_STATUS_OK) {
+    return 0;
+  }
+
+  // Extract the 12-bit K0 value: even bands are in bits [11:0], odd bands in bits [27:16].
+  if ((band_index & 1u) != 0u) {
+    return (k0_word >> DPLL_K0_OFFSET_ODD_BAND_SHIFT) & DPLL_K0_OFFSET_EVEN_BAND_MASK;
+  } else {
+    return k0_word & DPLL_K0_OFFSET_EVEN_BAND_MASK;
+  }
+#else
+  (void)frequency;
+  return 0;
+#endif
+}
+
+/***************************************************************************//**
  * Get a factory calibration value for HFRCOCEM23 oscillator.
  ******************************************************************************/
 uint32_t sl_hal_system_get_hfrcoem23_calibration(uint32_t frequency)
@@ -539,12 +631,16 @@ uint32_t sl_hal_system_get_hfrcoem23_calibration(uint32_t frequency)
   // Initialize command context.
   status = sl_se_init_command_context(&se_command_ctx);
   if (status != SL_STATUS_OK) {
+    SL_PRINT_STRING_ERROR("SYSTEM: SE init failed (HFRCOEM23 calibration), status=0x%08lx\r\n",
+                          (unsigned long)status);
     return 0;
   }
 
   // Send the SE command to retrieve the HFRCOEM23 calibration from the DEVINFO OTP section.
   status = sli_se_device_data_read_word(&se_command_ctx, otp_section_id, offset, &calibration_value);
   if (status != SL_STATUS_OK) {
+    SL_PRINT_STRING_ERROR("SYSTEM: OTP read failed (HFRCOEM23 calibration), status=0x%08lx\r\n",
+                          (unsigned long)status);
     return 0;
   }
 
@@ -796,6 +892,51 @@ uint16_t sl_hal_system_get_dmem_instance_size(uint32_t num)
 }
 
 /***************************************************************************//**
+ * Get the MSPU size for DMEM (in KB).
+ ******************************************************************************/
+uint16_t sl_hal_system_get_dmem_mspu_size(void)
+{
+#if defined(_SMU_MSPUDMEMREGIONSIZE_MSPURSIZE_MASK)
+#if defined(SL_TRUSTZONE_SECURE)
+  uint16_t mspu_size = (SMU->MSPUDMEMREGIONSIZE & _SMU_MSPUDMEMREGIONSIZE_MSPURSIZE_MASK) >> _SMU_MSPUDMEMREGIONSIZE_MSPURSIZE_SHIFT;
+#else
+  uint16_t mspu_size = _SMU_MSPUDMEMREGIONSIZE_MSPURSIZE_DEFAULT;
+#endif
+#if defined(_SMU_MSPUDMEMREGIONSIZE_MSPURSIZE_MSPU_16KB) && (_SMU_MSPUDMEMREGIONSIZE_MSPURSIZE_MSPU_16KB == 0)
+  return (uint16_t)(1U << (4 + mspu_size)); // Convert the bitfield value to the actual size in KB (power of 2)
+#else
+  #error (sl_hal_system.c): MSPU bitfield is not supported.
+#endif
+#elif defined(_SMU_MSPUDMEMCTRL_SECTORSIZE_MASK)
+#if defined(SL_TRUSTZONE_SECURE)
+  uint16_t mspu_size = (SMU->MSPUDMEMCTRL & _SMU_MSPUDMEMCTRL_SECTORSIZE_MASK) >> _SMU_MSPUDMEMCTRL_SECTORSIZE_SHIFT;
+#else
+  uint16_t mspu_size = _SMU_MSPUDMEMCTRL_SECTORSIZE_DEFAULT;
+#endif
+#if defined(_SMU_MSPUDMEMCTRL_SECTORSIZE_MSPU_4KB) && (_SMU_MSPUDMEMCTRL_SECTORSIZE_MSPU_4KB == 0)
+  return (uint16_t)(1U << (2 + mspu_size)); // Convert the bitfield value to the actual size in KB (power of 2)
+#elif defined(_SMU_MSPUDMEMCTRL_SECTORSIZE_MSPU_16KB) && (_SMU_MSPUDMEMCTRL_SECTORSIZE_MSPU_16KB == 0)
+  return (uint16_t)(1U << (4 + mspu_size)); // Convert the bitfield value to the actual size in KB (power of 2)
+#else
+  #error (sl_hal_system.c): MSPU bitfield is not supported.
+#endif
+#elif defined(_IMU_MSPUSECTOR_DMEM_MASK)
+#if defined(SL_TRUSTZONE_SECURE)
+  uint16_t mspu_size = (IMU->MSPUSECTOR & _IMU_MSPUSECTOR_DMEM_MASK) >> _IMU_MSPUSECTOR_DMEM_SHIFT;
+#else
+  uint16_t mspu_size = _IMU_MSPUSECTOR_DMEM_DEFAULT;
+#endif
+#if defined(_IMU_MSPUSECTOR_DMEM_MSPU_4KB) && (_IMU_MSPUSECTOR_DMEM_MSPU_4KB == 0)
+  return (uint16_t)(1U << (2 + mspu_size)); // Convert the bitfield value to the actual size in KB (power of 2)
+#else
+  #error (sl_hal_system.c): MSPU bitfield is not supported.
+#endif
+#else
+  return 0;
+#endif
+}
+
+/***************************************************************************//**
  * Get the ITCM Base Address.
  ******************************************************************************/
 uint32_t sl_hal_system_get_itcm_base_address(void)
@@ -834,6 +975,27 @@ uint16_t sl_hal_system_get_itcm_size(void)
 }
 
 /***************************************************************************//**
+ * Get the MSPU size for ITCM (in KB).
+ ******************************************************************************/
+uint16_t sl_hal_system_get_itcm_mspu_size(void)
+{
+#if defined(_IMU_MSPUSECTOR_CPUTCM_MASK)
+#if defined(SL_TRUSTZONE_SECURE)
+  uint16_t mspu_size = (IMU->MSPUSECTOR & _IMU_MSPUSECTOR_CPUTCM_MASK) >> _IMU_MSPUSECTOR_CPUTCM_SHIFT;
+#else
+  uint16_t mspu_size = _IMU_MSPUSECTOR_CPUTCM_DEFAULT;
+#endif
+#if defined(_IMU_MSPUSECTOR_CPUTCM_MSPU_4KB) && (_IMU_MSPUSECTOR_CPUTCM_MSPU_4KB == 0)
+  return (uint16_t)(1U << (2 + mspu_size)); // Convert the bitfield value to the actual size in KB (power of 2)
+#else
+  #error (sl_hal_system.c): MSPU bitfield is not supported.
+#endif
+#else
+  return 0;
+#endif
+}
+
+/***************************************************************************//**
  * Get the DTCM Base Address.
  ******************************************************************************/
 uint32_t sl_hal_system_get_dtcm_base_address(void)
@@ -858,6 +1020,19 @@ uint16_t sl_hal_system_get_dtcm_size(void)
 }
 
 /***************************************************************************//**
+ * Get the MSPU size for DTCM (in KB).
+ ******************************************************************************/
+uint16_t sl_hal_system_get_dtcm_mspu_size(void)
+{
+#if defined(_IMU_MSPUSECTOR_CPUTCM_MASK)
+  // DTCM and ITCM share the same MSPU configuration.
+  return sl_hal_system_get_itcm_mspu_size();
+#else
+  return 0;
+#endif
+}
+
+/***************************************************************************//**
  * Get the PSRAM Base Address.
  ******************************************************************************/
 uint32_t sl_hal_system_get_psram_base_address(void)
@@ -876,6 +1051,38 @@ uint16_t sl_hal_system_get_psram_size(void)
 {
 #if defined(PSRAM_BASE)
   return (uint16_t)(PSRAM_MAX_SIZE / 1024U);
+#else
+  return 0;
+#endif
+}
+
+/***************************************************************************//**
+ * Get the MSPU size for PSRAM (in KB).
+ ******************************************************************************/
+uint16_t sl_hal_system_get_psram_mspu_size(void)
+{
+#if defined(_SMU_MSPUOSPI1CTRL_SECTORSIZE_MASK)
+#if defined(SL_TRUSTZONE_SECURE)
+  uint16_t mspu_size = (SMU->MSPUOSPI1CTRL & _SMU_MSPUOSPI1CTRL_SECTORSIZE_MASK) >> _SMU_MSPUOSPI1CTRL_SECTORSIZE_SHIFT;
+#else
+  uint16_t mspu_size = _SMU_MSPUOSPI1CTRL_SECTORSIZE_DEFAULT;
+#endif
+#if defined(_SMU_MSPUOSPI1CTRL_SECTORSIZE_MSPU_16KB) && (_SMU_MSPUOSPI1CTRL_SECTORSIZE_MSPU_16KB == 0)
+  return (uint16_t)(1U << (4 + mspu_size)); // Convert the bitfield value to the actual size in KB (power of 2)
+#else
+  #error (sl_hal_system.c): MSPU bitfield is not supported.
+#endif
+#elif defined(_IMU_MSPUSECTOR_OSPI1_MASK)
+#if defined(SL_TRUSTZONE_SECURE)
+  uint16_t mspu_size = (IMU->MSPUSECTOR & _IMU_MSPUSECTOR_OSPI1_MASK) >> _IMU_MSPUSECTOR_OSPI1_SHIFT;
+#else
+  uint16_t mspu_size = _IMU_MSPUSECTOR_OSPI1_DEFAULT;
+#endif
+#if defined(_IMU_MSPUSECTOR_OSPI1_MSPU_4KB) && (_IMU_MSPUSECTOR_OSPI1_MSPU_4KB == 0)
+  return (uint16_t)(1U << (2 + mspu_size)); // Convert the bitfield value to the actual size in KB (power of 2)
+#else
+  #error (sl_hal_system.c): MSPU bitfield is not supported.
+#endif
 #else
   return 0;
 #endif
@@ -918,6 +1125,56 @@ uint32_t sl_hal_system_get_flash_page_size(void)
   // Defined in linker script for external flash provided by customers.
   extern uint32_t __flash_page_size__;
   return (uintptr_t)&__flash_page_size__;
+#endif
+}
+
+/***************************************************************************//**
+ * Get the MSPU size for FLASH (in KB).
+ ******************************************************************************/
+uint16_t sl_hal_system_get_flash_mspu_size(void)
+{
+#if defined(SL_TZ_NON_SECURE_EXECUTION)
+  // Get the MSPU size from the linker script.
+  extern uint32_t __mspu_region_size__;
+  uint32_t mspu_size = (uint32_t)&__mspu_region_size__;
+  return (uint16_t)(mspu_size / 1024U);
+#elif defined(_SMU_MSPUNVMREGIONSIZE_MSPURSIZE_MASK)
+#if defined(SL_TRUSTZONE_SECURE)
+  uint16_t mspu_size = (SMU->MSPUNVMREGIONSIZE & _SMU_MSPUNVMREGIONSIZE_MSPURSIZE_MASK) >> _SMU_MSPUNVMREGIONSIZE_MSPURSIZE_SHIFT;
+#else
+  uint16_t mspu_size = _SMU_MSPUNVMREGIONSIZE_MSPURSIZE_DEFAULT;
+#endif
+#if defined(_SMU_MSPUNVMREGIONSIZE_MSPURSIZE_MSPU_16KB) && (_SMU_MSPUNVMREGIONSIZE_MSPURSIZE_MSPU_16KB == 0)
+  return (uint16_t)(1U << (4 + mspu_size)); // Convert the bitfield value to the actual size in KB (power of 2)
+#else
+  #error (sl_hal_system.c): MSPU bitfield is not supported.
+#endif
+#elif defined(_SMU_MSPUOSPI0CTRL_SECTORSIZE_MASK)
+#if defined(SL_TRUSTZONE_SECURE)
+  uint16_t mspu_size = (SMU->MSPUOSPI0CTRL & _SMU_MSPUOSPI0CTRL_SECTORSIZE_MASK) >> _SMU_MSPUOSPI0CTRL_SECTORSIZE_SHIFT;
+#else
+  uint16_t mspu_size = _SMU_MSPUOSPI0CTRL_SECTORSIZE_DEFAULT;
+#endif
+#if defined(_SMU_MSPUOSPI0CTRL_SECTORSIZE_MSPU_4KB) && (_SMU_MSPUOSPI0CTRL_SECTORSIZE_MSPU_4KB == 0)
+  return (uint16_t)(1U << (2 + mspu_size)); // Convert the bitfield value to the actual size in KB (power of 2)
+#elif defined(_SMU_MSPUOSPI0CTRL_SECTORSIZE_MSPU_16KB) && (_SMU_MSPUOSPI0CTRL_SECTORSIZE_MSPU_16KB == 0)
+  return (uint16_t)(1U << (4 + mspu_size)); // Convert the bitfield value to the actual size in KB (power of 2)
+#else
+  #error (sl_hal_system.c): MSPU bitfield is not supported.
+#endif
+#elif defined(_IMU_MSPUSECTOR_OSPI0_MASK)
+#if defined(SL_TRUSTZONE_SECURE)
+  uint16_t mspu_size = (IMU->MSPUSECTOR & _IMU_MSPUSECTOR_OSPI0_MASK) >> _IMU_MSPUSECTOR_OSPI0_SHIFT;
+#else
+  uint16_t mspu_size = _IMU_MSPUSECTOR_OSPI0_DEFAULT;
+#endif
+#if defined(_IMU_MSPUSECTOR_OSPI0_MSPU_4KB) && (_IMU_MSPUSECTOR_OSPI0_MSPU_4KB == 0)
+  return (uint16_t)(1U << (2 + mspu_size)); // Convert the bitfield value to the actual size in KB (power of 2)
+#else
+  #error (sl_hal_system.c): MSPU bitfield is not supported.
+#endif
+#else
+  return 0;
 #endif
 }
 
@@ -994,6 +1251,8 @@ void sl_hal_system_get_temperature_info(sl_hal_system_devinfo_temperature_t *inf
 #else
   info->emu_temp_room = 0;
 #endif
+#elif defined(_SILICON_LABS_32B_SERIES_3) && defined(SLI_SE_FIRMWARE_UNAVAILABLE)
+  *info = SL_HAL_SYSTEM_DEVINFO_TEMPERATURE_RESET_VALUES;
 #elif defined(_SILICON_LABS_32B_SERIES_3)
   sl_status_t status;
   sl_se_command_context_t se_command_ctx;
@@ -1003,6 +1262,8 @@ void sl_hal_system_get_temperature_info(sl_hal_system_devinfo_temperature_t *inf
   // Initialize command context.
   status = sl_se_init_command_context(&se_command_ctx);
   if (status != SL_STATUS_OK) {
+    SL_PRINT_STRING_ERROR("SYSTEM: SE init failed (temperature info), status=0x%08lx\r\n",
+                          (unsigned long)status);
     *info = SL_HAL_SYSTEM_DEVINFO_TEMPERATURE_RESET_VALUES;
     return;
   }
@@ -1010,6 +1271,8 @@ void sl_hal_system_get_temperature_info(sl_hal_system_devinfo_temperature_t *inf
   // Send the SE command to retrieve the temperature information from the DEVINFO OTP section.
   status = sli_se_device_data_read_word(&se_command_ctx, otp_section_id, offset, (uint32_t*)info);
   if (status != SL_STATUS_OK) {
+    SL_PRINT_STRING_ERROR("SYSTEM: OTP read failed (temperature info), status=0x%08lx\r\n",
+                          (unsigned long)status);
     *info = SL_HAL_SYSTEM_DEVINFO_TEMPERATURE_RESET_VALUES;
     return;
   }
@@ -1036,20 +1299,23 @@ void sl_hal_system_fpu_set_access_mode(sl_hal_system_fpu_access_t access_mode)
  ******************************************************************************/
 void sl_hal_system_get_adc_calibration_info(sl_hal_system_devinfo_adc_t *info)
 {
-#if defined(HAL_SYSTEM_CALIBRATION_SUPPORT)
+#if defined(HAL_SYSTEM_CALIBRATION_SUPPORT) \
+  && (defined(DEVINFO_GP_ADC0CAL0_OFFSET) || defined(DEVINFO_GP_ADC0CALDATA_OFFSET))
   sl_status_t status;
   sl_se_command_context_t se_command_ctx;
   sli_se_device_data_t otp_section_id = (sli_se_device_data_t)(SLI_SE_DEVICE_DATA_DI0 + DEVINFO_GP_FRAGMENT_INDEX);
-  #if defined (DEVINFO_GP_ADC0CAL0_OFFSET)
+  #if defined(DEVINFO_GP_ADC0CAL0_OFFSET)
   uint32_t offset = DEVINFO_GP_ADC0CAL0_OFFSET;
   #else
   uint32_t offset = DEVINFO_GP_ADC0CALDATA_OFFSET;
   #endif
-  EFM_ASSERT(info != NULL);
+  SL_LOG_DEBUG_ASSERT(info != NULL);
 
   // Initialize command context.
   status = sl_se_init_command_context(&se_command_ctx);
   if (status != SL_STATUS_OK) {
+    SL_PRINT_STRING_ERROR("SYSTEM: SE init failed (ADC info), status=0x%08lx\r\n",
+                          (unsigned long)status);
     *info = SL_HAL_SYSTEM_DEVINFO_ADC_RESET_VALUES;
     return;
   }
@@ -1061,11 +1327,60 @@ void sl_hal_system_get_adc_calibration_info(sl_hal_system_devinfo_adc_t *info)
                                          sizeof(sl_hal_system_devinfo_adc_t),
                                          info);
   if (status != SL_STATUS_OK) {
+    SL_PRINT_STRING_ERROR("SYSTEM: OTP read failed (ADC info), status=0x%08lx\r\n",
+                          (unsigned long)status);
     *info = SL_HAL_SYSTEM_DEVINFO_ADC_RESET_VALUES;
     return;
   }
 #else
   *info = SL_HAL_SYSTEM_DEVINFO_ADC_RESET_VALUES;
+#endif
+}
+
+/***************************************************************************//**
+ * Get the OPA factory trim words from DEVINFO.
+ ******************************************************************************/
+void sl_hal_system_get_opa_calibration_info(sl_hal_system_devinfo_opa_block_t *info)
+{
+#if defined(HAL_SYSTEM_CALIBRATION_SUPPORT) \
+  && defined(DEVINFO_GP_OPA0TRIM0_OFFSET)
+  sl_status_t status;
+  sl_se_command_context_t se_command_ctx;
+  sli_se_device_data_t otp_section_id = (sli_se_device_data_t)(SLI_SE_DEVICE_DATA_DI0 + DEVINFO_GP_FRAGMENT_INDEX);
+
+  SL_LOG_DEBUG_ASSERT(info != NULL);
+
+  // Initialize command context.
+  status = sl_se_init_command_context(&se_command_ctx);
+  if (status != SL_STATUS_OK) {
+    *info = SL_HAL_SYSTEM_DEVINFO_OPA_RESET_VALUES;
+    return;
+  }
+
+  *info = SL_HAL_SYSTEM_DEVINFO_OPA_RESET_VALUES;
+
+  // Send the SE command to retrieve the OPA calibration from the DEVINFO OTP section.
+  status = sli_se_device_data_read_chunk(&se_command_ctx,
+                                         otp_section_id,
+                                         DEVINFO_GP_OPA0TRIM0_OFFSET,
+                                         sizeof(sl_hal_system_devinfo_opa_t),
+                                         &info->opa0);
+  if (status != SL_STATUS_OK) {
+    info->opa0 = SL_HAL_SYSTEM_DEVINFO_OPA_RESET_VALUES.opa0;
+  }
+#if defined(DEVINFO_GP_OPA1TRIM0_OFFSET)
+  // Send the SE command to retrieve the OPA calibration from the DEVINFO OTP section.
+  status = sli_se_device_data_read_chunk(&se_command_ctx,
+                                         otp_section_id,
+                                         DEVINFO_GP_OPA1TRIM0_OFFSET,
+                                         sizeof(sl_hal_system_devinfo_opa_t),
+                                         &info->opa1);
+  if (status != SL_STATUS_OK) {
+    info->opa1 = SL_HAL_SYSTEM_DEVINFO_OPA_RESET_VALUES.opa1;
+  }
+#endif
+#else
+  *info = SL_HAL_SYSTEM_DEVINFO_OPA_RESET_VALUES;
 #endif
 }
 

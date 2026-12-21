@@ -169,6 +169,14 @@ sli_zigbee_event_t gp_transmit_complete_event = { {
 #define GP_RX_OFFSET_USEC 20500
 #endif
 
+// NCP may not pull in ZCL GPDF enums from zap-type.h; GP Basic command IDs.
+#ifndef SL_ZIGBEE_ZCL_GP_GPDF_CHANNEL_REQUEST
+#define SL_ZIGBEE_ZCL_GP_GPDF_CHANNEL_REQUEST 0xE3
+#endif
+#ifndef SL_ZIGBEE_ZCL_GP_GPDF_COMMISSIONING
+#define SL_ZIGBEE_ZCL_GP_GPDF_COMMISSIONING   0xE0
+#endif
+
 //--------------------------------
 // Extern and forward declarations
 
@@ -512,12 +520,40 @@ static void appGpScheduleOutgoingGpdf(sl_zigbee_zigbee_packet_type_t packetType,
   //              FC(2) | Seq(1) | DstPan(2) | DstAddr(2) || FC(1) | ExtFC(0/1) | SrcId(0/4) | SecFc(0/4) | MIC(0/4) | <------GPDF(1/n)------>
   //              FC    : ExtFC Present(b7)=1| AC(b6)=0| Protocol Ver(b5-b2)=3 GP frames| Frame Type(b1-b0) = 0
   //              ExtFC :  rxAfteTX (b6) = 1 |  AppId(b2-b0) = 0
+  // Maint frame AC=0: same NWK FC (0x0D) is used by Channel Request and Channel Config.
+  // Only Channel Request may pull a queued Channel Configuration (SrcID 0).
+  bool isMaintenanceAcOff = ((packetData[7] & 0xC3) == 0x01);
+  // Data frame AC=0 with ExtFC and RxAfterTx: Commissioning Reply / other bidir responses.
+  bool isDataRxAfterTx = (((packetData[7] & 0xC3) == 0x80)
+                          && ((packetData[8] & 0xC0) == 0x40));
+
   if (packetType == SL_ZIGBEE_ZIGBEE_PACKET_TYPE_RAW_MAC
       && size_p > 9 // minimum
       && ((packetData[7] & 0x3C) == 0x0C)            // FC : GP Frames has Protocol Version = 3 ?
-      && (((packetData[7] & 0xC3) == 0x01)           // FC : ExtFC(b7) = 0 | AC(b6) = 0 | Frame type(b1-b0) = 1 = Maint, Frame
-          || (((packetData[7] & 0xC3) == 0x80)     // FC : ExtFC(b7) = 1 | AC(b6) = 0 | Frame type(b1-b0) = 0 = Data frame
-              && ((packetData[8] & 0xC0) == 0x40)))) { // ExtFC :  Direction(b7) = 0 | rxAfteTX (b6) = 1
+      && (isMaintenanceAcOff || isDataRxAfterTx)) {
+    // Maintenance GPDF has no ExtFC/SrcID; command ID is immediately after NWK FC.
+    // Skip scheduling for non-Channel-Request maint frames (e.g. Channel Config 0xF3).
+    if (isMaintenanceAcOff) {
+      if (packetData[8] != SL_ZIGBEE_ZCL_GP_GPDF_CHANNEL_REQUEST) {
+        return;
+      }
+    }
+
+    // Data GPDF with RxAfterTx: only Commissioning (0xE0) may pull a queued Commissioning Reply.
+    // (Test 4.4.1.7 step 5: reply only after Commissioning with AC=0 and RxAfterTx=1.)
+    if (isDataRxAfterTx) {
+      // After ExtFC: SrcID (4); then Security Frame Counter if SecLevel >= 1.
+      uint8_t cmdOffset = 13; // SrcID@9..12
+      if (((packetData[8] >> 3) & 0x03) >= 1) {
+        cmdOffset += 4;
+      }
+      // Last 3 bytes are MAC timestamp; need room for the command ID.
+      if (cmdOffset >= (uint8_t)(size_p - 3)
+          || packetData[cmdOffset] != SL_ZIGBEE_ZCL_GP_GPDF_COMMISSIONING) {
+        return;
+      }
+    }
+
     // The last 3 bytes of packetData contain the MAC time stamp
     const uint32_t macTimeStamp = ((uint32_t)packetData[size_p - 3] << 16)
                                   + ((uint32_t)packetData[size_p - 2] << 8)

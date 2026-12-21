@@ -125,7 +125,12 @@ typedef void (*nsfunc)(void) __attribute__((cmse_nonsecure_call));
 #if defined(MBEDTLS_PSA_CRYPTO_STORAGE_C) && defined(SLI_PSA_ITS_ENCRYPTED)
 // The oldest supported HSE/VSE firmware versions
   #if (_SILICON_LABS_32B_SERIES_2_CONFIG >= 3)
-    #define OLDEST_SUPPORTED_SE_FW_VERSION (0x00020201)  // v2.2.1
+    #if (_SILICON_LABS_32B_SERIES_2_CONFIG >= 14)
+      // For new devices, SE FW releases will begin with version 0.0.x, and will transition to the 2.2.x release line at a later stage
+      #define OLDEST_SUPPORTED_SE_FW_VERSION (0x00000001)  // v0.0.1
+    #else
+      #define OLDEST_SUPPORTED_SE_FW_VERSION (0x00020201)  // v2.2.1
+    #endif
   #else
     #define OLDEST_SUPPORTED_SE_FW_VERSION (0x0001020e)  // v1.2.14
   #endif

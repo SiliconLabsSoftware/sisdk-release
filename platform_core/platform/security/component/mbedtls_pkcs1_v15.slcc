@@ -14,8 +14,11 @@ requires:
 - name: mbedtls_rsa
 
 template_contribution:
-- name: mbedtls_config
+- name: psa_crypto_builtin_config
   value: MBEDTLS_PKCS1_V15
+documentation:
+  # Builtin PKCS#1 v1.5 (mbedtls/private/rsa.h)
+  url: https://github.com/Mbed-TLS/TF-PSA-Crypto/blob/v1.1.1/drivers/builtin/include/mbedtls/private/rsa.h
 metadata:
   sbom:
     reference: mbedtls_sbom

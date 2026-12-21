@@ -19,9 +19,16 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdbool.h>
 
-#include <psa/crypto_types.h>
-#include <psa/crypto_values.h>
+#include <psa/crypto.h>
+
+#if defined(SL_TRUSTZONE_SECURE)
+#include "interface/include/psa/internal_trusted_storage.h"
+#else
+#include "psa_crypto_its.h"
+#endif
+
 
 #ifdef __cplusplus
 extern "C" {
@@ -45,6 +52,37 @@ extern "C" {
 
 psa_status_t sli_psa_its_change_key_id(mbedtls_svc_key_id_t old_id,
                                        mbedtls_svc_key_id_t new_id);
+
+#if defined(TFM_CONFIG_SL_SECURE_LIBRARY)
+#include <nvm3.h>
+/**
+ * \brief Report whether an NVM3 object key is reserved for PSA ITS storage.
+ *
+ * \details The generic NVM3 TrustZone service is callable from the non-secure
+ *          domain. It must reject NS access (read/write/delete/...) to keys in
+ *          the PSA ITS reserved range, otherwise NS can bypass the
+ *          SECURE_ACCESSIBLE access control that is enforced at the ITS UID
+ *          level. \p key is an nvm3_ObjectKey_t (uint32_t).
+ *
+ * \retval  true   The key is within the PSA ITS reserved NVM3 range.
+ * \retval  false  The key is outside the reserved range.
+ */
+bool sli_psa_its_nvm3_object_key_is_reserved(nvm3_ObjectKey_t key);
+/**
+ * \brief Report whether an NVM3 object key range (partial) is reserved for PSA ITS storage.
+ *
+ * \details The generic NVM3 TrustZone service is callable from the non-secure
+ *          domain. It must reject NS access (read/write/delete/...) to keys in
+ *          the PSA ITS reserved range, otherwise NS can bypass the
+ *          SECURE_ACCESSIBLE access control that is enforced at the ITS UID
+ *          level. \p key is an nvm3_ObjectKey_t (uint32_t).
+ *
+ * \retval  true   The key range is within the PSA ITS reserved NVM3 range.
+ * \retval  false  The key range is outside the reserved range.
+ */
+ bool sli_psa_its_nvm3_object_key_range_is_reserved(nvm3_ObjectKey_t key_start,
+  nvm3_ObjectKey_t key_end);
+#endif // TFM_CONFIG_SL_SECURE_LIBRARY
 
 /**
  * \brief Check if the ITS encryption is enabled
@@ -146,6 +184,10 @@ psa_status_t sli_encrypt_its_file(sli_its_file_meta_v2_t *metadata,
 // in test mode, expose the init function
 void init_cache(void);
 bool cache_initialized(void);
+#endif
+
+#if defined(SLI_STATIC_TESTABLE) && defined(TFM_CONFIG_SL_SECURE_LIBRARY)
+bool object_lives_in_s(const void *object, size_t object_size);
 #endif
 
 #endif // SL_PSA_ITS_SUPPORT_V3_DRIVER

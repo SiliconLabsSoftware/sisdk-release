@@ -36,19 +36,16 @@
 #include "sl_memory_manager_config.h"
 #include "sl_memory_manager.h"
 #include "sli_memory_manager.h"
+#include "sli_memory_manager_log.h"
 #include "sli_memory_manager_retention_control.h"
 
-#include "sl_assert.h"
+#include "sl_log_helper.h"
 #include "sl_bit.h"
 #include "sl_common.h"
 #include "sl_core.h"
 
 #if defined(SL_COMPONENT_CATALOG_PRESENT)
 #include "sl_component_catalog.h"
-#endif
-
-#if defined(SL_CATALOG_MEMORY_PROFILER_PRESENT)
-#include "sli_memory_profiler.h"
 #endif
 
 /*******************************************************************************
@@ -94,9 +91,11 @@ sl_status_t sl_memory_release_block(sl_memory_reservation_t *handle)
   sli_block_metadata_t *free_st_list_head;
   sli_block_metadata_t *current_metadata;
   uint32_t reserved_block_offset;
+  bool merged_with_prev_free = false;
 
   // Verify that the handle isn't NULL.
   if (handle == NULL) {
+    SLI_MEMORY_MANAGER_LOG_ERROR("release_block() failed: handle=NULL");
     return SL_STATUS_NULL_POINTER;
   }
 
@@ -107,10 +106,6 @@ sl_status_t sl_memory_release_block(sl_memory_reservation_t *handle)
   free_lt_list_head = (sli_block_metadata_t *)heap->free_lt_list_head;
   free_st_list_head = (sli_block_metadata_t *)heap->free_st_list_head;
   current_metadata = (sli_block_metadata_t *)heap->base_addr;
-
-#if defined(SL_CATALOG_MEMORY_PROFILER_PRESENT)
-  sli_memory_profiler_track_free(sli_mm_heap_name, block_address);
-#endif
 
   CORE_DECLARE_IRQ_STATE;
   CORE_ENTER_ATOMIC();
@@ -142,6 +137,7 @@ sl_status_t sl_memory_release_block(sl_memory_reservation_t *handle)
     // |...|Metadata Free block|Data Free block|R1||
     if ((prev_block->block_in_use == 0) && (reserved_block_offset < SLI_BLOCK_RESERVATION_MIN_SIZE_DWORD)) {
       // New freed block's previous block is free, so merge both free blocks.
+      merged_with_prev_free = true;
       new_free_block = prev_block;
       prev_block = (prev_block == heap->base_addr)
                    ? NULL
@@ -166,6 +162,9 @@ sl_status_t sl_memory_release_block(sl_memory_reservation_t *handle)
     // Make sure there's no reserved block between the freed block and the next block.
     if ((next_block->block_in_use == 0) && (reserved_block_offset < SLI_BLOCK_RESERVATION_MIN_SIZE_DWORD)) {
       // New freed block's following block is free, so merge both free blocks.
+      SLI_MEMORY_DECREMENT_BANK_COUNTER(heap,
+                                        (uint8_t *)next_block,
+                                        ((uint8_t *)next_block + SLI_BLOCK_METADATA_SIZE_BYTE - 1));
       new_free_block_length += sli_block_len_dword_decode(next_block) + reserved_block_offset + SLI_BLOCK_METADATA_SIZE_DWORD;
       // Invalidate the next block metadata.
       sli_block_len_dword_encode(next_block, 0);
@@ -185,6 +184,12 @@ sl_status_t sl_memory_release_block(sl_memory_reservation_t *handle)
   // Update the new free metadata block accordingly.
   sli_memory_metadata_init(new_free_block);
   sli_block_len_dword_encode(new_free_block, new_free_block_length);
+
+  if (!merged_with_prev_free) {
+    SLI_MEMORY_INCREMENT_BANK_COUNTER(heap,
+                                      (uint8_t *)new_free_block,
+                                      ((uint8_t *)new_free_block + SLI_BLOCK_METADATA_SIZE_BYTE - 1));
+  }
 
   if (next_block != NULL) {
     sli_block_offset_next_dword_encode(new_free_block, ((uint64_t *)next_block - (uint64_t *)new_free_block));
@@ -234,6 +239,8 @@ sl_status_t sl_memory_release_block(sl_memory_reservation_t *handle)
   SEGGER_SYSVIEW_HeapFree((void *)SLI_SYSTEMVIEW_HEAP_ST_ID, block_address);
 #endif
 
+  SLI_MEMORY_MANAGER_LOG_INFO("release_block(): blk=%p", (uint32_t)block_address);
+
   return SL_STATUS_OK;
 }
 
@@ -261,6 +268,12 @@ sl_status_t sl_memory_reservation_add_retention(const sl_memory_reservation_t *h
 
   CORE_EXIT_ATOMIC();
 
+#if defined(SLI_MEMORY_MANAGER_ENABLE_SYSTEMVIEW)
+  SEGGER_SYSVIEW_RecordU32x2(SLI_SYSTEMVIEW_EVENT_ID_RESERVATION_ADD_RETENTION,
+                             (U32)(uintptr_t)handle->block_address,
+                             (U32)handle->block_size);
+#endif
+
   return SL_STATUS_OK;
 }
 
@@ -287,6 +300,12 @@ sl_status_t sl_memory_reservation_remove_retention(const sl_memory_reservation_t
                                     (uint8_t *)handle->block_address + handle->block_size - 1);
 
   CORE_EXIT_ATOMIC();
+
+#if defined(SLI_MEMORY_MANAGER_ENABLE_SYSTEMVIEW)
+  SEGGER_SYSVIEW_RecordU32x2(SLI_SYSTEMVIEW_EVENT_ID_RESERVATION_REMOVE_RETENTION,
+                             (U32)(uintptr_t)handle->block_address,
+                             (U32)handle->block_size);
+#endif
 
   return SL_STATUS_OK;
 }
@@ -323,15 +342,9 @@ sl_status_t sl_memory_reservation_handle_alloc(sl_memory_reservation_t **handle)
  ******************************************************************************/
 sl_status_t sl_memory_heap_reservation_handle_alloc(sl_memory_heap_t *heap, sl_memory_reservation_t **handle)
 {
-#if defined(SL_CATALOG_MEMORY_PROFILER_PRESENT)
-  void * volatile return_address = sli_memory_profiler_get_return_address();
-#endif
   sl_status_t status;
 
   status = sl_memory_heap_alloc(heap, sizeof(sl_memory_reservation_t), BLOCK_TYPE_LONG_TERM, (void**)handle);
-#if defined(SL_CATALOG_MEMORY_PROFILER_PRESENT)
-  sli_memory_profiler_track_ownership(SLI_INVALID_MEMORY_TRACKER_HANDLE, *handle, return_address);
-#endif
   if (status != SL_STATUS_OK) {
     return status;
   }
@@ -339,6 +352,8 @@ sl_status_t sl_memory_heap_reservation_handle_alloc(sl_memory_heap_t *heap, sl_m
   // Initialize handle data.
   (*handle)->block_address = NULL;
   (*handle)->block_size = 0;
+
+  SLI_MEMORY_MANAGER_LOG_DEBUG("reservation_handle_alloc(): addr=%p", (uint32_t)*handle);
 
   return status;
 }
@@ -350,10 +365,15 @@ sl_status_t sl_memory_reservation_handle_free(sl_memory_reservation_t *handle)
 {
   // Check that block has been released before freeing handle.
   if ((handle->block_size != 0) || (handle->block_address != NULL)) {
+    SLI_MEMORY_MANAGER_LOG_ERROR("reservation_handle_free() failed: block not released");
     return SL_STATUS_FAIL;
   }
 
-  return sl_memory_free((void *)handle);
+  sl_status_t status = sl_memory_free((void *)handle);
+  if (status == SL_STATUS_OK) {
+    SLI_MEMORY_MANAGER_LOG_DEBUG("reservation_handle_free(): handle=%p", (uint32_t)handle);
+  }
+  return status;
 }
 
 /***************************************************************************//**
@@ -377,17 +397,13 @@ sl_status_t sl_memory_heap_reserve_block(sl_memory_heap_t *heap,
                                          sl_memory_reservation_t *handle,
                                          void **block)
 {
-#if defined(SL_CATALOG_MEMORY_PROFILER_PRESENT)
-  void * volatile return_address = sli_memory_profiler_get_return_address();
-#endif
-
   // Check proper alignment characteristics.
-  EFM_ASSERT((align == SL_MEMORY_BLOCK_ALIGN_DEFAULT)
+  SL_LOG_DEBUG_ASSERT((align == SL_MEMORY_BLOCK_ALIGN_DEFAULT)
              || (SL_MATH_IS_PWR2(align)
                  && (align <= SL_MEMORY_BLOCK_ALIGN_512_BYTES)));
 
   // Make sure the heap handle isn't NULL.
-  EFM_ASSERT(heap != NULL);
+  SL_LOG_DEBUG_ASSERT(heap != NULL);
 
   sli_block_metadata_t *free_block_metadata = NULL;
   void *reserved_blk = NULL;
@@ -402,17 +418,20 @@ sl_status_t sl_memory_heap_reserve_block(sl_memory_heap_t *heap,
 
   // Verify that the handle pointer isn't NULL. See Note #1.
   if ((handle == NULL) || (block == NULL)) {
+    SLI_MEMORY_MANAGER_LOG_ERROR("heap_reserve_block() failed: handle or block=NULL");
     return SL_STATUS_NULL_POINTER;
   }
 
   // Check that the block does not exist yet.
   if ((handle->block_size != 0) || (handle->block_address != NULL)) {
+    SLI_MEMORY_MANAGER_LOG_ERROR("heap_reserve_block() failed: block exists");
     return SL_STATUS_FAIL;
   }
 
   *block = NULL; // No block reserved yet.
 
   if ((size == 0) || (size >= heap->size)) {
+    SLI_MEMORY_MANAGER_LOG_ERROR("heap_reserve_block() failed: invalid size=%u", (uint32_t)size);
     return SL_STATUS_INVALID_PARAMETER;
   }
 
@@ -435,9 +454,7 @@ sl_status_t sl_memory_heap_reserve_block(sl_memory_heap_t *heap,
 
   if ((free_block_metadata == NULL) || (size_adjusted == 0)) {
     CORE_EXIT_ATOMIC();
-#if defined(SL_CATALOG_MEMORY_PROFILER_PRESENT)
-    sli_memory_profiler_track_alloc_with_ownership(sli_mm_heap_name, NULL, size, return_address);
-#endif
+    SLI_MEMORY_MANAGER_LOG_ERROR("heap_reserve_block() failed: alloc size=%u", (uint32_t)size);
     return SL_STATUS_ALLOCATION_FAILED;
   }
 
@@ -497,6 +514,9 @@ sl_status_t sl_memory_heap_reserve_block(sl_memory_heap_t *heap,
       }
     }
 
+    SLI_MEMORY_DECREMENT_BANK_COUNTER(heap,
+                                      (uint8_t *)free_block_metadata,
+                                      (uint8_t *)free_block_metadata + SLI_BLOCK_METADATA_SIZE_BYTE - 1);
     SLI_MEMORY_STAT_HEAP_DECREASE(heap, SLI_BLOCK_METADATA_SIZE_BYTE);
 
     // Update head pointers accordingly.
@@ -516,17 +536,13 @@ sl_status_t sl_memory_heap_reserve_block(sl_memory_heap_t *heap,
 
   CORE_EXIT_ATOMIC();
 
-#if defined(SL_CATALOG_MEMORY_PROFILER_PRESENT)
-  sli_memory_profiler_track_alloc(sli_mm_heap_name, handle->block_address, size_real);
-  sli_memory_profiler_track_alloc_with_ownership(sli_mm_heap_reservation_name,
-                                                 handle->block_address,
-                                                 handle->block_size,
-                                                 return_address);
-#endif
-
 #if defined(SLI_MEMORY_MANAGER_ENABLE_SYSTEMVIEW)
   SEGGER_SYSVIEW_HeapAllocEx((void *)SLI_SYSTEMVIEW_HEAP_ST_ID, handle->block_address, size, SLI_SYSTEMVIEW_TAG_RESERVED_BLOCK);
 #endif
+
+  SLI_MEMORY_MANAGER_LOG_INFO("heap_reserve_block(): blk=%p size=%u",
+                              (uint32_t)handle->block_address,
+                              (uint32_t)size);
 
   return SL_STATUS_OK;
 }

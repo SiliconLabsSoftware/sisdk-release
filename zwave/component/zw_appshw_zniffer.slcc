@@ -5,6 +5,9 @@ description: >
   This SLC component provides support for Z-Wave Zniffer (beta) Application.
   The Z-Wave Zniffer Application provides functionality for capturing and analyzing Z-Wave network traffic and sends it
   through a Serial connection. The Z-Wave PTI appliction is supported in the PC Zniffer application out of the box.
+documentation:
+  docset: z-wave
+  document: zwave-api/zniffer
 package: zwave
 quality: production
 metadata:
@@ -23,6 +26,18 @@ include:
   - path: "Zniffer_hw.h"
 provides:
 - name: zw_appshw_zniffer
+template_contribution:
+- name: component_catalog
+  value: zw_appshw_zniffer
 requires:
 - name: zw_appshw
+- name: dma_manager
+- name: dma_manager_init
+- name: dma_manager_hal_ldma
+
+define:
+  # BRD4204A routes VCOM USART0 to PD02/PD03 (other Z-Wave boards use PA08/PA09).
+- name: ZW_BOARD_BRD4204A
+  condition: [brd4204a]
+
 root_path: zwave

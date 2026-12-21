@@ -185,7 +185,7 @@ psa_status_t sli_se_driver_cipher_encrypt(const psa_key_attributes_t *attributes
   }
 
   // Ephemeral contexts
-  sl_se_command_context_t cmd_ctx = { 0 };
+  sl_se_command_context_t cmd_ctx;
   sl_se_key_descriptor_t key_desc = { 0 };
 
   sl_status_t status = sl_se_init_command_context(&cmd_ctx);
@@ -660,7 +660,7 @@ psa_status_t sli_se_driver_cipher_decrypt(const psa_key_attributes_t *attributes
   }
 
   // Ephemeral contexts.
-  sl_se_command_context_t cmd_ctx = { 0 };
+  sl_se_command_context_t cmd_ctx;
   sl_se_key_descriptor_t key_desc = { 0 };
 
   sl_status_t status = sl_se_init_command_context(&cmd_ctx);
@@ -1267,7 +1267,7 @@ psa_status_t sli_se_driver_cipher_update(
   }
 
   // Ephemeral contexts
-  sl_se_command_context_t cmd_ctx = { 0 };
+  sl_se_command_context_t cmd_ctx;
 
   sl_status_t status = sl_se_init_command_context(&cmd_ctx);
   if (status != SL_STATUS_OK) {
@@ -1682,7 +1682,7 @@ psa_status_t sli_se_driver_cipher_finish(
     case PSA_ALG_CBC_PKCS7:
     {
       // Ephemeral contexts
-      sl_se_command_context_t cmd_ctx = { 0 };
+      sl_se_command_context_t cmd_ctx;
 
       sl_status_t status = sl_se_init_command_context(&cmd_ctx);
       if (status != SL_STATUS_OK) {

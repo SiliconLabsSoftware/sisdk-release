@@ -1,6 +1,6 @@
 import re
 
-supported_sdid = ['device_sdid_205','device_sdid_215', 'device_sdid_230']
+supported_sdid = ['device_sdid_205', 'device_sdid_215', 'device_sdid_230', 'device_sdid_250']
 
 def check_aox_config_support(provides):
     for sdid in supported_sdid:
@@ -86,9 +86,8 @@ def configure(project, hw, _):
             ('SW4000-SPDT-38-SX', ['ctl1']),
             ('SKY13575-639LF', ['ctl1', 'ctl2']),
             ('SKY13348-374LF', ['ctl1', 'ctl2']),
-            # Richwave SPDT used on BRD2610A (A05+) / BRD6360A; BOM may say RTC76001
-            ('RTC7608U', ['ctl1']),
             ('RTC76001', ['ctl1']),
+            ('RTC7608U', ['ctl1']),
         ]
 
         antenna_pins = {}

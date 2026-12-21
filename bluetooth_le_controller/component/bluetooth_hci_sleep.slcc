@@ -15,7 +15,7 @@ include:
 provides:
 - name: bluetooth_hci_sleep
 requires:
-- name: gpiointerrupt
+- name: gpio
 - name: power_manager
 - name: bluetooth_hci_transport
 template_contribution:
@@ -32,6 +32,9 @@ template_contribution:
     event: is_ok_to_sleep
     include: sl_btctrl_hci_sleep.h
     handler: sl_btctrl_hci_sleep_is_ok_to_sleep
+documentation:
+  docset: bluetooth
+  document: enabling-rcp-using-bt-hci/03-sleep-modes
 metadata:
   sbom:
     license: MSLA

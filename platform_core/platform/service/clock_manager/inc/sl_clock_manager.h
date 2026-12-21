@@ -88,6 +88,11 @@ extern "C" {
  *  signal to the leader. The "High Frequency Clock Ouput" section of your device
  *  reference manual also provides more details about this feature.
  *
+ *  The LFXO configuration has a \a SL_CLOCK_MANAGER_LFXO_TIMEOUT configuration to
+ *  specify the amount of cycles the LFXO waits to stabilize. The default value is
+ *  4096 cycles (around 125 ms). This value can be reduced depending on the crystal
+ *  used to reduce the startup time of the device.
+ *
  *  The first HFRCO module, whose output clock is called HFRCODPLL, can be connected to
  *  the DPLL module to have a better precision clock. When the DPLL is enabled through
  *  the configuration define \a SL_CLOCK_MANAGER_HFRCO_DPLL_EN, the DPLL settings
@@ -277,6 +282,12 @@ SL_ENUM(sl_clock_manager_export_clock_source_t) {
   SL_CLOCK_MANAGER_EXPORT_CLOCK_SOURCE_LFRCO,      ///< Export Clock Source LFRCO
   SL_CLOCK_MANAGER_EXPORT_CLOCK_SOURCE_ULFRCO,     ///< Export Clock Source ULFRCO
   SL_CLOCK_MANAGER_EXPORT_CLOCK_SOURCE_HCLK,       ///< Export Clock Source HCLK
+  SL_CLOCK_MANAGER_EXPORT_CLOCK_SOURCE_SOCPLL0,    ///< Export Clock Source SOCPLL0
+  SL_CLOCK_MANAGER_EXPORT_CLOCK_SOURCE_SOCPLL1,    ///< Export Clock Source SOCPLL1
+  SL_CLOCK_MANAGER_EXPORT_CLOCK_SOURCE_SOCPLL2,    ///< Export Clock Source SOCPLL2
+  SL_CLOCK_MANAGER_EXPORT_CLOCK_SOURCE_PERPLL0,    ///< Export Clock Source PERPLL0
+  SL_CLOCK_MANAGER_EXPORT_CLOCK_SOURCE_PERPLL1,    ///< Export Clock Source PERPLL1
+  SL_CLOCK_MANAGER_EXPORT_CLOCK_SOURCE_FSRCO40,    ///< Export Clock Source FSRCO40
 };
 
 /// Export clock output selection.
@@ -419,7 +430,12 @@ sl_status_t sl_clock_manager_is_bus_clock_enabled(sl_bus_clock_t module_bus_cloc
  *
  * @param[in] hfexp_divider       HFEXP clock divider (1 to 32).
  *                                Note: This parameter only affects the EXPCLK
- *                                      branch frequency.
+ *                                      branch frequency in Series 2 devices.
+ *                                      In Series 3 devices, this parameter will 
+ *                                      change the EXPCLK when the clock source is set to 
+ *                                      SL_CLOCK_MANAGER_EXPORT_CLOCK_SOURCE_HFEXPCLK.
+ *                                      Otherwise it will change the CLKOUTPRESC value.
+ *                                      CLKOUTPRESC is global to all export clock outputs.
  *
  * @param[in] port                GPIO port to output exported clock.
  *
@@ -538,6 +554,39 @@ sl_status_t slx_clock_manager_hfxo_get_ctune(uint32_t *ctune);
  *        HFXO's clock. Care and caution should be taken when using this API.
  ******************************************************************************/
 sl_status_t slx_clock_manager_hfxo_calibrate_ctune(uint32_t ctune);
+
+/***************************************************************************//**
+ * Starts an HFXO startup time measurement.
+ *
+ * @return  Status code.
+ *          SL_STATUS_OK if the measurement was started.
+ *          SL_STATUS_INVALID_STATE if a measurement is already active.
+ *          SL_STATUS_NOT_AVAILABLE if the measurement is not enabled.
+ *          SL_STATUS_NOT_SUPPORTED if the measurement is not supported.
+ *
+ * @note This function only arms the measurement and returns. It can be called
+ *       while HFXO is running; the start-ups are measured as HFXO stops and
+ *       restarts afterwards.
+ *
+ * @note This function is not intended to be called from an interrupt handler.
+ ******************************************************************************/
+sl_status_t slx_clock_manager_start_hfxo_startup_time_measurement(void);
+
+/***************************************************************************//**
+ * Stops the active HFXO startup time measurement.
+ *
+ * @return  Status code.
+ *          SL_STATUS_OK if the measurement was stopped.
+ *          SL_STATUS_INVALID_STATE if no measurement is active.
+ *          SL_STATUS_NOT_AVAILABLE if the measurement is not enabled.
+ *          SL_STATUS_NOT_SUPPORTED if the measurement is not supported.
+ *
+ * @note The stopped measurement is discarded, even if it just completed. The
+ *       last startup time obtained before it remains in use.
+ *
+ * @note This function is not intended to be called from an interrupt handler.
+ ******************************************************************************/
+sl_status_t slx_clock_manager_stop_hfxo_startup_time_measurement(void);
 
 /***************************************************************************//**
  * Sets the LFXO frequency tuning control.

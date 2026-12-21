@@ -1,0 +1,4613 @@
+diff --git a/etc/cmake/options.cmake b/etc/cmake/options.cmake
+index d2fb1f9f51b3be9a2f65653a0f4f215c0e90789d..5186e884d7d4206314db1e8e07c52b0b1101fc80 100644
+--- a/etc/cmake/options.cmake
++++ b/etc/cmake/options.cmake
+@@ -236,6 +236,7 @@ ot_option(OT_MLR OPENTHREAD_CONFIG_MLR_ENABLE "Multicast Listener Registration (
+ ot_option(OT_MULTIPAN_RCP OPENTHREAD_CONFIG_MULTIPAN_RCP_ENABLE "enable multi-PAN RCP")
+ ot_option(OT_MULTIPLE_INSTANCE OPENTHREAD_CONFIG_MULTIPLE_INSTANCE_ENABLE "multiple instances")
+ ot_option(OT_NAT64_BORDER_ROUTING OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE "border routing NAT64")
++ot_option(OT_NAT64_FAVORED_PREFIX_NOTIFICATION OPENTHREAD_CONFIG_NAT64_FAVORED_PREFIX_NOTIFICATION_ENABLE "NAT64 favored prefix change notification")
+ ot_option(OT_NAT64_TRANSLATOR OPENTHREAD_CONFIG_NAT64_TRANSLATOR_ENABLE "NAT64 translator support")
+ ot_option(OT_NEIGHBOR_DISCOVERY_AGENT OPENTHREAD_CONFIG_NEIGHBOR_DISCOVERY_AGENT_ENABLE "neighbor discovery agent")
+ ot_option(OT_NETDATA_PUBLISHER OPENTHREAD_CONFIG_NETDATA_PUBLISHER_ENABLE "Network Data publisher")
+@@ -367,7 +368,9 @@ ot_int_option(OT_VENDOR_OUI OPENTHREAD_CONFIG_NET_DIAG_VENDOR_OUI "set the vendo
+ # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+ 
+ if(NOT OT_EXTERNAL_MBEDTLS)
+-    set(OT_MBEDTLS mbedtls mbedcrypto)
++    # Mbed TLS 4.x: TLS (mbedtls) + X.509 (mbedx509) + TF-PSA-Crypto (tfpsacrypto).
++    # Historical name mbedcrypto maps to tfpsacrypto.
++    set(OT_MBEDTLS mbedtls mbedx509 tfpsacrypto)
+     target_compile_definitions(ot-config INTERFACE "OPENTHREAD_CONFIG_ENABLE_BUILTIN_MBEDTLS=1")
+ else()
+     set(OT_MBEDTLS ${OT_EXTERNAL_MBEDTLS})
+diff --git a/include/openthread/platform/border_routing.h b/include/openthread/platform/border_routing.h
+index 018b186e8e233369647d3acf99b13fa151b7cc89..4dbd9e18020a410aa38799bd2b80dbd0784ca3f5 100644
+--- a/include/openthread/platform/border_routing.h
++++ b/include/openthread/platform/border_routing.h
+@@ -96,6 +96,18 @@ extern void otPlatBorderRoutingProcessIcmp6Ra(otInstance *aInstance, const uint8
+ extern void otPlatBorderRoutingProcessDhcp6PdPrefix(otInstance                            *aInstance,
+                                                     const otBorderRoutingPrefixTableEntry *aPrefixInfo);
+ 
++/**
++ * Notifies the platform that the favored NAT64 prefix changed.
++ *
++ * This platform function is optional.
++ *
++ * Requires `OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE` and
++ * `OPENTHREAD_CONFIG_NAT64_FAVORED_PREFIX_NOTIFICATION_ENABLE`.
++ *
++ * @param[in] aInstance A pointer to an OpenThread instance.
++ */
++extern void otPlatBorderRoutingFavoredNat64PrefixChanged(otInstance *aInstance);
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/include/openthread/trel.h b/include/openthread/trel.h
+index e08fad368ebc5b4209d21c061a8e1d9fd3f2b3db..0cfa4abeba6d32454229245e9334870dea5cf4f5 100644
+--- a/include/openthread/trel.h
++++ b/include/openthread/trel.h
+@@ -189,6 +189,24 @@ void otTrelResetCounters(otInstance *aInstance);
+  */
+ uint16_t otTrelGetUdpPort(otInstance *aInstance);
+ 
++/**
++ * Callback function pointer to signal state changes to the TREL.
++ *
++ * This callback is invoked whenever TREL state or TREL UDP port gets changed.
++ *
++ * @param[in] aContext   A pointer to an arbitrary context (provided when callback is set).
++ */
++typedef void (*otTrelStateChangeCallback)(void *aContext);
++
++/**
++ * Sets the callback function to notify state changes of TREL.
++ *
++ * @param[in] aInstance    The OpenThread instance.
++ * @param[in] aCallback    The callback function pointer.
++ * @param[in] aContext     The arbitrary context to use with callback.
++ */
++void otTrelSetStateChangedCallback(otInstance *aInstance, otTrelStateChangeCallback aCallback, void *aContext);
++
+ /**
+  * @}
+  */
+diff --git a/script/bootstrap b/script/bootstrap
+index a6ded7c545402628ec5c6670a452ce5a00fc3909..20ee99d78a9b00b2260365149ce0f2986225ebc3 100755
+--- a/script/bootstrap
++++ b/script/bootstrap
+@@ -88,6 +88,11 @@ install_packages_apt()
+     sudo apt-get update
+     sudo DEBIAN_FRONTEND=noninteractive apt-get --no-install-recommends install -y g++ lsb-release cmake ninja-build shellcheck expect libgtest-dev libgmock-dev python3-pip python3-venv
+ 
++    # python3-jinja2 and python3-jsonschema are imported by Mbed TLS
++    # generate_driver_wrappers.py.
++    sudo apt-get --no-install-recommends install -y \
++        python3-jinja2 python3-jsonschema
++
+     echo 'Installing GNU Arm Embedded Toolchain...'
+     PLATFORM=$(lsb_release -is)
+     ARCH=$(arch)
+diff --git a/src/cli/cli_tcp.cpp b/src/cli/cli_tcp.cpp
+index 7c5dadba62802a20767d86724a893a1cd3599466..1fc448c1f43501f75a66c0688671d545caabb66a 100644
+--- a/src/cli/cli_tcp.cpp
++++ b/src/cli/cli_tcp.cpp
+@@ -48,9 +48,11 @@
+ 
+ #if OPENTHREAD_CONFIG_TLS_ENABLE
+ #include <mbedtls/debug.h>
+-#if (MBEDTLS_VERSION_NUMBER >= 0x03000000) && (MBEDTLS_VERSION_NUMBER < 0x04000000)
+-#include <mbedtls/ecjpake.h>
++#include <mbedtls/pk.h>
++#include <mbedtls/ssl.h>
+ #include "crypto/mbedtls.hpp"
++#if (MBEDTLS_VERSION_NUMBER < 0x04000000) && (MBEDTLS_VERSION_NUMBER >= 0x03000000)
++#include <mbedtls/ecjpake.h>
+ #endif
+ #endif
+ 
+@@ -265,6 +267,7 @@ exit:
+ #if OPENTHREAD_CONFIG_TLS_ENABLE
+         if (mUseTls)
+         {
++            mEcJpakePassword.Clear();
+             mbedtls_ssl_config_free(&mSslConfig);
+             mbedtls_ssl_free(&mSslContext);
+ 
+@@ -302,6 +305,7 @@ template <> otError TcpExample::Process<Cmd("deinit")>(Arg aArgs[])
+ #if OPENTHREAD_CONFIG_TLS_ENABLE
+     if (mUseTls)
+     {
++        mEcJpakePassword.Clear();
+         mbedtls_ssl_config_free(&mSslConfig);
+         mbedtls_ssl_free(&mSslContext);
+ 
+@@ -1207,11 +1211,10 @@ void TcpExample::PrepareTlsHandshake(void)
+         OutputLine("mbedtls_ssl_set_hostname returned %d", rv);
+     }
+ 
+-    rv = mbedtls_ssl_set_hs_ecjpake_password(&mSslContext, reinterpret_cast<const unsigned char *>(sEcjpakePassword),
+-                                             sEcjpakePasswordLength);
++    rv = mEcJpakePassword.Set(mSslContext, reinterpret_cast<const uint8_t *>(sEcjpakePassword), sEcjpakePasswordLength);
+     if (rv != 0)
+     {
+-        OutputLine("mbedtls_ssl_set_hs_ecjpake_password returned %d", rv);
++        OutputLine("EcJpakePassword::Set returned %d", rv);
+     }
+ 
+     mbedtls_ssl_set_bio(&mSslContext, &mEndpointAndCircularSendBuffer, otTcpMbedTlsSslSendCallback,
+diff --git a/src/cli/cli_tcp.hpp b/src/cli/cli_tcp.hpp
+index 5e5788aa6ef6a5e45ff0abb408a6d4852d2b731c..49c976e09c156371bcf63b7d9e11d7f6dc3c8bd7 100644
+--- a/src/cli/cli_tcp.hpp
++++ b/src/cli/cli_tcp.hpp
+@@ -55,6 +55,9 @@
+ #include "cli/cli_config.h"
+ #include "cli/cli_utils.hpp"
+ #include "common/time.hpp"
++#if OPENTHREAD_CONFIG_TLS_ENABLE
++#include "crypto/mbedtls.hpp"
++#endif
+ 
+ namespace ot {
+ namespace Cli {
+@@ -159,10 +162,11 @@ private:
+     otTcpEndpointAndCircularSendBuffer mEndpointAndCircularSendBuffer;
+ 
+ #if OPENTHREAD_CONFIG_TLS_ENABLE
+-    mbedtls_ssl_context mSslContext;
+-    mbedtls_ssl_config  mSslConfig;
+-    mbedtls_x509_crt    mSrvCert;
+-    mbedtls_pk_context  mPKey;
++    mbedtls_ssl_context     mSslContext;
++    mbedtls_ssl_config      mSslConfig;
++    mbedtls_x509_crt        mSrvCert;
++    mbedtls_pk_context      mPKey;
++    Crypto::EcJpakePassword mEcJpakePassword;
+ #if (MBEDTLS_VERSION_NUMBER < 0x04000000)
+     mbedtls_entropy_context mEntropy;
+ #endif
+diff --git a/src/core/api/trel_api.cpp b/src/core/api/trel_api.cpp
+index a70d696e4278703f1a4ee1f3fa9f68d373680aad..206fab90f47cff33e0c9a19a8fbb7f7e436dd0d0 100644
+--- a/src/core/api/trel_api.cpp
++++ b/src/core/api/trel_api.cpp
+@@ -82,4 +82,9 @@ void otTrelResetCounters(otInstance *aInstance) { AsCoreType(aInstance).Get<Trel
+ 
+ uint16_t otTrelGetUdpPort(otInstance *aInstance) { return AsCoreType(aInstance).Get<Trel::Interface>().GetUdpPort(); }
+ 
++void otTrelSetStateChangedCallback(otInstance *aInstance, otTrelStateChangeCallback aCallback, void *aContext)
++{
++    AsCoreType(aInstance).Get<Trel::Interface>().SetStateChangeCallback(aCallback, aContext);
++}
++
+ #endif // OPENTHREAD_CONFIG_RADIO_LINK_TREL_ENABLE
+diff --git a/src/core/border_router/routing_manager.cpp b/src/core/border_router/routing_manager.cpp
+index 4634840a3336d302ee6882ae8e29b480f4135e7c..a37be99b163e1463c3efe30a2f9b2a426134231b 100644
+--- a/src/core/border_router/routing_manager.cpp
++++ b/src/core/border_router/routing_manager.cpp
+@@ -2361,6 +2361,9 @@ RoutingManager::Nat64PrefixManager::Nat64PrefixManager(Instance &aInstance)
+     mPlatformPrefix.Clear();
+     mLocalPrefix.Clear();
+     mPublishedPrefix.Clear();
++#if OPENTHREAD_CONFIG_NAT64_FAVORED_PREFIX_NOTIFICATION_ENABLE
++    mNotifiedFavoredPrefix.Clear();
++#endif
+ }
+ 
+ void RoutingManager::Nat64PrefixManager::SetEnabled(bool aEnabled)
+@@ -2454,10 +2457,18 @@ void RoutingManager::Nat64PrefixManager::Evaluate(void)
+ 
+     VerifyOrExit(mEnabled);
+ 
+-    LogInfo("Evaluating NAT64 prefix");
+-
+     prefix = GetFavoredPrefix(preference);
+ 
++#if OPENTHREAD_CONFIG_NAT64_FAVORED_PREFIX_NOTIFICATION_ENABLE
++    if (prefix != mNotifiedFavoredPrefix)
++    {
++        mNotifiedFavoredPrefix = prefix;
++        otPlatBorderRoutingFavoredNat64PrefixChanged(&GetInstance());
++    }
++#endif
++
++    VerifyOrExit(prefix.IsValidNat64(), Unpublish());
++
+     error = Get<NetworkData::Leader>().FindPreferredNat64Prefix(netdataPrefixConfig);
+ 
+     // NAT64 prefix is expected to be published from this BR
+@@ -2504,6 +2515,20 @@ exit:
+     return;
+ }
+ 
++#if OPENTHREAD_CONFIG_NAT64_FAVORED_PREFIX_NOTIFICATION_ENABLE
++void RoutingManager::Nat64PrefixManager::NotifyFavoredPrefix(void)
++{
++    VerifyOrExit(Get<InfraIf>().IsInitialized());
++    VerifyOrExit(mEnabled);
++
++    mNotifiedFavoredPrefix.Clear();
++    Evaluate();
++
++exit:
++    return;
++}
++#endif
++
+ void RoutingManager::Nat64PrefixManager::Publish(const Ip6::Prefix &aPrefix, RoutePreference aPreference)
+ {
+     // Publishes the given prefix and preference in the Network Data
+@@ -3151,6 +3176,11 @@ extern "C" void otPlatBorderRoutingProcessDhcp6PdPrefix(otInstance
+ 
+ #endif // OPENTHREAD_CONFIG_BORDER_ROUTING_DHCP6_PD_ENABLE
+ 
++extern "C" OT_TOOL_WEAK void otPlatBorderRoutingFavoredNat64PrefixChanged(otInstance *aInstance)
++{
++    OT_UNUSED_VARIABLE(aInstance);
++}
++
+ } // namespace BorderRouter
+ 
+ } // namespace ot
+diff --git a/src/core/border_router/routing_manager.hpp b/src/core/border_router/routing_manager.hpp
+index 566220604a4ffcade77912120721f6c4810f4090..536f800fb519e32cf00c02e3a55c9f8a105fb346 100644
+--- a/src/core/border_router/routing_manager.hpp
++++ b/src/core/border_router/routing_manager.hpp
+@@ -408,6 +408,16 @@ public:
+      */
+     Error GetFavoredNat64Prefix(Ip6::Prefix &aPrefix, RoutePreference &aRoutePreference);
+ 
++#if OPENTHREAD_CONFIG_NAT64_FAVORED_PREFIX_NOTIFICATION_ENABLE
++    /**
++     * Sends the favored NAT64 prefix notification even if the prefix has not changed.
++     *
++     * Used when the host (re)binds the infrastructure interface so listeners (e.g. Tayga on otbr-agent) can sync
++     * after an agent-only restart without resetting the NCP.
++     */
++    void NotifyNat64FavoredPrefix(void) { mNat64PrefixManager.NotifyFavoredPrefix(); }
++#endif
++
+     /**
+     // Informs `RoutingManager` of a discovered NAT64 prefix from the platform.
+     //
+@@ -867,6 +877,9 @@ private:
+         void               HandlePlatformDiscoveredPrefix(const Ip6::Prefix &aPrefix);
+         void               HandleRxRaTrackerChanged(void);
+         void               HandleTimer(void);
++#if OPENTHREAD_CONFIG_NAT64_FAVORED_PREFIX_NOTIFICATION_ENABLE
++        void NotifyFavoredPrefix(void);
++#endif
+ 
+     private:
+         void Discover(void);
+@@ -881,7 +894,10 @@ private:
+         Ip6::Prefix     mLocalPrefix;         // The local prefix (from BR ULA prefix).
+         Ip6::Prefix     mPublishedPrefix;     // The prefix to publish in Net Data (empty or local or from infra-if).
+         RoutePreference mPublishedPreference; // The published prefix preference.
+-        Nat64Timer      mTimer;
++#if OPENTHREAD_CONFIG_NAT64_FAVORED_PREFIX_NOTIFICATION_ENABLE
++        Ip6::Prefix mNotifiedFavoredPrefix;
++#endif
++        Nat64Timer mTimer;
+     };
+ 
+ #endif // OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE
+diff --git a/src/core/config/nat64.h b/src/core/config/nat64.h
+index 76e4eb179bfd6cbadb8f24cb474e5e38c30c5ff0..1071a06f39b58ec71885cad0df7ddc50d88591f2 100644
+--- a/src/core/config/nat64.h
++++ b/src/core/config/nat64.h
+@@ -88,6 +88,18 @@
+ #define OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE 0
+ #endif
+ 
++/**
++ * @def OPENTHREAD_CONFIG_NAT64_FAVORED_PREFIX_NOTIFICATION_ENABLE
++ *
++ * Define to 1 to notify the platform when the favored NAT64 prefix changes (for example
++ * unsolicited Spinel `SPINEL_PROP_BORDER_ROUTER_NAT64_FAVORED_PREFIX` on NCP).
++ *
++ * Requires `OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE`.
++ */
++#ifndef OPENTHREAD_CONFIG_NAT64_FAVORED_PREFIX_NOTIFICATION_ENABLE
++#define OPENTHREAD_CONFIG_NAT64_FAVORED_PREFIX_NOTIFICATION_ENABLE 0
++#endif
++
+ /**
+  * @def OPENTHREAD_CONFIG_NAT64_PORT_TRANSLATION_ENABLE
+  *
+diff --git a/src/core/config/openthread-core-config-check.h b/src/core/config/openthread-core-config-check.h
+index f6d9d2f3789f78b1cea74264b66adb8ae5f5ec85..50a5f6e132679ae5ea494d109335347e7e44ab54 100644
+--- a/src/core/config/openthread-core-config-check.h
++++ b/src/core/config/openthread-core-config-check.h
+@@ -643,6 +643,11 @@
+ #error "OPENTHREAD_CONFIG_BORDER_ROUTING_NAT64_ENABLE was replaced by OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE"
+ #endif
+ 
++#if OPENTHREAD_CONFIG_NAT64_FAVORED_PREFIX_NOTIFICATION_ENABLE && !OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE
++#error \
++    "OPENTHREAD_CONFIG_NAT64_FAVORED_PREFIX_NOTIFICATION_ENABLE requires OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE"
++#endif
++
+ #ifdef OPENTHREAD_CONFIG_CHILD_SUPERVISION_ENABLE
+ #error "OPENTHREAD_CONFIG_CHILD_SUPERVISION_ENABLE is removed. The feature is now supported by default (on 1.3.0)"
+ #endif
+diff --git a/src/core/config/trel.h b/src/core/config/trel.h
+index 45b2b56a8c40b0996cc35dd20ad9a4e9cff88e22..9be3c2ed0acef441c906a6f8a268782104dc884f 100644
+--- a/src/core/config/trel.h
++++ b/src/core/config/trel.h
+@@ -56,6 +56,35 @@
+ #define OPENTHREAD_CONFIG_TREL_MANAGE_DNSSD_ENABLE 0
+ #endif
+ 
++/**
++ * @def OPENTHREAD_CONFIG_TREL_DELEGATE_INFRA_TO_HOST_ENABLE
++ *
++ * Define as 1 when TREL runs on a device without a local infrastructure interface and delegates
++ * infrastructure operations to the connected host.
++ *
++ * This applies to NCP (Network Co-Processor) builds where the full Thread stack runs on the
++ * co-processor and the infrastructure interface is provided by the host over Spinel.
++ */
++#ifndef OPENTHREAD_CONFIG_TREL_DELEGATE_INFRA_TO_HOST_ENABLE
++#define OPENTHREAD_CONFIG_TREL_DELEGATE_INFRA_TO_HOST_ENABLE 0
++#endif
++
++/**
++ * @def OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
++ *
++ * Define as 1 to enable extra handling for platform DNS-SD browse/remove races when discovering TREL peers:
++ * debouncing browse REMOVE events, resolve epoch tracking to ignore stale resolver callbacks, and soft refresh
++ * on re-discovery.
++ *
++ * Requires `OPENTHREAD_CONFIG_TREL_MANAGE_DNSSD_ENABLE`.
++ *
++ * Intended for NCP architectures where DNS-SD is proxied through a host (e.g., OTBR). Defaults to disabled so
++ * POSIX/RCP builds retain upstream discovery behavior.
++ */
++#ifndef OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
++#define OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE 0
++#endif
++
+ /**
+  * @def OPENTHREAD_CONFIG_TREL_USE_HEAP_ENABLE
+  *
+diff --git a/src/core/crypto/context_size.hpp b/src/core/crypto/context_size.hpp
+index 8d4afff7c52b98abe8ed07b7f08c5a9e2fc21cb6..39d251e58cbdbacc90eb2d19cb32d2c21dd03013 100644
+--- a/src/core/crypto/context_size.hpp
++++ b/src/core/crypto/context_size.hpp
+@@ -34,9 +34,17 @@
+ #include <openthread/crypto.h>
+ 
+ #if OPENTHREAD_CONFIG_CRYPTO_LIB == OPENTHREAD_CONFIG_CRYPTO_LIB_MBEDTLS
++#include <mbedtls/version.h>
++#if (MBEDTLS_VERSION_NUMBER >= 0x04000000)
++#define MBEDTLS_ALLOW_PRIVATE_ACCESS
++#include <mbedtls/md.h>
++#include <mbedtls/private/aes.h>
++#include <mbedtls/private/sha256.h>
++#else
+ #include <mbedtls/aes.h>
+ #include <mbedtls/md.h>
+ #include <mbedtls/sha256.h>
++#endif
+ #elif OPENTHREAD_CONFIG_CRYPTO_LIB == OPENTHREAD_CONFIG_CRYPTO_LIB_PSA
+ #include <psa/crypto.h>
+ #endif // OPENTHREAD_CONFIG_CRYPTO_LIB == OPENTHREAD_CONFIG_CRYPTO_LIB_MBEDTLS
+diff --git a/src/core/crypto/crypto_platform_mbedtls.cpp b/src/core/crypto/crypto_platform_mbedtls.cpp
+index e04d2066537c43555da87282ff6559e4a7ba056d..1a0c23ae2366b91dd31d8f37fccd86abf530ab07 100644
+--- a/src/core/crypto/crypto_platform_mbedtls.cpp
++++ b/src/core/crypto/crypto_platform_mbedtls.cpp
+@@ -36,6 +36,19 @@
+ 
+ #include <string.h>
+ 
++#include <mbedtls/version.h>
++
++#if (MBEDTLS_VERSION_NUMBER >= 0x04000000)
++// Soft-crypto primitives that remain legacy in OT; ECDSA uses PSA below.
++#define MBEDTLS_ALLOW_PRIVATE_ACCESS
++#include <mbedtls/md.h>
++#include <mbedtls/pk.h>
++#include <mbedtls/private/aes.h>
++#include <mbedtls/private/ccm.h>
++#include <mbedtls/private/cmac.h>
++#include <mbedtls/private/sha256.h>
++#include <psa/crypto.h>
++#else
+ #include <mbedtls/aes.h>
+ #include <mbedtls/ccm.h>
+ #include <mbedtls/cmac.h>
+@@ -45,7 +58,7 @@
+ #include <mbedtls/md.h>
+ #include <mbedtls/pk.h>
+ #include <mbedtls/sha256.h>
+-#include <mbedtls/version.h>
++#endif
+ 
+ #include <openthread/instance.h>
+ #include <openthread/platform/crypto.h>
+@@ -58,6 +71,7 @@
+ #include "common/new.hpp"
+ #include "crypto/ecdsa.hpp"
+ #include "crypto/hmac_sha256.hpp"
++#include "crypto/mbedtls.hpp"
+ #include "crypto/storage.hpp"
+ #include "instance/instance.hpp"
+ 
+@@ -73,21 +87,57 @@ using namespace Crypto;
+ #endif
+ 
+ #if OPENTHREAD_FTD || OPENTHREAD_MTD
++#if (MBEDTLS_VERSION_NUMBER < 0x04000000)
+ static mbedtls_ctr_drbg_context sCtrDrbgContext;
+ static mbedtls_entropy_context  sEntropyContext;
+ #ifndef OT_MBEDTLS_STRONG_DEFAULT_ENTROPY_PRESENT
+ static constexpr uint16_t kEntropyMinThreshold = 16;
+ #endif
+ #endif
++#endif
+ 
+ #if OPENTHREAD_CONFIG_HEAP_EXTERNAL_ENABLE
+ OT_TOOL_WEAK void *otPlatCryptoCAlloc(size_t aNum, size_t aSize) { return otPlatCAlloc(aNum, aSize); }
+ OT_TOOL_WEAK void  otPlatCryptoFree(void *aPtr) { otPlatFree(aPtr); }
+ #endif
+ 
++#if (MBEDTLS_VERSION_NUMBER >= 0x04000000) && defined(MBEDTLS_PSA_CRYPTO_EXTERNAL_RNG)
++extern "C" OT_TOOL_WEAK psa_status_t mbedtls_psa_external_get_random(mbedtls_psa_external_random_context_t *aContext,
++                                                                     uint8_t                               *aOutput,
++                                                                     size_t                                 aOutputSize,
++                                                                     size_t *aOutputLength)
++{
++    OT_UNUSED_VARIABLE(aContext);
++
++    size_t remaining = aOutputSize;
++    size_t offset    = 0;
++
++    while (remaining > 0)
++    {
++        uint16_t chunk = (remaining > UINT16_MAX) ? UINT16_MAX : static_cast<uint16_t>(remaining);
++
++        if (otPlatEntropyGet(aOutput + offset, chunk) != OT_ERROR_NONE)
++        {
++            return PSA_ERROR_INSUFFICIENT_ENTROPY;
++        }
++
++        offset += chunk;
++        remaining -= chunk;
++    }
++
++    *aOutputLength = aOutputSize;
++    return PSA_SUCCESS;
++}
++#endif
++
+ OT_TOOL_WEAK void otPlatCryptoInit(void)
+ {
+-    // Intentionally empty.
++#if (MBEDTLS_VERSION_NUMBER >= 0x04000000)
++    // PSA Crypto is required for Mbed TLS 4.x / TF-PSA-Crypto (including EC-JPAKE).
++    psa_status_t status = psa_crypto_init();
++    OT_ASSERT(status == PSA_SUCCESS);
++    OT_UNUSED_VARIABLE(status);
++#endif
+ }
+ 
+ // AES  Implementation
+@@ -222,7 +272,14 @@ OT_TOOL_WEAK otError otPlatCryptoHmacSha256Init(otCryptoContext *aContext)
+     context = static_cast<mbedtls_md_context_t *>(aContext->mContext);
+     mbedtls_md_init(context);
+     mdInfo = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
++    VerifyOrExit(mdInfo != nullptr, error = kErrorFailed);
++#if (MBEDTLS_VERSION_NUMBER >= 0x04000000)
++    // Mbed TLS 4.x: hmac flag removed from mbedtls_md_setup(); use hmac_setup.
++    VerifyOrExit((mbedtls_md_setup(context, mdInfo, 0) == 0), error = kErrorFailed);
++    VerifyOrExit((mbedtls_md_hmac_setup(context, mdInfo) == 0), error = kErrorFailed);
++#else
+     VerifyOrExit((mbedtls_md_setup(context, mdInfo, 1) == 0), error = kErrorFailed);
++#endif
+ 
+ exit:
+     return error;
+@@ -292,7 +349,7 @@ exit:
+     return error;
+ }
+ 
+-otError otPlatCryptoHkdfInit(otCryptoContext *aContext)
++OT_TOOL_WEAK otError otPlatCryptoHkdfInit(otCryptoContext *aContext)
+ {
+     Error error = kErrorNone;
+ 
+@@ -505,6 +562,7 @@ exit:
+ }
+ 
+ #ifndef OT_MBEDTLS_STRONG_DEFAULT_ENTROPY_PRESENT
++#if (MBEDTLS_VERSION_NUMBER < 0x04000000)
+ 
+ static int handleMbedtlsEntropyPoll(void *aData, unsigned char *aOutput, size_t aInLen, size_t *aOutLen)
+ {
+@@ -521,10 +579,16 @@ exit:
+     return rval;
+ }
+ 
++#endif // (MBEDTLS_VERSION_NUMBER < 0x04000000)
+ #endif // OT_MBEDTLS_STRONG_DEFAULT_ENTROPY_PRESENT
+ 
+ OT_TOOL_WEAK void otPlatCryptoRandomInit(void)
+ {
++#if (MBEDTLS_VERSION_NUMBER >= 0x04000000)
++    psa_status_t status = psa_crypto_init();
++    OT_ASSERT(status == PSA_SUCCESS);
++    OT_UNUSED_VARIABLE(status);
++#else
+     mbedtls_entropy_init(&sEntropyContext);
+ 
+ #ifndef OT_MBEDTLS_STRONG_DEFAULT_ENTROPY_PRESENT
+@@ -537,22 +601,255 @@ OT_TOOL_WEAK void otPlatCryptoRandomInit(void)
+     int rval = mbedtls_ctr_drbg_seed(&sCtrDrbgContext, mbedtls_entropy_func, &sEntropyContext, nullptr, 0);
+     OT_ASSERT(rval == 0);
+     OT_UNUSED_VARIABLE(rval);
++#endif
+ }
+ 
+ OT_TOOL_WEAK void otPlatCryptoRandomDeinit(void)
+ {
++#if (MBEDTLS_VERSION_NUMBER < 0x04000000)
+     mbedtls_entropy_free(&sEntropyContext);
+     mbedtls_ctr_drbg_free(&sCtrDrbgContext);
++#endif
+ }
+ 
+ OT_TOOL_WEAK otError otPlatCryptoRandomGet(uint8_t *aBuffer, uint16_t aSize)
+ {
++#if (MBEDTLS_VERSION_NUMBER >= 0x04000000)
++    return (psa_generate_random(aBuffer, aSize) == PSA_SUCCESS) ? OT_ERROR_NONE : OT_ERROR_FAILED;
++#else
+     return ot::Crypto::MbedTls::MapError(
+         mbedtls_ctr_drbg_random(&sCtrDrbgContext, static_cast<unsigned char *>(aBuffer), static_cast<size_t>(aSize)));
++#endif
+ }
+ 
+ #if OPENTHREAD_CONFIG_ECDSA_ENABLE
+ 
++#if (MBEDTLS_VERSION_NUMBER >= 0x04000000)
++
++namespace {
++
++/**
++ * Copy a SEC1 EC private-key DER and strip leading 0x00 bytes from the
++ * privateKey OCTET STRING down to 32 bytes (P-256). PSA import requires an
++ * exact-length key; OpenSSL-style SEC1 encodings often include a pad byte.
++ */
++static bool PrepareEcdsaKeyDerForParse(const uint8_t *aDer, uint8_t aDerLen, uint8_t *aOut, uint8_t &aOutLen)
++{
++    constexpr uint8_t kP256KeyBytes = 32;
++
++    if (aDerLen < 8 || aDerLen > OT_CRYPTO_ECDSA_MAX_DER_SIZE)
++    {
++        return false;
++    }
++
++    memcpy(aOut, aDer, aDerLen);
++    aOutLen = aDerLen;
++
++    // SEQUENCE with short-form length only (OT ECDSA DERs are well under 128).
++    if (aOut[0] != 0x30 || (aOut[1] & 0x80) != 0)
++    {
++        return true;
++    }
++
++    uint8_t seqLen    = aOut[1];
++    size_t  headerLen = 2;
++
++    if (headerLen + seqLen != aOutLen)
++    {
++        return true;
++    }
++
++    size_t p = headerLen;
++
++    // version INTEGER
++    if (p + 2 > aOutLen || aOut[p] != 0x02)
++    {
++        return true;
++    }
++
++    p += 2 + aOut[p + 1];
++
++    // privateKey OCTET STRING (short-form length)
++    if (p + 2 > aOutLen || aOut[p] != 0x04 || (aOut[p + 1] & 0x80) != 0)
++    {
++        return true;
++    }
++
++    uint8_t octLen     = aOut[p + 1];
++    size_t  octContent = p + 2;
++
++    if (octContent + octLen > aOutLen || octLen <= kP256KeyBytes || aOut[octContent] != 0x00)
++    {
++        return true;
++    }
++
++    size_t strip = 0;
++
++    while (octLen - strip > kP256KeyBytes && aOut[octContent + strip] == 0x00)
++    {
++        strip++;
++    }
++
++    if (strip == 0)
++    {
++        return true;
++    }
++
++    memmove(aOut + octContent, aOut + octContent + strip, aOutLen - (octContent + strip));
++    aOut[p + 1] = static_cast<uint8_t>(octLen - strip);
++    aOut[1]     = static_cast<uint8_t>(seqLen - strip);
++    aOutLen     = static_cast<uint8_t>(aOutLen - strip);
++
++    return true;
++}
++
++static int ParseEcdsaKeyPairDer(mbedtls_pk_context *aPk, const otPlatCryptoEcdsaKeyPair *aKeyPair)
++{
++    uint8_t der[OT_CRYPTO_ECDSA_MAX_DER_SIZE];
++    uint8_t derLen;
++
++    if (!PrepareEcdsaKeyDerForParse(aKeyPair->mDerBytes, aKeyPair->mDerLength, der, derLen))
++    {
++        return MBEDTLS_ERR_PK_KEY_INVALID_FORMAT;
++    }
++
++    return mbedtls_pk_parse_key(aPk, der, derLen, nullptr, 0);
++}
++
++} // namespace
++
++OT_TOOL_WEAK otError otPlatCryptoEcdsaGenerateKey(otPlatCryptoEcdsaKeyPair *aKeyPair)
++{
++    Error                error      = kErrorNone;
++    psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
++    mbedtls_svc_key_id_t keyId      = MBEDTLS_SVC_KEY_ID_INIT;
++    mbedtls_pk_context   pk;
++    psa_status_t         status;
++    int                  ret;
++
++    mbedtls_pk_init(&pk);
++
++    psa_set_key_usage_flags(&attributes, PSA_KEY_USAGE_EXPORT | PSA_KEY_USAGE_SIGN_HASH | PSA_KEY_USAGE_VERIFY_HASH);
++    psa_set_key_algorithm(&attributes, MBEDTLS_PK_ALG_ECDSA(PSA_ALG_SHA_256));
++    psa_set_key_type(&attributes, PSA_KEY_TYPE_ECC_KEY_PAIR(PSA_ECC_FAMILY_SECP_R1));
++    psa_set_key_bits(&attributes, 256);
++
++    status = psa_generate_key(&attributes, &keyId);
++    VerifyOrExit(status == PSA_SUCCESS, error = kErrorFailed);
++
++    ret = mbedtls_pk_copy_from_psa(keyId, &pk);
++    VerifyOrExit(ret == 0, error = MbedTls::MapError(ret));
++
++    ret = mbedtls_pk_write_key_der(&pk, aKeyPair->mDerBytes, OT_CRYPTO_ECDSA_MAX_DER_SIZE);
++    VerifyOrExit(ret > 0, error = MbedTls::MapError(ret));
++
++    aKeyPair->mDerLength = static_cast<uint8_t>(ret);
++    memmove(aKeyPair->mDerBytes, aKeyPair->mDerBytes + OT_CRYPTO_ECDSA_MAX_DER_SIZE - aKeyPair->mDerLength,
++            aKeyPair->mDerLength);
++
++exit:
++    psa_destroy_key(keyId);
++    psa_reset_key_attributes(&attributes);
++    mbedtls_pk_free(&pk);
++
++    return error;
++}
++
++OT_TOOL_WEAK otError otPlatCryptoEcdsaGetPublicKey(const otPlatCryptoEcdsaKeyPair *aKeyPair,
++                                                   otPlatCryptoEcdsaPublicKey     *aPublicKey)
++{
++    Error              error = kErrorNone;
++    mbedtls_pk_context pk;
++    uint8_t            buffer[1 + OT_CRYPTO_ECDSA_PUBLIC_KEY_SIZE];
++    size_t             bufLen = 0;
++    int                ret;
++
++    mbedtls_pk_init(&pk);
++
++    ret = ParseEcdsaKeyPairDer(&pk, aKeyPair);
++    VerifyOrExit(ret == 0, error = kErrorParse);
++
++    ret = mbedtls_pk_write_pubkey_psa(&pk, buffer, sizeof(buffer), &bufLen);
++    VerifyOrExit(ret == 0, error = MbedTls::MapError(ret));
++    OT_ASSERT(bufLen == sizeof(buffer));
++
++    memcpy(aPublicKey->m8, buffer + 1, OT_CRYPTO_ECDSA_PUBLIC_KEY_SIZE);
++
++exit:
++    mbedtls_pk_free(&pk);
++    return error;
++}
++
++OT_TOOL_WEAK otError otPlatCryptoEcdsaSign(const otPlatCryptoEcdsaKeyPair *aKeyPair,
++                                           const otPlatCryptoSha256Hash   *aHash,
++                                           otPlatCryptoEcdsaSignature     *aSignature)
++{
++    Error                error      = kErrorNone;
++    psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
++    mbedtls_svc_key_id_t keyId      = MBEDTLS_SVC_KEY_ID_INIT;
++    mbedtls_pk_context   pk;
++    psa_status_t         status;
++    size_t               signatureLen;
++    int                  ret;
++
++    mbedtls_pk_init(&pk);
++
++    ret = ParseEcdsaKeyPairDer(&pk, aKeyPair);
++    VerifyOrExit(ret == 0, error = kErrorParse);
++
++    ret = mbedtls_pk_get_psa_attributes(&pk, PSA_KEY_USAGE_SIGN_HASH, &attributes);
++    VerifyOrExit(ret == 0, error = MbedTls::MapError(ret));
++
++    ret = mbedtls_pk_import_into_psa(&pk, &attributes, &keyId);
++    VerifyOrExit(ret == 0, error = MbedTls::MapError(ret));
++
++    status = psa_sign_hash(keyId, MBEDTLS_PK_ALG_ECDSA(PSA_ALG_SHA_256), aHash->m8, Sha256::Hash::kSize, aSignature->m8,
++                           OT_CRYPTO_ECDSA_SIGNATURE_SIZE, &signatureLen);
++    VerifyOrExit(status == PSA_SUCCESS, error = kErrorFailed);
++    OT_ASSERT(signatureLen == OT_CRYPTO_ECDSA_SIGNATURE_SIZE);
++
++exit:
++    psa_destroy_key(keyId);
++    psa_reset_key_attributes(&attributes);
++    mbedtls_pk_free(&pk);
++
++    return error;
++}
++
++OT_TOOL_WEAK otError otPlatCryptoEcdsaVerify(const otPlatCryptoEcdsaPublicKey *aPublicKey,
++                                             const otPlatCryptoSha256Hash     *aHash,
++                                             const otPlatCryptoEcdsaSignature *aSignature)
++{
++    Error                error      = kErrorNone;
++    psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
++    mbedtls_svc_key_id_t keyId      = MBEDTLS_SVC_KEY_ID_INIT;
++    psa_status_t         status;
++    uint8_t              buffer[1 + OT_CRYPTO_ECDSA_PUBLIC_KEY_SIZE];
++
++    psa_set_key_usage_flags(&attributes, PSA_KEY_USAGE_VERIFY_HASH);
++    psa_set_key_algorithm(&attributes, MBEDTLS_PK_ALG_ECDSA(PSA_ALG_SHA_256));
++    psa_set_key_type(&attributes, PSA_KEY_TYPE_ECC_PUBLIC_KEY(PSA_ECC_FAMILY_SECP_R1));
++    psa_set_key_bits(&attributes, 256);
++
++    buffer[0] = 0x04;
++    memcpy(buffer + 1, aPublicKey->m8, OT_CRYPTO_ECDSA_PUBLIC_KEY_SIZE);
++
++    status = psa_import_key(&attributes, buffer, sizeof(buffer), &keyId);
++    VerifyOrExit(status == PSA_SUCCESS, error = kErrorFailed);
++
++    status = psa_verify_hash(keyId, MBEDTLS_PK_ALG_ECDSA(PSA_ALG_SHA_256), aHash->m8, Sha256::Hash::kSize,
++                             aSignature->m8, OT_CRYPTO_ECDSA_SIGNATURE_SIZE);
++    VerifyOrExit(status == PSA_SUCCESS, error = kErrorSecurity);
++
++exit:
++    psa_destroy_key(keyId);
++    psa_reset_key_attributes(&attributes);
++
++    return error;
++}
++
++#else // MBEDTLS_VERSION_NUMBER >= 0x04000000
++
+ OT_TOOL_WEAK otError otPlatCryptoEcdsaGenerateKey(otPlatCryptoEcdsaKeyPair *aKeyPair)
+ {
+     mbedtls_pk_context pk;
+@@ -718,6 +1015,8 @@ exit:
+     return error;
+ }
+ 
++#endif // MBEDTLS_VERSION_NUMBER >= 0x04000000
++
+ #endif // #if OPENTHREAD_CONFIG_ECDSA_ENABLE
+ 
+ #endif // #if OPENTHREAD_FTD || OPENTHREAD_MTD
+diff --git a/src/core/crypto/mbedtls.cpp b/src/core/crypto/mbedtls.cpp
+index 57d7508dde5e3edb47289c24bf6a29037ce80822..16c41c3455a9108405414e62a82dbabd0e16bd21 100644
+--- a/src/core/crypto/mbedtls.cpp
++++ b/src/core/crypto/mbedtls.cpp
+@@ -33,13 +33,16 @@
+ 
+ #include "mbedtls.hpp"
+ 
++#include <mbedtls/debug.h>
++#include <mbedtls/platform.h>
++#include <mbedtls/ssl.h>
++#include <mbedtls/threading.h>
+ #if (MBEDTLS_VERSION_NUMBER < 0x04000000)
+ #include <mbedtls/ctr_drbg.h>
+ #include <mbedtls/entropy.h>
++#else
++#include <psa/crypto.h>
+ #endif
+-#include <mbedtls/debug.h>
+-#include <mbedtls/platform.h>
+-#include <mbedtls/threading.h>
+ 
+ #ifdef MBEDTLS_KEY_EXCHANGE_ECDHE_ECDSA_ENABLED
+ #include <mbedtls/pem.h>
+@@ -204,5 +207,63 @@ int MbedTls::CryptoSecurePrng(void *, unsigned char *aBuffer, size_t aSize)
+ 
+ #endif // OPENTHREAD_FTD || OPENTHREAD_MTD
+ 
++EcJpakePassword::EcJpakePassword(void)
++#if (MBEDTLS_VERSION_NUMBER >= 0x04000000) && defined(MBEDTLS_KEY_EXCHANGE_ECJPAKE_ENABLED)
++    : mKeyId(MBEDTLS_SVC_KEY_ID_INIT)
++#endif
++{
++}
++
++void EcJpakePassword::Clear(void)
++{
++#if (MBEDTLS_VERSION_NUMBER >= 0x04000000) && defined(MBEDTLS_KEY_EXCHANGE_ECJPAKE_ENABLED)
++    if (!mbedtls_svc_key_id_is_null(mKeyId))
++    {
++        psa_destroy_key(mKeyId);
++        mKeyId = MBEDTLS_SVC_KEY_ID_INIT;
++    }
++#endif
++}
++
++int EcJpakePassword::Set(mbedtls_ssl_context &aSsl, const uint8_t *aPassword, size_t aLength)
++{
++#if defined(MBEDTLS_KEY_EXCHANGE_ECJPAKE_ENABLED)
++#if (MBEDTLS_VERSION_NUMBER >= 0x04000000)
++    psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
++    psa_status_t         status;
++    int                  rval;
++
++    Clear();
++
++    psa_set_key_usage_flags(&attributes, PSA_KEY_USAGE_DERIVE);
++    psa_set_key_algorithm(&attributes, PSA_ALG_JPAKE(PSA_ALG_SHA_256));
++    psa_set_key_type(&attributes, PSA_KEY_TYPE_PASSWORD);
++
++    status = psa_import_key(&attributes, aPassword, aLength, &mKeyId);
++    if (status != PSA_SUCCESS)
++    {
++        mKeyId = MBEDTLS_SVC_KEY_ID_INIT;
++        return MBEDTLS_ERR_SSL_HW_ACCEL_FAILED;
++    }
++
++    rval = mbedtls_ssl_set_hs_ecjpake_password_opaque(&aSsl, mKeyId);
++    if (rval != 0)
++    {
++        Clear();
++    }
++
++    return rval;
++#else
++    return mbedtls_ssl_set_hs_ecjpake_password(&aSsl, aPassword, aLength);
++#endif
++#else
++    OT_UNUSED_VARIABLE(aSsl);
++    OT_UNUSED_VARIABLE(aPassword);
++    OT_UNUSED_VARIABLE(aLength);
++
++    return MBEDTLS_ERR_SSL_FEATURE_UNAVAILABLE;
++#endif
++}
++
+ } // namespace Crypto
+ } // namespace ot
+diff --git a/src/core/crypto/mbedtls.hpp b/src/core/crypto/mbedtls.hpp
+index 17dba846a8cd1a3bc918654ee0cdc5d9b6fe862b..fd6bf0fd19a7d12b52c8f14fe54659d435cad451 100644
+--- a/src/core/crypto/mbedtls.hpp
++++ b/src/core/crypto/mbedtls.hpp
+@@ -36,7 +36,11 @@
+ 
+ #include "openthread-core-config.h"
+ 
++#include <mbedtls/ssl.h>
+ #include <mbedtls/version.h>
++#if (MBEDTLS_VERSION_NUMBER >= 0x04000000) && defined(MBEDTLS_KEY_EXCHANGE_ECJPAKE_ENABLED)
++#include <psa/crypto.h>
++#endif
+ 
+ #include <openthread/instance.h>
+ 
+@@ -100,6 +104,41 @@ public:
+ #endif
+ };
+ 
++/**
++ * Holds mbedtls-version-specific state for setting an EC-JPAKE password on an
++ * `mbedtls_ssl_context` (plaintext API on < 4.x, PSA opaque password on 4.x).
++ *
++ * Callers (e.g. MeshCoP secure transport) use this type without branching on
++ * mbedtls version or calling PSA APIs directly.
++ */
++class EcJpakePassword : private NonCopyable
++{
++public:
++    EcJpakePassword(void);
++    ~EcJpakePassword(void) { Clear(); }
++
++    /**
++     * Releases any PSA key held for the EC-JPAKE password (no-op on mbedtls < 4).
++     */
++    void Clear(void);
++
++    /**
++     * Configures @p aSsl to use @p aPassword for the EC-JPAKE handshake.
++     *
++     * @param[in,out] aSsl       SSL context for the handshake.
++     * @param[in]     aPassword  Password / PSK bytes.
++     * @param[in]     aLength    Length of @p aPassword.
++     *
++     * @returns 0 on success, or an mbedtls error code.
++     */
++    int Set(mbedtls_ssl_context &aSsl, const uint8_t *aPassword, size_t aLength);
++
++private:
++#if (MBEDTLS_VERSION_NUMBER >= 0x04000000) && defined(MBEDTLS_KEY_EXCHANGE_ECJPAKE_ENABLED)
++    mbedtls_svc_key_id_t mKeyId;
++#endif
++};
++
+ /**
+  * @}
+  */
+diff --git a/src/core/meshcop/secure_transport.cpp b/src/core/meshcop/secure_transport.cpp
+index ff85a55d0a78605b628a2a9872af716794fbc8b5..721bc9c141ff06243d241b5df376179ed3d92e70 100644
+--- a/src/core/meshcop/secure_transport.cpp
++++ b/src/core/meshcop/secure_transport.cpp
+@@ -69,6 +69,7 @@ void SecureSession::Init(void)
+     MarkAsNotUsed();
+     ClearAllBytes(mSsl);
+     ClearAllBytes(mConf);
++    mEcJpakePassword.Clear();
+ #if defined(MBEDTLS_SSL_SRV_C) && defined(MBEDTLS_SSL_COOKIE_C)
+     ClearAllBytes(mCookieCtx);
+ #endif
+@@ -88,10 +89,16 @@ void SecureSession::FreeMbedtls(void)
+         mTransport.mExtension->mEcdheEcdsaInfo.Free();
+     }
+ #endif
++    mEcJpakePassword.Clear();
+     mbedtls_ssl_config_free(&mConf);
+     mbedtls_ssl_free(&mSsl);
+ }
+ 
++int SecureSession::SetHsEcJpakePassword(void)
++{
++    return mEcJpakePassword.Set(mSsl, mTransport.mPsk, mTransport.mPskLength);
++}
++
+ void SecureSession::SetState(State aState)
+ {
+     VerifyOrExit(mState != aState);
+@@ -314,7 +321,7 @@ Error SecureSession::Setup(void)
+ 
+     if (mTransport.mCipherSuite == SecureTransport::kEcjpakeWithAes128Ccm8)
+     {
+-        rval = mbedtls_ssl_set_hs_ecjpake_password(&mSsl, mTransport.mPsk, mTransport.mPskLength);
++        rval = SetHsEcJpakePassword();
+         VerifyOrExit(rval == 0);
+     }
+ 
+@@ -606,7 +613,7 @@ void SecureSession::Process(void)
+ 
+             if (mTransport.mCipherSuite == SecureTransport::kEcjpakeWithAes128Ccm8)
+             {
+-                mbedtls_ssl_set_hs_ecjpake_password(&mSsl, mTransport.mPsk, mTransport.mPskLength);
++                (void)SetHsEcJpakePassword();
+             }
+         }
+ 
+diff --git a/src/core/meshcop/secure_transport.hpp b/src/core/meshcop/secure_transport.hpp
+index 842eb9088729a467c435d227d5d6f84d1ed2b667..fe3ec4e62070776214e929ab4d79fac0dab28a22 100644
+--- a/src/core/meshcop/secure_transport.hpp
++++ b/src/core/meshcop/secure_transport.hpp
+@@ -93,6 +93,7 @@
+ #include "common/non_copyable.hpp"
+ #include "common/random.hpp"
+ #include "common/timer.hpp"
++#include "crypto/mbedtls.hpp"
+ #include "crypto/sha256.hpp"
+ #include "meshcop/meshcop.hpp"
+ #include "meshcop/meshcop_tlvs.hpp"
+@@ -279,6 +280,7 @@ private:
+     void  HandleTimer(TimeMilli aNow);
+     void  Process(void);
+     void  FreeMbedtls(void);
++    int   SetHsEcJpakePassword(void);
+ 
+     static int  HandleMbedtlsGetTimer(void *aContext);
+     int         HandleMbedtlsGetTimer(void);
+@@ -310,6 +312,7 @@ private:
+     Callback<ReceiveHandler> mReceiveCallback;
+     mbedtls_ssl_config       mConf;
+     mbedtls_ssl_context      mSsl;
++    Crypto::EcJpakePassword  mEcJpakePassword;
+ #if defined(MBEDTLS_SSL_SRV_C) && defined(MBEDTLS_SSL_COOKIE_C)
+     mbedtls_ssl_cookie_ctx mCookieCtx;
+ #endif
+diff --git a/src/core/net/dnssd_server.cpp b/src/core/net/dnssd_server.cpp
+index fb3cc397ae5f23efe011a352832b4200dcf5dc7a..1bef6ed455c80d9c0fd56ad251ce459590ad5b2c 100644
+--- a/src/core/net/dnssd_server.cpp
++++ b/src/core/net/dnssd_server.cpp
+@@ -1661,6 +1661,27 @@ void Server::ResetUpstreamQueryTransaction(UpstreamQueryTransaction &aTxn, Error
+     }
+     aTxn.Reset();
+ }
++
++uint8_t Server::GetUpstreamQueryTransactionIndex(const UpstreamQueryTransaction &aTxn) const
++{
++    ptrdiff_t index = &aTxn - mUpstreamQueryTransactions;
++
++    OT_ASSERT(index >= 0);
++    OT_ASSERT(index < static_cast<ptrdiff_t>(kMaxConcurrentUpstreamQueries));
++
++    return static_cast<uint8_t>(index);
++}
++
++Server::UpstreamQueryTransaction *Server::GetUpstreamQueryTransactionAt(uint8_t aIndex)
++{
++    UpstreamQueryTransaction *txn = nullptr;
++
++    VerifyOrExit(aIndex < kMaxConcurrentUpstreamQueries);
++    txn = &mUpstreamQueryTransactions[aIndex];
++
++exit:
++    return txn;
++}
+ #endif
+ 
+ #if OPENTHREAD_CONFIG_DNSSD_DISCOVERY_PROXY_ENABLE
+diff --git a/src/core/net/dnssd_server.hpp b/src/core/net/dnssd_server.hpp
+index f483f1262809048ed5642aad92c6252b58d41c0d..0464643167b35908ee661dac0c2275d9605fe3b9 100644
+--- a/src/core/net/dnssd_server.hpp
++++ b/src/core/net/dnssd_server.hpp
+@@ -249,6 +249,24 @@ public:
+      * @param[in]  aEnabled   A boolean to enable/disable forwarding DNS queries to upstream.
+      */
+     void SetUpstreamQueryEnabled(bool aEnabled) { mEnableUpstreamQuery = aEnabled; }
++
++    /**
++     * Returns the index of a given upstream query transaction.
++     *
++     * @param[in] aTxn  A reference to the upstream query transaction.
++     *
++     * @returns The index of @p aTxn.
++     */
++    uint8_t GetUpstreamQueryTransactionIndex(const UpstreamQueryTransaction &aTxn) const;
++
++    /**
++     * Returns the upstream query transaction at a given index.
++     *
++     * @param[in] aIndex  The transaction index.
++     *
++     * @returns A pointer to the transaction, or `nullptr` if @p aIndex is invalid.
++     */
++    UpstreamQueryTransaction *GetUpstreamQueryTransactionAt(uint8_t aIndex);
+ #endif // OPENTHREAD_CONFIG_DNS_UPSTREAM_QUERY_ENABLE
+ 
+     /**
+diff --git a/src/core/radio/trel_interface.cpp b/src/core/radio/trel_interface.cpp
+index 1f0b0c83a20e32f0e4973735d63ab0a5bbab7105..fdfc3426a53010b7e32ac6b73028ac24062b058b 100644
+--- a/src/core/radio/trel_interface.cpp
++++ b/src/core/radio/trel_interface.cpp
+@@ -35,6 +35,7 @@
+ #if OPENTHREAD_CONFIG_RADIO_LINK_TREL_ENABLE
+ 
+ #include "instance/instance.hpp"
++#include "net/udp6.hpp"
+ 
+ namespace ot {
+ namespace Trel {
+@@ -47,13 +48,25 @@ Interface::Interface(Instance &aInstance)
+     , mStackEnabled(false)
+     , mFiltered(false)
+     , mState(kStateUninitialized)
++    , mUdpPort(0)
++#if OPENTHREAD_CONFIG_TREL_DELEGATE_INFRA_TO_HOST_ENABLE
++    , mHostUdpPort(0)
++#endif
++    , mCallbackTask(aInstance)
+ {
+ }
+ 
++void Interface::AssignDefaultUdpPortFromEphemeral(void) { mUdpPort = Get<Ip6::Udp>().GetEphemeralPort(); }
++
+ void Interface::Init(void)
+ {
+     VerifyOrExit(mState == kStateUninitialized);
+     mState = kStateDisabled;
++
++#if OPENTHREAD_CONFIG_TREL_DELEGATE_INFRA_TO_HOST_ENABLE
++    mUserEnabled = false;
++#endif
++
+     UpdateState();
+ 
+ exit:
+@@ -67,6 +80,7 @@ void Interface::SetEnabled(bool aEnable, Requester aRequester)
+     case kRequesterUser:
+         VerifyOrExit(mUserEnabled != aEnable);
+         mUserEnabled = aEnable;
++        AssignDefaultUdpPortFromEphemeral();
+         LogInfo("User %sabled interface", aEnable ? "en" : "dis");
+         break;
+ 
+@@ -92,7 +106,14 @@ void Interface::UpdateState(void)
+         mState = kStateEnabled;
+ 
+         otPlatTrelEnable(&GetInstance(), &mUdpPort);
+-        Get<PeerDiscoverer>().Start();
++
++#if OPENTHREAD_CONFIG_TREL_DELEGATE_INFRA_TO_HOST_ENABLE
++        // Wait for the host UDP port (SPINEL_PROP_TREL_STATE) before starting peer discovery.
++        if (mHostUdpPort != 0)
++#endif
++        {
++            Get<PeerDiscoverer>().Start();
++        }
+ 
+         LogInfo("Enabled interface, local port:%u", mUdpPort);
+     }
+@@ -107,10 +128,14 @@ void Interface::UpdateState(void)
+         LogInfo("Disabled interface");
+     }
+ 
++    mCallbackTask.Post();
++
+ exit:
+     return;
+ }
+ 
++void Interface::HandleTask(void) { mCallback.InvokeIfSet(); }
++
+ const Counters *Interface::GetCounters(void) const { return otPlatTrelGetCounters(&GetInstance()); }
+ 
+ void Interface::ResetCounters(void) { otPlatTrelResetCounters(&GetInstance()); }
+@@ -193,6 +218,18 @@ exit:
+     return;
+ }
+ 
++#if OPENTHREAD_CONFIG_TREL_DELEGATE_INFRA_TO_HOST_ENABLE
++void Interface::SetHostUdpPort(uint16_t aPort)
++{
++    LogInfo("Host UDP port set to %u (threadUdpPort:%u, trelEnabled:%d)", aPort, mUdpPort, IsEnabled());
++    mHostUdpPort = aPort;
++
++    if (IsEnabled() && (aPort != 0))
++    {
++        Get<PeerDiscoverer>().Start();
++    }
++}
++#endif
+ } // namespace Trel
+ } // namespace ot
+ 
+diff --git a/src/core/radio/trel_interface.hpp b/src/core/radio/trel_interface.hpp
+index 1bbdd1b65d066a60ea9c5a0a04e0a908fe9974e1..09025641a79c0d8df483d3a26f75cef9ac48031d 100644
+--- a/src/core/radio/trel_interface.hpp
++++ b/src/core/radio/trel_interface.hpp
+@@ -41,7 +41,9 @@
+ #include <openthread/trel.h>
+ #include <openthread/platform/trel.h>
+ 
++#include "common/callback.hpp"
+ #include "common/locator.hpp"
++#include "common/tasklet.hpp"
+ #include "net/socket.hpp"
+ #include "radio/trel_packet.hpp"
+ 
+@@ -71,6 +73,13 @@ class Interface : public InstanceLocator
+                                          const otSockAddr *aSenderAddr);
+ 
+ public:
++    /**
++     * Defines the callback used by TREL interface to notify user of state changes.
++     *
++     * Please see `otTrelStateChangeCallback` for more details.
++     */
++    typedef otTrelStateChangeCallback StateChangeCallback;
++
+     /**
+      * Represents an entity requesting to enable or disable the TREL interface (via `SetEnabled()`).
+      */
+@@ -149,6 +158,36 @@ public:
+      */
+     uint16_t GetUdpPort(void) const { return mUdpPort; }
+ 
++    /**
++     * Sets the TREL UDP port.
++     *
++     * @param[in] aPort   The UDP port number.
++     */
++    void SetUdpPort(uint16_t aPort) { mUdpPort = aPort; }
++
++#if OPENTHREAD_CONFIG_TREL_DELEGATE_INFRA_TO_HOST_ENABLE
++    /**
++     * Gets the TREL interface's host UDP port.
++     *
++     * @returns The TREL interface's host UDP port.
++     */
++    uint16_t GetHostUdpPort(void) const { return mHostUdpPort; }
++
++    /**
++     * Sets the TREL interface's host UDP port.
++     *
++     * @param[in] aPort   The UDP port number.
++     */
++    void SetHostUdpPort(uint16_t aPort);
++#endif // OPENTHREAD_CONFIG_TREL_DELEGATE_INFRA_TO_HOST_ENABLE
++    /**
++     * Sets the callback.
++     *
++     * @param[in] aCallback   The callback function pointer.
++     * @param[in] aContext    The context associated and used with callback handler.
++     */
++    void SetStateChangeCallback(StateChangeCallback aCallback, void *aContext) { mCallback.Set(aCallback, aContext); }
++
+ private:
+     enum State : uint8_t
+     {
+@@ -160,20 +199,30 @@ private:
+     explicit Interface(Instance &aInstance);
+ 
+     void UpdateState(void);
++    void HandleTask(void);
+ 
+     // Methods used by `Trel::Link`.
+-    void  Init(void);
++    void Init(void);
++    /** Sets `mUdpPort` from `Ip6::Udp::GetEphemeralPort()` (see `Init()`). */
++    void  AssignDefaultUdpPortFromEphemeral(void);
+     Error Send(Packet &aPacket, bool aIsDiscovery = false);
+ 
+     // Callbacks from `otPlatTrel`.
+     void HandleReceived(uint8_t *aBuffer, uint16_t aLength, const Ip6::SockAddr &aSenderAddr);
+ 
++    using CallbackTask = TaskletIn<Interface, &Interface::HandleTask>;
++
+     bool     mUserEnabled : 1;
+     bool     mStackEnabled : 1;
+     bool     mFiltered : 1;
+     State    mState;
+     uint16_t mUdpPort;
+-    Packet   mRxPacket;
++#if OPENTHREAD_CONFIG_TREL_DELEGATE_INFRA_TO_HOST_ENABLE
++    uint16_t mHostUdpPort;
++#endif
++    Packet                        mRxPacket;
++    CallbackTask                  mCallbackTask;
++    Callback<StateChangeCallback> mCallback;
+ };
+ 
+ } // namespace Trel
+diff --git a/src/core/radio/trel_peer.cpp b/src/core/radio/trel_peer.cpp
+index 0a93105c15cf1fa3248bc824d55387c420e88488..65d93f69f2f09733d1fcd6c06647c67e718eb698 100644
+--- a/src/core/radio/trel_peer.cpp
++++ b/src/core/radio/trel_peer.cpp
+@@ -60,7 +60,13 @@ void Peer::Init(Instance &aInstance)
+     mResolvingHost            = false;
+     mTxtDataValidated         = false;
+     mSockAddrUpdatedBasedOnRx = false;
+-    mDnssdState               = kDnssdResolving;
++#if OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
++    mBrowseRemovePending = false;
++    mResolveEpoch        = 0;
++    mSrvTxtResolveEpoch  = 0;
++    mHostResolveEpoch    = 0;
++#endif
++    mDnssdState = kDnssdResolving;
+ #else
+     mDnssdState = kDnssdResolved;
+ #endif
+diff --git a/src/core/radio/trel_peer.hpp b/src/core/radio/trel_peer.hpp
+index 2e82d9f7209099de9f6375ffeefe5925c03417f4..d9ded70f26843a860917d041866992892c904210 100644
+--- a/src/core/radio/trel_peer.hpp
++++ b/src/core/radio/trel_peer.hpp
+@@ -281,11 +281,17 @@ private:
+     DnssdState mDnssdState;
+     UptimeSec  mLastInteractionTime;
+ #if OPENTHREAD_CONFIG_TREL_MANAGE_DNSSD_ENABLE
+-    bool         mExtAddressSet : 1;
+-    bool         mResolvingService : 1;
+-    bool         mResolvingHost : 1;
+-    bool         mTxtDataValidated : 1;
+-    bool         mSockAddrUpdatedBasedOnRx : 1;
++    bool mExtAddressSet : 1;
++    bool mResolvingService : 1;
++    bool mResolvingHost : 1;
++    bool mTxtDataValidated : 1;
++    bool mSockAddrUpdatedBasedOnRx : 1;
++#if OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
++    bool    mBrowseRemovePending : 1;
++    uint8_t mResolveEpoch;
++    uint8_t mSrvTxtResolveEpoch;
++    uint8_t mHostResolveEpoch;
++#endif
+     uint16_t     mPort;
+     Heap::String mServiceName;
+     Heap::String mHostName;
+diff --git a/src/core/radio/trel_peer_discoverer.cpp b/src/core/radio/trel_peer_discoverer.cpp
+index ec1a5451a4ae844dba7e6ab24621ea53d2f3e556..c10cda3536ce325d922765cc6f956796f80e4499 100644
+--- a/src/core/radio/trel_peer_discoverer.cpp
++++ b/src/core/radio/trel_peer_discoverer.cpp
+@@ -42,8 +42,9 @@ namespace Trel {
+ RegisterLogModule("TrelDiscoverer");
+ 
+ #if OPENTHREAD_CONFIG_TREL_MANAGE_DNSSD_ENABLE
++
+ const char PeerDiscoverer::kTrelServiceType[] = "_trel._udp";
+-#endif
++#endif // OPENTHREAD_CONFIG_TREL_MANAGE_DNSSD_ENABLE
+ 
+ PeerDiscoverer::PeerDiscoverer(Instance &aInstance)
+     : InstanceLocator(aInstance)
+@@ -52,6 +53,9 @@ PeerDiscoverer::PeerDiscoverer(Instance &aInstance)
+ #if OPENTHREAD_CONFIG_TREL_MANAGE_DNSSD_ENABLE
+     , mServiceName(aInstance)
+     , mBrowsing(false)
++#if OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
++    , mBrowseRemoveDebounceTimer(aInstance)
++#endif
+ #endif
+ {
+ }
+@@ -87,6 +91,11 @@ void PeerDiscoverer::Stop(void)
+     VerifyOrExit(mState != kStateStopped);
+ 
+     mState = kStateStopped;
++
++#if OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
++    mBrowseRemoveDebounceTimer.Stop();
++#endif
++
+     Get<PeerTable>().Clear();
+ 
+ #if OPENTHREAD_CONFIG_TREL_MANAGE_DNSSD_ENABLE
+@@ -145,7 +154,12 @@ void PeerDiscoverer::RegisterService(void)
+     TxtDataEncoder txtData(GetInstance());
+     uint16_t       port;
+ 
++#if OPENTHREAD_CONFIG_TREL_DELEGATE_INFRA_TO_HOST_ENABLE
++    port = Get<Interface>().GetHostUdpPort();
++    VerifyOrExit(port != 0);
++#else
+     port = Get<Interface>().GetUdpPort();
++#endif
+ 
+     txtData.Encode();
+ 
+@@ -155,6 +169,11 @@ void PeerDiscoverer::RegisterService(void)
+     LogInfo("Registering DNS-SD service: port:%u", port);
+     otPlatTrelRegisterService(&GetInstance(), port, txtData.GetBytes(), static_cast<uint8_t>(txtData.GetLength()));
+ #endif
++
++#if OPENTHREAD_CONFIG_TREL_DELEGATE_INFRA_TO_HOST_ENABLE
++exit:
++#endif
++    return;
+ }
+ 
+ #if !OPENTHREAD_CONFIG_TREL_MANAGE_DNSSD_ENABLE
+@@ -261,8 +280,12 @@ void PeerDiscoverer::HandleDnssdPlatformStateChange(void)
+     else
+     {
+         VerifyOrExit(mState != kStateStopped);
++
+         mState    = kStatePendingDnssd;
+         mBrowsing = false;
++#if OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
++        mBrowseRemoveDebounceTimer.Stop();
++#endif
+         Get<PeerTable>().Clear();
+     }
+ 
+@@ -333,6 +356,123 @@ void PeerDiscoverer::HandleBrowseResult(otInstance *aInstance, const otPlatDnssd
+     AsCoreType(aInstance).Get<PeerDiscoverer>().HandleBrowseResult(*aResult);
+ }
+ 
++#if OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
++
++bool PeerDiscoverer::IsStaleResolveCallback(const Peer &aPeer, uint8_t aCallbackEpoch)
++{
++    return aPeer.mResolveEpoch != aCallbackEpoch;
++}
++
++void PeerDiscoverer::BumpResolveEpoch(Peer &aPeer) { ++aPeer.mResolveEpoch; }
++
++void PeerDiscoverer::ResetPeerResolveState(Peer &aPeer)
++{
++    // Stop host resolver before service resolvers clear `mHostName`.
++    StopHostAddressResolver(aPeer);
++    StopServiceResolvers(aPeer);
++
++    aPeer.mTxtDataValidated = false;
++    aPeer.mPort             = 0;
++    aPeer.mHostAddresses.Free();
++}
++
++void PeerDiscoverer::ConfirmBrowseRemove(Peer &aPeer)
++{
++    BumpResolveEpoch(aPeer);
++    // Keep `mHostResolveEpoch` in sync so a late AAAA from the resolver stopped in
++    // `HandlePeerRemoval()` can still be applied while the peer is `removed`.
++    aPeer.mHostResolveEpoch = aPeer.mResolveEpoch;
++    aPeer.SetDnssdState(Peer::kDnssdRemoved);
++    aPeer.Log(Peer::kUpdated);
++}
++
++void PeerDiscoverer::BeginBrowseRefresh(Peer &aPeer)
++{
++    aPeer.mBrowseRemovePending = false;
++
++    BumpResolveEpoch(aPeer);
++    ResetPeerResolveState(aPeer);
++    aPeer.SetDnssdState(Peer::kDnssdResolving);
++    aPeer.Log(Peer::kReAdded);
++
++    StartServiceResolvers(aPeer);
++}
++
++void PeerDiscoverer::BeginBrowseSoftRefresh(Peer &aPeer)
++{
++    aPeer.mBrowseRemovePending = false;
++
++    VerifyOrExit(!aPeer.mHostName.IsNull(), BeginBrowseRefresh(aPeer));
++
++    BumpResolveEpoch(aPeer);
++    aPeer.mTxtDataValidated = false;
++    aPeer.mPort             = 0;
++
++    if (aPeer.mResolvingService)
++    {
++        StopServiceResolvers(aPeer, /* aPreserveHostName */ true);
++    }
++
++    if (aPeer.mHostAddresses.GetLength() > 0)
++    {
++        aPeer.mHostResolveEpoch = aPeer.mResolveEpoch;
++        aPeer.mResolvingHost    = true;
++    }
++    else
++    {
++        StartHostAddressResolver(aPeer);
++    }
++
++    aPeer.SetDnssdState(Peer::kDnssdResolving);
++    aPeer.Log(Peer::kReAdded);
++    StartServiceResolvers(aPeer);
++
++exit:
++    return;
++}
++
++void PeerDiscoverer::UpdateBrowseRemoveDebounceTimer(void)
++{
++    bool hasPending = false;
++
++    for (const Peer &peer : Get<PeerTable>())
++    {
++        if (peer.mBrowseRemovePending)
++        {
++            hasPending = true;
++            break;
++        }
++    }
++
++    if (hasPending)
++    {
++        mBrowseRemoveDebounceTimer.FireAtIfEarlier(TimerMilli::GetNow() + kBrowseRemoveDebounceMsec);
++    }
++    else
++    {
++        mBrowseRemoveDebounceTimer.Stop();
++    }
++}
++
++void PeerDiscoverer::HandleBrowseRemoveDebounceTimer(void)
++{
++    for (Peer &peer : Get<PeerTable>())
++    {
++        if (!peer.mBrowseRemovePending)
++        {
++            continue;
++        }
++
++        peer.mBrowseRemovePending = false;
++
++        ConfirmBrowseRemove(peer);
++    }
++
++    UpdateBrowseRemoveDebounceTimer();
++}
++
++#endif // OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
++
+ void PeerDiscoverer::HandleBrowseResult(const Dnssd::BrowseResult &aResult)
+ {
+     Peer *peer;
+@@ -345,14 +485,47 @@ void PeerDiscoverer::HandleBrowseResult(const Dnssd::BrowseResult &aResult)
+     {
+         // Previously discovered service is now removed.
+ 
++#if OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
++        VerifyOrExit(peer != nullptr);
++
++        peer->mBrowseRemovePending = true;
++        UpdateBrowseRemoveDebounceTimer();
++#else
+         VerifyOrExit(peer != nullptr);
+         peer->SetDnssdState(Peer::kDnssdRemoved);
+         peer->Log(Peer::kUpdated);
++#endif
+     }
+     else
+     {
+         // A new service is discovered.
+ 
++#if OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
++        if (peer == nullptr)
++        {
++            peer = Get<PeerTable>().AllocateAndAddNewPeer();
++            VerifyOrExit(peer != nullptr);
++            SuccessOrAssert(peer->mServiceName.Set(aResult.mServiceInstance));
++            peer->SetDnssdState(Peer::kDnssdResolving);
++            peer->Log(Peer::kAdded);
++            StartServiceResolvers(*peer);
++        }
++        else if (peer->mBrowseRemovePending)
++        {
++            BeginBrowseSoftRefresh(*peer);
++            UpdateBrowseRemoveDebounceTimer();
++        }
++        else if (peer->GetDnssdState() == Peer::kDnssdRemoved)
++        {
++            BeginBrowseSoftRefresh(*peer);
++        }
++        else
++        {
++            peer->SetDnssdState(Peer::kDnssdResolving);
++            peer->Log(Peer::kReAdded);
++            StartServiceResolvers(*peer);
++        }
++#else
+         Peer::Action action = Peer::kAdded;
+ 
+         if (peer == nullptr)
+@@ -370,6 +543,7 @@ void PeerDiscoverer::HandleBrowseResult(const Dnssd::BrowseResult &aResult)
+         peer->Log(action);
+ 
+         StartServiceResolvers(*peer);
++#endif
+     }
+ 
+ exit:
+@@ -380,6 +554,9 @@ void PeerDiscoverer::StartServiceResolvers(Peer &aPeer)
+ {
+     VerifyOrExit(!aPeer.mResolvingService);
+ 
++#if OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
++    aPeer.mSrvTxtResolveEpoch = aPeer.mResolveEpoch;
++#endif
+     aPeer.mResolvingService = true;
+     Get<Dnssd>().StartSrvResolver(SrvResolver(aPeer));
+     Get<Dnssd>().StartTxtResolver(TxtResolver(aPeer));
+@@ -390,6 +567,9 @@ exit:
+ 
+ void PeerDiscoverer::StopServiceResolvers(Peer &aPeer)
+ {
++#if OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
++    StopServiceResolvers(aPeer, false);
++#else
+     VerifyOrExit(aPeer.mResolvingService);
+ 
+     aPeer.mResolvingService = false;
+@@ -400,9 +580,32 @@ void PeerDiscoverer::StopServiceResolvers(Peer &aPeer)
+     Get<Dnssd>().StopSrvResolver(SrvResolver(aPeer));
+     Get<Dnssd>().StopTxtResolver(TxtResolver(aPeer));
+ 
++exit:
++    return;
++#endif
++}
++
++#if OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
++void PeerDiscoverer::StopServiceResolvers(Peer &aPeer, bool aPreserveHostName)
++{
++    VerifyOrExit(aPeer.mResolvingService);
++
++    aPeer.mResolvingService = false;
++    aPeer.mTxtDataValidated = false;
++    aPeer.mPort             = 0;
++
++    if (!aPreserveHostName)
++    {
++        aPeer.mHostName.Free();
++    }
++
++    Get<Dnssd>().StopSrvResolver(SrvResolver(aPeer));
++    Get<Dnssd>().StopTxtResolver(TxtResolver(aPeer));
++
+ exit:
+     return;
+ }
++#endif // OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
+ 
+ void PeerDiscoverer::HandleSrvResult(otInstance *aInstance, const otPlatDnssdSrvResult *aResult)
+ {
+@@ -417,6 +620,10 @@ void PeerDiscoverer::HandleSrvResult(const Dnssd::SrvResult &aResult)
+ 
+     peer = Get<PeerTable>().FindMatching(Peer::kMatchServiceName, aResult.mServiceInstance);
+     VerifyOrExit(peer != nullptr);
++#if OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
++    VerifyOrExit(!peer->mBrowseRemovePending);
++    VerifyOrExit(!IsStaleResolveCallback(*peer, peer->mSrvTxtResolveEpoch));
++#endif
+ 
+     if (aResult.mTtl == 0)
+     {
+@@ -433,6 +640,16 @@ void PeerDiscoverer::HandleSrvResult(const Dnssd::SrvResult &aResult)
+             SuccessOrAssert(peer->mHostName.Set(aResult.mHostName));
+             StartHostAddressResolver(*peer);
+         }
++#if OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
++        else if (peer->mHostAddresses.GetLength() == 0)
++        {
++            if (peer->mHostName.IsNull())
++            {
++                SuccessOrAssert(peer->mHostName.Set(aResult.mHostName));
++            }
++            StartHostAddressResolver(*peer);
++        }
++#endif
+     }
+ 
+     UpdatePeerState(*peer);
+@@ -456,6 +673,10 @@ void PeerDiscoverer::HandleTxtResult(const Dnssd::TxtResult &aResult)
+ 
+     peer = Get<PeerTable>().FindMatching(Peer::kMatchServiceName, aResult.mServiceInstance);
+     VerifyOrExit(peer != nullptr);
++#if OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
++    VerifyOrExit(!peer->mBrowseRemovePending);
++    VerifyOrExit(!IsStaleResolveCallback(*peer, peer->mSrvTxtResolveEpoch));
++#endif
+ 
+     peer->mTxtDataValidated = false;
+ 
+@@ -491,6 +712,12 @@ void PeerDiscoverer::HandleTxtResult(const Dnssd::TxtResult &aResult)
+ exit:
+     if (peer != nullptr)
+     {
++#if OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
++        if (peer->mTxtDataValidated && (peer->mHostAddresses.GetLength() == 0) && !peer->mHostName.IsNull())
++        {
++            StartHostAddressResolver(*peer);
++        }
++#endif
+         UpdatePeerState(*peer);
+     }
+ }
+@@ -499,13 +726,31 @@ void PeerDiscoverer::StartHostAddressResolver(Peer &aPeer)
+ {
+     Peer *sameHostPeer;
+ 
++#if OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
++    // Re-issue lookup when a resolver is already marked active but no usable addresses yet
++    // (e.g. SRV/TXT were ignored during browse REMOVE debounce).
++    VerifyOrExit(!aPeer.mResolvingHost || aPeer.mHostAddresses.GetLength() == 0);
++
++    if (aPeer.mResolvingHost)
++    {
++        aPeer.mResolvingHost = false;
++    }
++#else
+     VerifyOrExit(!aPeer.mResolvingHost);
++#endif
+ 
+     sameHostPeer = Get<PeerTable>().FindMatching(Peer::kMatchHostName, aPeer.mHostName.AsCString());
+ 
++#if OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
++    aPeer.mHostResolveEpoch = aPeer.mResolveEpoch;
++#endif
+     aPeer.mResolvingHost = true;
+ 
++#if OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
++    if ((sameHostPeer != nullptr) && (sameHostPeer->mHostAddresses.GetLength() > 0))
++#else
+     if (sameHostPeer != nullptr)
++#endif
+     {
+         UpdatePeerAddresses(aPeer, sameHostPeer->mHostAddresses);
+     }
+@@ -607,10 +852,26 @@ void PeerDiscoverer::HandleAddressResult(const Dnssd::AddressResult &aResult)
+ 
+     for (Peer &peer : Get<PeerTable>())
+     {
++#if OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
++        if (IsStaleResolveCallback(peer, peer.mHostResolveEpoch))
++        {
++            continue;
++        }
++
++        if (peer.GetDnssdState() == Peer::kDnssdRemoved)
++        {
++            if (peer.Matches(Peer::kMatchHostName, aResult.mHostName))
++            {
++                UpdatePeerAddresses(peer, sortedAddresses);
++            }
++            continue;
++        }
++#else
+         if (peer.GetDnssdState() == Peer::kDnssdRemoved)
+         {
+             continue;
+         }
++#endif
+ 
+         if (peer.Matches(Peer::kMatchHostName, aResult.mHostName))
+         {
+@@ -717,9 +978,18 @@ void PeerDiscoverer::HandlePeerRemoval(Peer &aPeer)
+     // The order of calls is important here since the
+     // `StopServiceResolvers()` clears the `aPeer.mHostName` which
+     // would be needed in `StopHostAddressResolver()`.
++#if OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
++    // With stabilization enabled, the overload below passes
++    // `aPreserveHostName` as true, so `mHostName` is kept on the peer
++    // while SRV/TXT resolvers are stopped.
++#endif
+ 
+     StopHostAddressResolver(aPeer);
++#if OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
++    StopServiceResolvers(aPeer, /* aPreserveHostName */ true);
++#else
+     StopServiceResolvers(aPeer);
++#endif
+ }
+ 
+ #endif // OPENTHREAD_CONFIG_TREL_MANAGE_DNSSD_ENABLE
+diff --git a/src/core/radio/trel_peer_discoverer.hpp b/src/core/radio/trel_peer_discoverer.hpp
+index 4061a97a23445d8974802c51cfcd4cde77000215..afaa435637607688d9fd3a8dfd60730054ec5fd4 100644
+--- a/src/core/radio/trel_peer_discoverer.hpp
++++ b/src/core/radio/trel_peer_discoverer.hpp
+@@ -248,8 +248,21 @@ private:
+     void UnregisterService(void);
+     void HandleRegisterDone(Error aError);
+     void HandleBrowseResult(const Dnssd::BrowseResult &aResult);
++#if OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
++    void        HandleBrowseRemoveDebounceTimer(void);
++    void        BumpResolveEpoch(Peer &aPeer);
++    void        ResetPeerResolveState(Peer &aPeer);
++    void        ConfirmBrowseRemove(Peer &aPeer);
++    void        BeginBrowseRefresh(Peer &aPeer);
++    void        BeginBrowseSoftRefresh(Peer &aPeer);
++    void        UpdateBrowseRemoveDebounceTimer(void);
++    static bool IsStaleResolveCallback(const Peer &aPeer, uint8_t aCallbackEpoch);
++#endif
+     void StartServiceResolvers(Peer &aPeer);
+     void StopServiceResolvers(Peer &aPeer);
++#if OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
++    void StopServiceResolvers(Peer &aPeer, bool aPreserveHostName);
++#endif
+     void HandleSrvResult(const Dnssd::SrvResult &aResult);
+     void HandleTxtResult(const Dnssd::TxtResult &aResult);
+     void StartHostAddressResolver(Peer &aPeer);
+@@ -272,6 +285,12 @@ private:
+ 
+ #if OPENTHREAD_CONFIG_TREL_MANAGE_DNSSD_ENABLE
+     static const char kTrelServiceType[];
++
++#if OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
++    static constexpr uint32_t kBrowseRemoveDebounceMsec = 300;
++
++    using BrowseRemoveDebounceTimer = TimerMilliIn<PeerDiscoverer, &PeerDiscoverer::HandleBrowseRemoveDebounceTimer>;
++#endif
+ #endif
+ 
+     State       mState;
+@@ -279,6 +298,9 @@ private:
+ #if OPENTHREAD_CONFIG_TREL_MANAGE_DNSSD_ENABLE
+     ServiceName mServiceName;
+     bool        mBrowsing;
++#if OPENTHREAD_CONFIG_TREL_DNSSD_DISCOVERY_STABILIZATION_ENABLE
++    BrowseRemoveDebounceTimer mBrowseRemoveDebounceTimer;
++#endif
+ #endif
+ };
+ 
+diff --git a/src/lib/spinel/spinel.c b/src/lib/spinel/spinel.c
+index f304af73b21273983d09c0b76b7ed1cb5f967511..eeab77c73822e7d4ac53405707020618df1c7e5e 100644
+--- a/src/lib/spinel/spinel.c
++++ b/src/lib/spinel/spinel.c
+@@ -1433,6 +1433,12 @@ const char *spinel_prop_key_to_cstr(spinel_prop_key_t prop_key)
+         {SPINEL_PROP_DNSSD_IP6_ADDRESS_RESULT, "DNSSD_IP6_ADDRESS_RESULT"},
+         {SPINEL_PROP_DNSSD_IP4_ADDRESS_RESOLVER, "DNSSD_IP4_ADDRESS_RESOLVER"},
+         {SPINEL_PROP_DNSSD_IP4_ADDRESS_RESULT, "DNSSD_IP4_ADDRESS_RESULT"},
++        {SPINEL_PROP_DNS_UPSTREAM_QUERY, "DNS_UPSTREAM_QUERY"},
++        {SPINEL_PROP_DNS_UPSTREAM_RESPONSE, "DNS_UPSTREAM_RESPONSE"},
++        {SPINEL_PROP_DNS_UPSTREAM_CANCEL, "DNS_UPSTREAM_CANCEL"},
++        {SPINEL_PROP_DNS_UPSTREAM_ENABLED, "DNS_UPSTREAM_ENABLED"},
++        {SPINEL_PROP_DNS_UPSTREAM_AVAILABLE, "DNS_UPSTREAM_AVAILABLE"},
++        {SPINEL_PROP_DNS_UPSTREAM_RDNSS_SERVERS, "DNS_UPSTREAM_RDNSS_SERVERS"},
+         {SPINEL_PROP_BORDER_AGENT_MESHCOP_SERVICE_STATE, "BORDER_AGENT_MESHCOP_SERVICE_STATE"},
+         {SPINEL_PROP_BORDER_AGENT_EPHEMERAL_KEY_STATE, "SPINEL_PROP_BORDER_AGENT_EPHEMERAL_KEY_STATE"},
+         {SPINEL_PROP_BORDER_AGENT_EPHEMERAL_KEY_ENABLE, "SPINEL_PROP_BORDER_AGENT_EPHEMERAL_KEY_ENABLE"},
+@@ -1528,6 +1534,9 @@ const char *spinel_prop_key_to_cstr(spinel_prop_key_t prop_key)
+         {SPINEL_PROP_DEBUG_TREL_TEST_MODE_ENABLE, "DEBUG_TREL_TEST_MODE_ENABLE"},
+         {SPINEL_PROP_BORDER_ROUTER_DHCP6_PD_ENABLE, "SPINEL_PROP_BORDER_ROUTER_DHCP6_PD_ENABLE"},
+         {SPINEL_PROP_BORDER_ROUTER_DHCP6_PD_PREFIX, "SPINEL_PROP_BORDER_ROUTER_DHCP6_PD_PREFIX"},
++        {SPINEL_PROP_BORDER_ROUTER_NAT64_ENABLE, "SPINEL_PROP_BORDER_ROUTER_NAT64_ENABLE"},
++        {SPINEL_PROP_BORDER_ROUTER_NAT64_FAVORED_PREFIX, "SPINEL_PROP_BORDER_ROUTER_NAT64_FAVORED_PREFIX"},
++        {SPINEL_PROP_TREL_STATE, "TREL_STATE"},
+         {0, NULL},
+     };
+ 
+diff --git a/src/lib/spinel/spinel.h b/src/lib/spinel/spinel.h
+index 00867d07b4265de03571e02a5d13c8dbbd97bce9..cca3ebb5b673c1c9fc8be1db60a8c15177536496 100644
+--- a/src/lib/spinel/spinel.h
++++ b/src/lib/spinel/spinel.h
+@@ -5061,7 +5061,64 @@ enum
+      */
+     SPINEL_PROP_DNSSD_IP4_ADDRESS_RESULT = SPINEL_PROP_DNSSD__BEGIN + 15,
+ 
+-    SPINEL_PROP_DNSSD__END = 0x950,
++    SPINEL_PROP_DNSSD__END = 0x940,
++
++    SPINEL_PROP_DNS_UPSTREAM__BEGIN = 0x940,
++
++    /// DNS upstream query (NCP to host).
++    /**
++     * Format: `Cd` - Inserted (NCP to host).
++     *
++     * `C`: Transaction index (`0` to `31`).
++     * `d`: DNS wire query (`EncodeDnsUpstreamWireMessage` / `DecodeDnsUpstreamWireMessage`).
++     */
++    SPINEL_PROP_DNS_UPSTREAM_QUERY = SPINEL_PROP_DNS_UPSTREAM__BEGIN + 1,
++
++    /// DNS upstream query response (host to NCP).
++    /**
++     * Format: `Cd` - Set (host to NCP).
++     *
++     * `C`: Transaction index (`0` to `31`).
++     * `d`: DNS wire response. A length of zero indicates failure.
++     */
++    SPINEL_PROP_DNS_UPSTREAM_RESPONSE = SPINEL_PROP_DNS_UPSTREAM__BEGIN + 2,
++
++    /// DNS upstream query cancel (NCP to host).
++    /**
++     * Format: `C` - Removed (NCP to host).
++     *
++     * `C`: Transaction index (`0` to `31`).
++     */
++    SPINEL_PROP_DNS_UPSTREAM_CANCEL = SPINEL_PROP_DNS_UPSTREAM__BEGIN + 3,
++
++    /// Enablement of DNS upstream forwarding on the NCP DNS-SD server.
++    /**
++     * Format: `b` - Set (host to NCP).
++     *
++     * `b`: Whether to enable or disable upstream DNS forwarding (`otDnssdUpstreamQuerySetEnabled`).
++     */
++    SPINEL_PROP_DNS_UPSTREAM_ENABLED = SPINEL_PROP_DNS_UPSTREAM__BEGIN + 4,
++
++    /// Host DNS upstream resolver availability (host to NCP).
++    /**
++     * Format: `b` - Set (host to NCP).
++     *
++     * `b`: Whether the host has at least one upstream DNS nameserver configured.
++     */
++    SPINEL_PROP_DNS_UPSTREAM_AVAILABLE = SPINEL_PROP_DNS_UPSTREAM__BEGIN + 5,
++
++    /// Discovered RDNSS upstream DNS servers (NCP to host).
++    /**
++     * Format: `CA(6)` - Get and unsolicited notifications (`VALUE_IS`).
++     *
++     * `C`: Number of recursive DNS server addresses (0 to 3).
++     * `A(6)`: IPv6 address of each server.
++     *
++     * Emitted when Border Routing learns or updates RDNSS entries on the infrastructure link.
++     */
++    SPINEL_PROP_DNS_UPSTREAM_RDNSS_SERVERS = SPINEL_PROP_DNS_UPSTREAM__BEGIN + 6,
++
++    SPINEL_PROP_DNS_UPSTREAM__END = 0x950,
+ 
+     SPINEL_PROP_BORDER_AGENT__BEGIN = 0x950,
+ 
+@@ -5174,8 +5231,59 @@ enum
+      */
+     SPINEL_PROP_BORDER_ROUTER_DHCP6_PD_PREFIX = SPINEL_PROP_BORDER_ROUTER__BEGIN + 2,
+ 
++    /// Enables or disables NAT64 prefix management.
++    /**
++     * Format: `b` - Write-Only
++     *
++     * `b`: Enables or disables OpenThread NAT64 prefix management.
++     *
++     * In NCP deployments with an external NAT64 translator, this allows the NCP
++     * Border Routing Manager to publish a NAT64 prefix discovered on the
++     * infrastructure link without enabling an internal translator.
++     */
++    SPINEL_PROP_BORDER_ROUTER_NAT64_ENABLE = SPINEL_PROP_BORDER_ROUTER__BEGIN + 3,
++
++    /// Returns the favored NAT64 prefix from the Border Routing Manager.
++    /**
++     * Format: `6C` - Get and unsolicited updates (NCP to host).
++     *
++     * `6` : IPv6 prefix address
++     * `C` : Prefix length in bits
++     */
++    SPINEL_PROP_BORDER_ROUTER_NAT64_FAVORED_PREFIX = SPINEL_PROP_BORDER_ROUTER__BEGIN + 4,
++
+     SPINEL_PROP_BORDER_ROUTER__END = 0x9A0,
+ 
++    SPINEL_PROP_TREL__BEGIN = 0x9A0,
++
++    /// TREL service state.
++    /**
++     * Format: `bS` - Get, Set (Host to NCP), and Unsolicited notifications (NCP to Host).
++     *
++     * `b`: Meaning depends on direction. In a get response or unsolicited update from the NCP, whether TREL is
++     * enabled on the NCP. When set by the host, whether the host-side TREL UDP proxy has an active bound socket.
++     * `S`: UDP port number associated with the TREL service.
++     *
++     * In a get response and in unsolicited updates from the NCP, `S` is the Thread stack UDP port used for TREL
++     * traffic carried over `SPINEL_PROP_THREAD_UDP_FORWARD_STREAM`. When TREL is not enabled, `S` MUST be 0.
++     *
++     * When set by the host, if `b` is true, `S` is the UDP port on which the host has bound the infrastructure-facing
++     * TREL socket (for example an OS-assigned ephemeral port). If `b` is false, the host is not publishing a port
++     * and the NCP clears any stored host-side port. The NCP applies host sets only while stack TREL is enabled; the
++     * host typically sets this after receiving an unsolicited update with the stack-side port known.
++     */
++    SPINEL_PROP_TREL_STATE = SPINEL_PROP_TREL__BEGIN + 1,
++
++    /// TREL user enablement.
++    /**
++     * Format: `b` - Write-Only
++     *
++     * `b`: Whether to enable or disable TREL on the NCP (user preference).
++     */
++    SPINEL_PROP_TREL_USER_ENABLE = SPINEL_PROP_TREL__BEGIN + 2,
++
++    SPINEL_PROP_TREL__END = 0x9C0,
++
+     SPINEL_PROP_NEST__BEGIN = 0x3BC0,
+ 
+     SPINEL_PROP_NEST_STREAM_MFG = SPINEL_PROP_NEST__BEGIN + 0,
+diff --git a/src/lib/spinel/spinel_prop_codec.cpp b/src/lib/spinel/spinel_prop_codec.cpp
+index 213d0b77489a31c33ccba4e5bbd7ab59d50eaa63..edb0f291abd2f45622b48c4a3f09051b36abad4a 100644
+--- a/src/lib/spinel/spinel_prop_codec.cpp
++++ b/src/lib/spinel/spinel_prop_codec.cpp
+@@ -558,5 +558,73 @@ exit:
+     return error;
+ }
+ 
++otError EncodeDnsUpstreamWireMessage(Encoder &aEncoder, uint8_t aTxnIndex, const uint8_t *aData, uint16_t aDataLength)
++{
++    otError error = OT_ERROR_NONE;
++
++    SuccessOrExit(error = aEncoder.WriteUint8(aTxnIndex));
++    SuccessOrExit(error = aEncoder.WriteUint16(aDataLength));
++    VerifyOrExit(aDataLength > 0, error = OT_ERROR_INVALID_ARGS);
++    SuccessOrExit(error = aEncoder.WriteData(aData, aDataLength));
++
++exit:
++    return error;
++}
++
++otError DecodeDnsUpstreamWireMessage(Decoder        &aDecoder,
++                                     uint8_t        &aTxnIndex,
++                                     const uint8_t *&aData,
++                                     uint16_t       &aDataLength)
++{
++    otError error = OT_ERROR_NONE;
++    SuccessOrExit(error = aDecoder.ReadUint8(aTxnIndex));
++    SuccessOrExit(error = aDecoder.ReadUint16(aDataLength));
++    VerifyOrExit(aDataLength == aDecoder.GetRemainingLengthInStruct(), error = OT_ERROR_PARSE);
++    SuccessOrExit(error = aDecoder.ReadData(aData, aDataLength));
++exit:
++    if (error != OT_ERROR_NONE)
++    {
++        aData = nullptr;
++    }
++    return error;
++}
++
++otError DecodeDnsUpstreamCancel(Decoder &aDecoder, uint8_t &aTxnIndex) { return aDecoder.ReadUint8(aTxnIndex); }
++
++otError EncodeDnsUpstreamRdnssServers(Encoder &aEncoder, const otIp6Address *aServers, uint8_t aNumServers)
++{
++    otError error = OT_ERROR_NONE;
++
++    SuccessOrExit(error = aEncoder.WriteUint8(aNumServers));
++
++    for (uint8_t i = 0; i < aNumServers; i++)
++    {
++        SuccessOrExit(error = aEncoder.WriteIp6Address(aServers[i]));
++    }
++
++exit:
++    return error;
++}
++
++otError DecodeDnsUpstreamRdnssServers(Decoder      &aDecoder,
++                                      otIp6Address *aServers,
++                                      uint8_t      &aNumServers,
++                                      uint8_t       aMaxServers)
++{
++    otError error = OT_ERROR_NONE;
++
++    aNumServers = 0;
++    SuccessOrExit(error = aDecoder.ReadUint8(aNumServers));
++    VerifyOrExit(aNumServers <= aMaxServers, error = OT_ERROR_PARSE);
++
++    for (uint8_t i = 0; i < aNumServers; i++)
++    {
++        SuccessOrExit(error = aDecoder.ReadIp6Address(aServers[i]));
++    }
++
++exit:
++    return error;
++}
++
+ } // namespace Spinel
+ } // namespace ot
+diff --git a/src/lib/spinel/spinel_prop_codec.hpp b/src/lib/spinel/spinel_prop_codec.hpp
+index dba00c85f409e597efac198527e910c8af509d4d..fd83d2dcdf8009bdf7dd9ad41ce96b3a51e18f62 100644
+--- a/src/lib/spinel/spinel_prop_codec.hpp
++++ b/src/lib/spinel/spinel_prop_codec.hpp
+@@ -301,6 +301,60 @@ otError DecodeDnssdAddressResult(Decoder                  &aDecoder,
+                                  uint16_t                  aAddressArraySize,
+                                  const uint8_t           *&aCallbackData,
+                                  uint16_t                 &aCallbackDataLen);
++
++/**
++ * Encodes a DNS upstream query or response payload (`Cd` format).
++ *
++ * @param[in] aEncoder     A reference to the encoder object.
++ * @param[in] aTxnIndex    The transaction index.
++ * @param[in] aData        A pointer to the DNS wire payload.
++ * @param[in] aDataLength  The DNS wire payload length in bytes.
++ */
++otError EncodeDnsUpstreamWireMessage(Encoder &aEncoder, uint8_t aTxnIndex, const uint8_t *aData, uint16_t aDataLength);
++
++/**
++ * Decodes a DNS upstream query or response payload (`Cd` format).
++ *
++ * @param[in]  aDecoder      A reference to the decoder object.
++ * @param[out] aTxnIndex     A reference to the transaction index.
++ * @param[out] aData         A reference to the pointer to the DNS wire payload.
++ * @param[out] aDataLength   A reference to the DNS wire payload length in bytes.
++ */
++otError DecodeDnsUpstreamWireMessage(Decoder        &aDecoder,
++                                     uint8_t        &aTxnIndex,
++                                     const uint8_t *&aData,
++                                     uint16_t       &aDataLength);
++
++/**
++ * Decodes a DNS upstream cancel payload (`C` format).
++ *
++ * @param[in]  aDecoder   A reference to the decoder object.
++ * @param[out] aTxnIndex  A reference to the transaction index.
++ */
++otError DecodeDnsUpstreamCancel(Decoder &aDecoder, uint8_t &aTxnIndex);
++
++/**
++ * Encodes a DNS upstream RDNSS server list (`CA(6)` format).
++ *
++ * @param[in] aEncoder      A reference to the encoder object.
++ * @param[in] aServers      IPv6 recursive DNS server addresses.
++ * @param[in] aNumServers   Number of servers (max 3).
++ */
++otError EncodeDnsUpstreamRdnssServers(Encoder &aEncoder, const otIp6Address *aServers, uint8_t aNumServers);
++
++/**
++ * Decodes a DNS upstream RDNSS server list (`CA(6)` format).
++ *
++ * @param[in]  aDecoder      A reference to the decoder object.
++ * @param[out] aServers      Output array for IPv6 server addresses.
++ * @param[out] aNumServers   Number of servers read.
++ * @param[in]  aMaxServers   Capacity of @p aServers.
++ */
++otError DecodeDnsUpstreamRdnssServers(Decoder      &aDecoder,
++                                      otIp6Address *aServers,
++                                      uint8_t      &aNumServers,
++                                      uint8_t       aMaxServers);
++
+ } // namespace Spinel
+ } // namespace ot
+ 
+diff --git a/src/ncp/CMakeLists.txt b/src/ncp/CMakeLists.txt
+index d88fbe293b5eed1a7fd6eed5033cfe84e7cb2b42..ccbbde2501d17a6d69f57a28fe649f2aa6cba0e0 100644
+--- a/src/ncp/CMakeLists.txt
++++ b/src/ncp/CMakeLists.txt
+@@ -40,7 +40,9 @@ set(COMMON_SOURCES
+     ncp_spi.cpp
+     ncp_hdlc.cpp
+     platform/dnssd.cpp
++    platform/dns.cpp
+     platform/infra_if.cpp
++    platform/border_routing.cpp
+ )
+ 
+ set(OT_NCP_VENDOR_HOOK_SOURCE "" CACHE STRING "set vendor hook source file for NCP")
+diff --git a/src/ncp/changed_props_set.cpp b/src/ncp/changed_props_set.cpp
+index 94fa15d5751ca0e8b51ae3a8c78eb950be9273fc..e34e68b5ba316201ca82b76a05b0383d54ce5883 100644
+--- a/src/ncp/changed_props_set.cpp
++++ b/src/ncp/changed_props_set.cpp
+@@ -106,6 +106,13 @@ const ChangedPropsSet::Entry ChangedPropsSet::mSupportedProps[] = {
+ #if OPENTHREAD_RADIO || OPENTHREAD_CONFIG_LINK_RAW_ENABLE
+     {SPINEL_PROP_RCP_RADIO_AVAILABILITY, SPINEL_STATUS_OK, true},
+ #endif
++#if OPENTHREAD_CONFIG_RADIO_LINK_TREL_ENABLE
++    {SPINEL_PROP_TREL_STATE, SPINEL_STATUS_OK, false},
++#endif
++#if OPENTHREAD_FTD && OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE && \
++    OPENTHREAD_CONFIG_NAT64_FAVORED_PREFIX_NOTIFICATION_ENABLE
++    {SPINEL_PROP_BORDER_ROUTER_NAT64_FAVORED_PREFIX, SPINEL_STATUS_OK, false},
++#endif
+ };
+ 
+ uint8_t ChangedPropsSet::GetNumEntries(void) const
+diff --git a/src/ncp/ncp_base.cpp b/src/ncp/ncp_base.cpp
+index 923edb6475f1e7f0babf0e6d86923da7b802bff0..9571b4f9e7187c2538a6afc5b03f651b694dcd76 100644
+--- a/src/ncp/ncp_base.cpp
++++ b/src/ncp/ncp_base.cpp
+@@ -285,6 +285,10 @@ NcpBase::NcpBase(Instance *aInstance)
+     , mDiscoveryScanEnableFiltering(false)
+     , mDiscoveryScanPanId(0xffff)
+     , mUpdateChangedPropsTask(*aInstance, NcpBase::UpdateChangedProps)
++#if OPENTHREAD_FTD && OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE && \
++    OPENTHREAD_CONFIG_NAT64_FAVORED_PREFIX_NOTIFICATION_ENABLE
++    , mNotifyNat64FavoredPrefixTask(*aInstance, NcpBase::HandleNotifyNat64FavoredPrefixTask)
++#endif
+     , mThreadChangedFlags(0)
+     , mHostPowerState(SPINEL_HOST_POWER_STATE_ONLINE)
+     , mHostPowerReplyFrameTag(Spinel::Buffer::kInvalidTag)
+@@ -333,6 +337,12 @@ NcpBase::NcpBase(Instance *aInstance)
+ #if OPENTHREAD_CONFIG_NCP_DNSSD_ENABLE && OPENTHREAD_CONFIG_PLATFORM_DNSSD_ENABLE
+     , mDnssdState(OT_PLAT_DNSSD_STOPPED)
+ #endif
++#if OPENTHREAD_CONFIG_DNS_UPSTREAM_QUERY_ENABLE
++    , mDnsUpstreamAvailable(false)
++#endif
++#if OPENTHREAD_CONFIG_DNS_UPSTREAM_QUERY_ENABLE && OPENTHREAD_CONFIG_BORDER_ROUTING_ENABLE
++    , mDnsUpstreamRdnssCallbackRegistered(false)
++#endif
+ #endif
+ #if OPENTHREAD_CONFIG_DIAG_ENABLE
+     , mDiagOutput(nullptr)
+@@ -388,6 +398,9 @@ NcpBase::NcpBase(Instance *aInstance)
+ #if OPENTHREAD_CONFIG_SRP_CLIENT_ENABLE
+     otSrpClientSetCallback(mInstance, HandleSrpClientCallback, this);
+ #endif
++#if OPENTHREAD_CONFIG_RADIO_LINK_TREL_ENABLE
++    otTrelSetStateChangedCallback(mInstance, &NcpBase::HandleTrelStateChanged, this);
++#endif
+ #endif // OPENTHREAD_MTD || OPENTHREAD_FTD
+ #if OPENTHREAD_CONFIG_DIAG_ENABLE
+     otDiagSetOutputCallback(mInstance, &NcpBase::HandleDiagOutput_Jump, this);
+diff --git a/src/ncp/ncp_base.hpp b/src/ncp/ncp_base.hpp
+index 50ac3f2bfd2e5a531189619e2aed3716c1493c31..82522bfb4c4ee8cf4a92912a721b85677b7100c7 100644
+--- a/src/ncp/ncp_base.hpp
++++ b/src/ncp/ncp_base.hpp
+@@ -117,6 +117,14 @@ public:
+      */
+     static NcpBase *GetNcpInstance(void);
+ 
++#if OPENTHREAD_FTD && OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE && \
++    OPENTHREAD_CONFIG_NAT64_FAVORED_PREFIX_NOTIFICATION_ENABLE
++    void HandleNat64FavoredPrefixChanged(void);
++
++    static void HandleNotifyNat64FavoredPrefixTask(Tasklet &aTasklet);
++    void        NotifyNat64FavoredPrefix(void);
++#endif
++
+     /**
+      * Returns an IID for the given instance
+      *
+@@ -395,6 +403,44 @@ public:
+     otPlatDnssdState DnssdGetState(void);
+ #endif // OPENTHREAD_FTD && OPENTHREAD_CONFIG_NCP_DNSSD_ENABLE && OPENTHREAD_CONFIG_PLATFORM_DNSSD_ENABLE
+ 
++#if OPENTHREAD_FTD && OPENTHREAD_CONFIG_DNS_UPSTREAM_QUERY_ENABLE
++    /**
++     * Returns whether the host DNS upstream resolver is available.
++     */
++    bool DnsUpstreamIsAvailable(void) const { return mDnsUpstreamAvailable; }
++
++    /**
++     * Forwards a DNS upstream query to the host.
++     *
++     * @param[in] aTxn    The upstream query transaction.
++     * @param[in] aQuery  The DNS query message.
++     */
++    void DnsUpstreamQueryStart(otPlatDnsUpstreamQuery *aTxn, const otMessage *aQuery);
++
++    /**
++     * Cancels a DNS upstream query on the host.
++     *
++     * @param[in] aTxn  The upstream query transaction.
++     */
++    void DnsUpstreamQueryCancel(otPlatDnsUpstreamQuery *aTxn);
++
++    /**
++     * Handles a DNS upstream response from the host.
++     *
++     * @param[in] aTxnIndex     The transaction index.
++     * @param[in] aResponse     The DNS response wire payload.
++     * @param[in] aResponseLen  The DNS response wire payload length.
++     */
++    void DnsUpstreamResponseReceived(uint8_t aTxnIndex, const uint8_t *aResponse, uint16_t aResponseLen);
++
++    /**
++     * Sets host DNS upstream resolver availability.
++     *
++     * @param[in] aAvailable  Whether the host resolver is available.
++     */
++    void DnsUpstreamSetAvailable(bool aAvailable) { mDnsUpstreamAvailable = aAvailable; }
++#endif // OPENTHREAD_FTD && OPENTHREAD_CONFIG_DNS_UPSTREAM_QUERY_ENABLE
++
+ protected:
+     static constexpr uint8_t kBitsPerByte = 8; ///< Number of bits in a byte.
+ 
+@@ -637,6 +683,11 @@ protected:
+     void HandleUdpForwardStream(otMessage *aMessage, uint16_t aPeerPort, otIp6Address &aPeerAddr, uint16_t aPort);
+ 
+ #endif // OPENTHREAD_CONFIG_UDP_FORWARD_ENABLE
++#if OPENTHREAD_CONFIG_RADIO_LINK_TREL_ENABLE
++    static void HandleTrelStateChanged(void *aContext);
++    void        HandleTrelStateChanged(void);
++#endif
++
+ #endif // OPENTHREAD_MTD || OPENTHREAD_FTD
+ 
+ #if OPENTHREAD_CONFIG_MLE_LINK_METRICS_INITIATOR_ENABLE || OPENTHREAD_CONFIG_MLE_LINK_METRICS_SUBJECT_ENABLE
+@@ -832,7 +883,11 @@ protected:
+     bool            mDiscoveryScanEnableFiltering;
+     uint16_t        mDiscoveryScanPanId;
+ 
+-    Tasklet         mUpdateChangedPropsTask;
++    Tasklet mUpdateChangedPropsTask;
++#if OPENTHREAD_FTD && OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE && \
++    OPENTHREAD_CONFIG_NAT64_FAVORED_PREFIX_NOTIFICATION_ENABLE
++    Tasklet mNotifyNat64FavoredPrefixTask;
++#endif
+     uint32_t        mThreadChangedFlags;
+     ChangedPropsSet mChangedPropsSet;
+ 
+@@ -1036,6 +1091,22 @@ protected:
+     otPlatDnssdState mDnssdState;
+ #endif // OPENTHREAD_CONFIG_NCP_DNSSD_ENABLE && OPENTHREAD_CONFIG_PLATFORM_DNSSD_ENABLE
+ 
++#if OPENTHREAD_CONFIG_DNS_UPSTREAM_QUERY_ENABLE
++    otError DnsUpstreamEmitQuery(uint8_t aTxnIndex, const uint8_t *aQuery, uint16_t aQueryLen);
++    void    DnsUpstreamEmitCancel(uint8_t aTxnIndex);
++
++    bool mDnsUpstreamAvailable;
++#endif // OPENTHREAD_CONFIG_DNS_UPSTREAM_QUERY_ENABLE
++
++#if OPENTHREAD_CONFIG_DNS_UPSTREAM_QUERY_ENABLE && OPENTHREAD_CONFIG_BORDER_ROUTING_ENABLE
++    void DnsUpstreamEmitRdnssServers(void);
++    void DnsUpstreamRegisterRdnssCallback(void);
++
++    static void HandleBorderRoutingRdnssChanged(void *aContext);
++
++    bool mDnsUpstreamRdnssCallbackRegistered;
++#endif // OPENTHREAD_CONFIG_DNS_UPSTREAM_QUERY_ENABLE && OPENTHREAD_CONFIG_BORDER_ROUTING_ENABLE
++
+ #if OPENTHREAD_CONFIG_BACKBONE_ROUTER_ENABLE && OPENTHREAD_CONFIG_BACKBONE_ROUTER_MULTICAST_ROUTING_ENABLE
+     static void HandleBackboneRouterMulticastListenerEvent(void                                  *aContext,
+                                                            otBackboneRouterMulticastListenerEvent aEvent,
+diff --git a/src/ncp/ncp_base_dispatcher.cpp b/src/ncp/ncp_base_dispatcher.cpp
+index 269764053a02c263c19c948846e6420e182bcf29..ab8df7a4555053f962dcb66a07d5b881529bc7ce 100644
+--- a/src/ncp/ncp_base_dispatcher.cpp
++++ b/src/ncp/ncp_base_dispatcher.cpp
+@@ -227,6 +227,10 @@ NcpBase::PropertyHandler NcpBase::FindGetPropertyHandler(spinel_prop_key_t aKey)
+ #if OPENTHREAD_CONFIG_BORDER_ROUTING_ENABLE
+         OT_NCP_GET_HANDLER_ENTRY(SPINEL_PROP_SRP_SERVER_AUTO_ENABLE_MODE),
+ #endif
++#endif
++#if OPENTHREAD_FTD && OPENTHREAD_CONFIG_DNS_UPSTREAM_QUERY_ENABLE && OPENTHREAD_CONFIG_BORDER_ROUTING_ENABLE
++        OT_NCP_GET_HANDLER_ENTRY(SPINEL_PROP_DNS_UPSTREAM_RDNSS_SERVERS),
++#endif
+ #if OPENTHREAD_FTD && OPENTHREAD_CONFIG_BORDER_AGENT_ENABLE
+         OT_NCP_GET_HANDLER_ENTRY(SPINEL_PROP_BORDER_AGENT_MESHCOP_SERVICE_STATE),
+ #if OPENTHREAD_CONFIG_BORDER_AGENT_EPHEMERAL_KEY_ENABLE
+@@ -236,6 +240,11 @@ NcpBase::PropertyHandler NcpBase::FindGetPropertyHandler(spinel_prop_key_t aKey)
+ #if OPENTHREAD_FTD && OPENTHREAD_CONFIG_BACKBONE_ROUTER_ENABLE
+         OT_NCP_GET_HANDLER_ENTRY(SPINEL_PROP_BACKBONE_ROUTER_STATE),
+ #endif
++#if OPENTHREAD_FTD && OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE
++        OT_NCP_GET_HANDLER_ENTRY(SPINEL_PROP_BORDER_ROUTER_NAT64_FAVORED_PREFIX),
++#endif
++#if OPENTHREAD_CONFIG_RADIO_LINK_TREL_ENABLE
++        OT_NCP_GET_HANDLER_ENTRY(SPINEL_PROP_TREL_STATE),
+ #endif
+         OT_NCP_GET_HANDLER_ENTRY(SPINEL_PROP_UNSOL_UPDATE_FILTER),
+         OT_NCP_GET_HANDLER_ENTRY(SPINEL_PROP_UNSOL_UPDATE_LIST),
+@@ -550,6 +559,11 @@ NcpBase::PropertyHandler NcpBase::FindSetPropertyHandler(spinel_prop_key_t aKey)
+         OT_NCP_SET_HANDLER_ENTRY(SPINEL_PROP_DNSSD_IP6_ADDRESS_RESULT),
+         OT_NCP_SET_HANDLER_ENTRY(SPINEL_PROP_DNSSD_IP4_ADDRESS_RESULT),
+ #endif
++#if OPENTHREAD_CONFIG_DNS_UPSTREAM_QUERY_ENABLE
++        OT_NCP_SET_HANDLER_ENTRY(SPINEL_PROP_DNS_UPSTREAM_RESPONSE),
++        OT_NCP_SET_HANDLER_ENTRY(SPINEL_PROP_DNS_UPSTREAM_ENABLED),
++        OT_NCP_SET_HANDLER_ENTRY(SPINEL_PROP_DNS_UPSTREAM_AVAILABLE),
++#endif
+ #if OPENTHREAD_CONFIG_BORDER_AGENT_ENABLE && OPENTHREAD_CONFIG_BORDER_AGENT_EPHEMERAL_KEY_ENABLE
+         OT_NCP_SET_HANDLER_ENTRY(SPINEL_PROP_BORDER_AGENT_EPHEMERAL_KEY_ENABLE),
+         OT_NCP_SET_HANDLER_ENTRY(SPINEL_PROP_BORDER_AGENT_EPHEMERAL_KEY_ACTIVATE),
+@@ -564,7 +578,15 @@ NcpBase::PropertyHandler NcpBase::FindSetPropertyHandler(spinel_prop_key_t aKey)
+         OT_NCP_SET_HANDLER_ENTRY(SPINEL_PROP_BORDER_ROUTER_DHCP6_PD_PREFIX),
+ #endif
+ #endif
++#if OPENTHREAD_CONFIG_BORDER_ROUTING_ENABLE && \
++    (OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE || OPENTHREAD_CONFIG_NAT64_TRANSLATOR_ENABLE)
++        OT_NCP_SET_HANDLER_ENTRY(SPINEL_PROP_BORDER_ROUTER_NAT64_ENABLE),
++#endif
+ #endif // OPENTHREAD_FTD
++#if OPENTHREAD_CONFIG_RADIO_LINK_TREL_ENABLE && (OPENTHREAD_FTD || OPENTHREAD_MTD)
++        OT_NCP_SET_HANDLER_ENTRY(SPINEL_PROP_TREL_STATE),
++        OT_NCP_SET_HANDLER_ENTRY(SPINEL_PROP_TREL_USER_ENABLE),
++#endif
+ #if OPENTHREAD_MTD || OPENTHREAD_FTD
+         OT_NCP_SET_HANDLER_ENTRY(SPINEL_PROP_UNSOL_UPDATE_FILTER),
+ #if OPENTHREAD_CONFIG_JAM_DETECTION_ENABLE
+diff --git a/src/ncp/ncp_base_ftd.cpp b/src/ncp/ncp_base_ftd.cpp
+index 12279a4f8f665244f96f58a404acf86f091e7c4f..4ed5699c68aee3ccaee11e81b5990292033f8697 100644
+--- a/src/ncp/ncp_base_ftd.cpp
++++ b/src/ncp/ncp_base_ftd.cpp
+@@ -47,6 +47,21 @@
+ #include <openthread/dataset_ftd.h>
+ #include <openthread/diag.h>
+ #include <openthread/icmp6.h>
++#if OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE || \
++    (OPENTHREAD_CONFIG_DNS_UPSTREAM_QUERY_ENABLE && OPENTHREAD_CONFIG_BORDER_ROUTING_ENABLE)
++#include <openthread/border_routing.h>
++#endif
++#if OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE || OPENTHREAD_CONFIG_NAT64_TRANSLATOR_ENABLE
++#include <openthread/ip6.h>
++#include <openthread/logging.h>
++#include <openthread/nat64.h>
++#endif
++#if OPENTHREAD_CONFIG_DNS_UPSTREAM_QUERY_ENABLE
++#include <openthread/dnssd_server.h>
++#include <openthread/udp.h>
++#include <openthread/platform/dns.h>
++#include "core/net/dnssd_server.hpp"
++#endif
+ #include <openthread/ncp.h>
+ #include <openthread/thread_ftd.h>
+ #include <openthread/platform/misc.h>
+@@ -1485,12 +1500,19 @@ template <> otError NcpBase::HandlePropertySet<SPINEL_PROP_INFRA_IF_STATE>(void)
+         IgnoreError(otBorderRoutingSetEnabled(mInstance, /* aEnabled */ false));
+         SuccessOrExit(error = otBorderRoutingInit(mInstance, mInfraIfIndex, isInfraRunning));
+         SuccessOrExit(error = otBorderRoutingSetEnabled(mInstance, /* aEnabled */ true));
++#if OPENTHREAD_CONFIG_DNS_UPSTREAM_QUERY_ENABLE && OPENTHREAD_CONFIG_BORDER_ROUTING_ENABLE
++        DnsUpstreamRegisterRdnssCallback();
++#endif
+     }
+     else
+     {
+         SuccessOrExit(error = otPlatInfraIfStateChanged(mInstance, mInfraIfIndex, isInfraRunning));
+     }
+ 
++#if OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE && OPENTHREAD_CONFIG_NAT64_FAVORED_PREFIX_NOTIFICATION_ENABLE
++    mNotifyNat64FavoredPrefixTask.Post();
++#endif
++
+ exit:
+     return error;
+ }
+@@ -1643,6 +1665,71 @@ exit:
+ 
+ #endif // OPENTHREAD_CONFIG_BORDER_ROUTING_ENABLE && OPENTHREAD_CONFIG_BORDER_ROUTING_DHCP6_PD_ENABLE
+ 
++#if OPENTHREAD_CONFIG_BORDER_ROUTING_ENABLE && \
++    (OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE || OPENTHREAD_CONFIG_NAT64_TRANSLATOR_ENABLE)
++template <> otError NcpBase::HandlePropertySet<SPINEL_PROP_BORDER_ROUTER_NAT64_ENABLE>(void)
++{
++    otError error = OT_ERROR_NONE;
++    bool    enabled;
++
++    SuccessOrExit(error = mDecoder.ReadBool(enabled));
++    otNat64SetEnabled(mInstance, enabled);
++
++#if OPENTHREAD_CONFIG_NAT64_FAVORED_PREFIX_NOTIFICATION_ENABLE
++    if (enabled)
++    {
++        mNotifyNat64FavoredPrefixTask.Post();
++    }
++#endif
++
++exit:
++    return error;
++}
++#endif // OPENTHREAD_CONFIG_BORDER_ROUTING_ENABLE && (OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE ||
++       // OPENTHREAD_CONFIG_NAT64_TRANSLATOR_ENABLE)
++
++#if OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE && OPENTHREAD_CONFIG_NAT64_FAVORED_PREFIX_NOTIFICATION_ENABLE
++void NcpBase::HandleNotifyNat64FavoredPrefixTask(Tasklet &aTasklet)
++{
++    OT_UNUSED_VARIABLE(aTasklet);
++    GetNcpInstance()->NotifyNat64FavoredPrefix();
++}
++
++void NcpBase::NotifyNat64FavoredPrefix(void)
++{
++    mInstance->Get<BorderRouter::RoutingManager>().NotifyNat64FavoredPrefix();
++}
++#endif
++
++#if OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE && OPENTHREAD_CONFIG_NAT64_FAVORED_PREFIX_NOTIFICATION_ENABLE
++void NcpBase::HandleNat64FavoredPrefixChanged(void)
++{
++    mChangedPropsSet.AddProperty(SPINEL_PROP_BORDER_ROUTER_NAT64_FAVORED_PREFIX);
++    mUpdateChangedPropsTask.Post();
++}
++#endif
++
++#if OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE
++template <> otError NcpBase::HandlePropertyGet<SPINEL_PROP_BORDER_ROUTER_NAT64_FAVORED_PREFIX>(void)
++{
++    otError           error = OT_ERROR_NONE;
++    otIp6Prefix       prefix;
++    otRoutePreference preference;
++
++    SuccessOrExit(error = otBorderRoutingGetFavoredNat64Prefix(mInstance, &prefix, &preference));
++    SuccessOrExit(error = mEncoder.WriteIp6Address(prefix.mPrefix));
++    SuccessOrExit(error = mEncoder.WriteUint8(prefix.mLength));
++
++exit:
++    if (error != OT_ERROR_NONE)
++    {
++        error = mEncoder.OverwriteWithLastStatusError(ThreadErrorToSpinelStatus(error));
++    }
++
++    return error;
++}
++#endif
++
+ #if OPENTHREAD_CONFIG_NCP_DNSSD_ENABLE && OPENTHREAD_CONFIG_PLATFORM_DNSSD_ENABLE
+ 
+ void NcpBase::DnssdRegisterHost(const otPlatDnssdHost      *aHost,
+@@ -1846,8 +1933,333 @@ otError NcpBase::HandleDnssdAddressResultPropertySet(void)
+ exit:
+     return error;
+ }
++
+ #endif // OPENTHREAD_CONFIG_NCP_DNSSD_ENABLE && OPENTHREAD_CONFIG_PLATFORM_DNSSD_ENABLE
+ 
++#if OPENTHREAD_CONFIG_DNS_UPSTREAM_QUERY_ENABLE
++
++otError NcpBase::DnsUpstreamEmitQuery(uint8_t aTxnIndex, const uint8_t *aQuery, uint16_t aQueryLen)
++{
++    otError          error  = OT_ERROR_NONE;
++    uint8_t          header = SPINEL_HEADER_FLAG | SPINEL_HEADER_TX_NOTIFICATION_IID;
++    spinel_command_t cmd    = SPINEL_CMD_PROP_VALUE_INSERTED;
++
++    VerifyOrExit(aQuery != nullptr, error = OT_ERROR_INVALID_ARGS);
++
++    SuccessOrExit(error = mEncoder.BeginFrame(header, cmd, SPINEL_PROP_DNS_UPSTREAM_QUERY));
++    SuccessOrExit(error = Spinel::EncodeDnsUpstreamWireMessage(mEncoder, aTxnIndex, aQuery, aQueryLen));
++    SuccessOrExit(error = mEncoder.EndFrame());
++
++exit:
++    return error;
++}
++
++void NcpBase::DnsUpstreamEmitCancel(uint8_t aTxnIndex)
++{
++    uint8_t          header = SPINEL_HEADER_FLAG | SPINEL_HEADER_TX_NOTIFICATION_IID;
++    spinel_command_t cmd    = SPINEL_CMD_PROP_VALUE_REMOVED;
++
++    SuccessOrExit(mEncoder.BeginFrame(header, cmd, SPINEL_PROP_DNS_UPSTREAM_CANCEL));
++    SuccessOrExit(mEncoder.WriteUint8(aTxnIndex));
++    SuccessOrExit(mEncoder.EndFrame());
++
++exit:
++    return;
++}
++
++#if OPENTHREAD_CONFIG_DNS_UPSTREAM_QUERY_ENABLE && OPENTHREAD_CONFIG_BORDER_ROUTING_ENABLE
++static bool RdnssEntryHasHigherPriority(const otBorderRoutingRdnssAddrEntry &aEntry,
++                                        const otBorderRoutingRdnssAddrEntry &aOther)
++{
++    bool result = false;
++
++    if (aEntry.mLifetime != aOther.mLifetime)
++    {
++        result = aEntry.mLifetime > aOther.mLifetime;
++    }
++    else
++    {
++        for (uint8_t i = 0; i < sizeof(otIp6Address); i++)
++        {
++            if (aEntry.mAddress.mFields.m8[i] != aOther.mAddress.mFields.m8[i])
++            {
++                result = aEntry.mAddress.mFields.m8[i] > aOther.mAddress.mFields.m8[i];
++                break;
++            }
++        }
++    }
++
++    return result;
++}
++
++static void SortRdnssEntriesByPriority(otBorderRoutingRdnssAddrEntry *aEntries, uint32_t aNumEntries)
++{
++    for (uint32_t i = 1; i < aNumEntries; i++)
++    {
++        otBorderRoutingRdnssAddrEntry entry = aEntries[i];
++        uint32_t                      j     = i;
++
++        while (j > 0 && RdnssEntryHasHigherPriority(entry, aEntries[j - 1]))
++        {
++            aEntries[j] = aEntries[j - 1];
++            j--;
++        }
++
++        aEntries[j] = entry;
++    }
++}
++
++void NcpBase::HandleBorderRoutingRdnssChanged(void *aContext)
++{
++    static_cast<NcpBase *>(aContext)->DnsUpstreamEmitRdnssServers();
++}
++
++void NcpBase::DnsUpstreamRegisterRdnssCallback(void)
++{
++    if (!mDnsUpstreamRdnssCallbackRegistered)
++    {
++        otBorderRoutingSetRdnssAddrCallback(mInstance, HandleBorderRoutingRdnssChanged, this);
++        mDnsUpstreamRdnssCallbackRegistered = true;
++    }
++
++    DnsUpstreamEmitRdnssServers();
++}
++
++void NcpBase::DnsUpstreamEmitRdnssServers(void)
++{
++    static constexpr uint8_t kMaxRdnssServers = 3;
++
++    uint8_t                            header = SPINEL_HEADER_FLAG | SPINEL_HEADER_TX_NOTIFICATION_IID;
++    spinel_command_t                   cmd    = SPINEL_CMD_PROP_VALUE_IS;
++    otBorderRoutingPrefixTableIterator iterator;
++    otBorderRoutingRdnssAddrEntry      entry;
++    otBorderRoutingRdnssAddrEntry      rdnssEntries[kMaxRdnssServers + 1];
++    otIp6Address                       rdnssServers[kMaxRdnssServers];
++    uint32_t                           numEntries = 0;
++    uint8_t                            numServers = 0;
++
++    otBorderRoutingPrefixTableInitIterator(mInstance, &iterator);
++
++    while (otBorderRoutingGetNextRdnssAddrEntry(mInstance, &iterator, &entry) == OT_ERROR_NONE)
++    {
++        uint32_t i = 0;
++
++        for (; i < numEntries; ++i)
++        {
++            if (otIp6IsAddressEqual(&entry.mAddress, &rdnssEntries[i].mAddress))
++            {
++                rdnssEntries[i].mLifetime = OT_MAX(rdnssEntries[i].mLifetime, entry.mLifetime);
++                break;
++            }
++        }
++
++        if (i == numEntries)
++        {
++            rdnssEntries[numEntries++] = entry;
++            SortRdnssEntriesByPriority(rdnssEntries, numEntries);
++            numEntries = OT_MIN(numEntries, kMaxRdnssServers);
++        }
++    }
++
++    for (uint32_t i = 0; i < numEntries; i++)
++    {
++        rdnssServers[i] = rdnssEntries[i].mAddress;
++    }
++    numServers = static_cast<uint8_t>(numEntries);
++
++    SuccessOrExit(mEncoder.BeginFrame(header, cmd, SPINEL_PROP_DNS_UPSTREAM_RDNSS_SERVERS));
++    SuccessOrExit(Spinel::EncodeDnsUpstreamRdnssServers(mEncoder, rdnssServers, numServers));
++    SuccessOrExit(mEncoder.EndFrame());
++
++exit:
++    return;
++}
++
++template <> otError NcpBase::HandlePropertyGet<SPINEL_PROP_DNS_UPSTREAM_RDNSS_SERVERS>(void)
++{
++    static constexpr uint8_t kMaxRdnssServers = 3;
++
++    otError                            error = OT_ERROR_NONE;
++    otBorderRoutingPrefixTableIterator iterator;
++    otBorderRoutingRdnssAddrEntry      entry;
++    otBorderRoutingRdnssAddrEntry      rdnssEntries[kMaxRdnssServers + 1];
++    otIp6Address                       rdnssServers[kMaxRdnssServers];
++    uint32_t                           numEntries = 0;
++    uint8_t                            numServers = 0;
++
++    otBorderRoutingPrefixTableInitIterator(mInstance, &iterator);
++
++    while (otBorderRoutingGetNextRdnssAddrEntry(mInstance, &iterator, &entry) == OT_ERROR_NONE)
++    {
++        uint32_t i = 0;
++
++        for (; i < numEntries; ++i)
++        {
++            if (otIp6IsAddressEqual(&entry.mAddress, &rdnssEntries[i].mAddress))
++            {
++                rdnssEntries[i].mLifetime = OT_MAX(rdnssEntries[i].mLifetime, entry.mLifetime);
++                break;
++            }
++        }
++
++        if (i == numEntries)
++        {
++            rdnssEntries[numEntries++] = entry;
++            SortRdnssEntriesByPriority(rdnssEntries, numEntries);
++            numEntries = OT_MIN(numEntries, kMaxRdnssServers);
++        }
++    }
++
++    for (uint32_t i = 0; i < numEntries; i++)
++    {
++        rdnssServers[i] = rdnssEntries[i].mAddress;
++    }
++    numServers = static_cast<uint8_t>(numEntries);
++
++    SuccessOrExit(error = Spinel::EncodeDnsUpstreamRdnssServers(mEncoder, rdnssServers, numServers));
++
++exit:
++    if (error != OT_ERROR_NONE)
++    {
++        error = mEncoder.OverwriteWithLastStatusError(ThreadErrorToSpinelStatus(error));
++    }
++
++    return error;
++}
++#endif // OPENTHREAD_CONFIG_DNS_UPSTREAM_QUERY_ENABLE && OPENTHREAD_CONFIG_BORDER_ROUTING_ENABLE
++
++void NcpBase::DnsUpstreamQueryStart(otPlatDnsUpstreamQuery *aTxn, const otMessage *aQuery)
++{
++    static constexpr uint16_t kMaxDnsWireSize = 512;
++
++    otError                                                  error  = OT_ERROR_NONE;
++    Dns::ServiceDiscovery::Server                           &server = mInstance->Get<Dns::ServiceDiscovery::Server>();
++    Dns::ServiceDiscovery::Server::UpstreamQueryTransaction *txn;
++    uint8_t                                                  txnIndex;
++    uint8_t                                                  buffer[kMaxDnsWireSize];
++    uint16_t                                                 length;
++
++    VerifyOrExit(aTxn != nullptr && aQuery != nullptr, error = OT_ERROR_INVALID_ARGS);
++    VerifyOrExit(mDnsUpstreamAvailable, error = OT_ERROR_INVALID_STATE);
++
++    txn      = &AsCoreType(aTxn);
++    txnIndex = server.GetUpstreamQueryTransactionIndex(*txn);
++    length   = otMessageRead(aQuery, 0, buffer, sizeof(buffer));
++    VerifyOrExit(length > 0 && length == otMessageGetLength(aQuery), error = OT_ERROR_INVALID_ARGS);
++
++    SuccessOrExit(error = DnsUpstreamEmitQuery(txnIndex, buffer, length));
++
++exit:
++    if (error != OT_ERROR_NONE && aTxn != nullptr)
++    {
++        otPlatDnsUpstreamQueryDone(mInstance, aTxn, nullptr);
++    }
++}
++
++void NcpBase::DnsUpstreamQueryCancel(otPlatDnsUpstreamQuery *aTxn)
++{
++    Dns::ServiceDiscovery::Server                           &server = mInstance->Get<Dns::ServiceDiscovery::Server>();
++    Dns::ServiceDiscovery::Server::UpstreamQueryTransaction *txn;
++    uint8_t                                                  txnIndex;
++
++    VerifyOrExit(aTxn != nullptr);
++
++    txn      = &AsCoreType(aTxn);
++    txnIndex = server.GetUpstreamQueryTransactionIndex(*txn);
++
++    DnsUpstreamEmitCancel(txnIndex);
++    otPlatDnsUpstreamQueryDone(mInstance, aTxn, nullptr);
++
++exit:
++    return;
++}
++
++void NcpBase::DnsUpstreamResponseReceived(uint8_t aTxnIndex, const uint8_t *aResponse, uint16_t aResponseLen)
++{
++    Dns::ServiceDiscovery::Server                           &server = mInstance->Get<Dns::ServiceDiscovery::Server>();
++    Dns::ServiceDiscovery::Server::UpstreamQueryTransaction *txn;
++    otMessage                                               *otMessagePtr    = nullptr;
++    otMessageSettings                                        messageSettings = {true, OT_MESSAGE_PRIORITY_NORMAL};
++    otError                                                  error           = OT_ERROR_NONE;
++    bool                                                     queryDone       = false;
++
++    txn = server.GetUpstreamQueryTransactionAt(aTxnIndex);
++    VerifyOrExit(txn != nullptr && txn->IsValid());
++
++    if (aResponseLen == 0)
++    {
++        otPlatDnsUpstreamQueryDone(mInstance, txn, nullptr);
++        queryDone = true;
++        ExitNow();
++    }
++
++    otMessagePtr = otUdpNewMessage(mInstance, &messageSettings);
++    VerifyOrExit(otMessagePtr != nullptr, error = OT_ERROR_NO_BUFS);
++    SuccessOrExit(error = AsCoreType(otMessagePtr).AppendBytes(aResponse, aResponseLen));
++
++    otPlatDnsUpstreamQueryDone(mInstance, txn, otMessagePtr);
++    otMessagePtr = nullptr;
++    queryDone    = true;
++
++exit:
++    if (otMessagePtr != nullptr)
++    {
++        otMessageFree(otMessagePtr);
++    }
++
++    if (!queryDone && txn != nullptr && txn->IsValid())
++    {
++        otPlatDnsUpstreamQueryDone(mInstance, txn, nullptr);
++    }
++}
++
++template <> otError NcpBase::HandlePropertySet<SPINEL_PROP_DNS_UPSTREAM_RESPONSE>(void)
++{
++    otError        error = OT_ERROR_NONE;
++    uint8_t        txnIndex;
++    const uint8_t *response;
++    uint16_t       responseLen;
++
++    SuccessOrExit(error = DecodeDnsUpstreamWireMessage(mDecoder, txnIndex, response, responseLen));
++    DnsUpstreamResponseReceived(txnIndex, response, responseLen);
++
++exit:
++    return error;
++}
++
++template <> otError NcpBase::HandlePropertySet<SPINEL_PROP_DNS_UPSTREAM_ENABLED>(void)
++{
++    otError error = OT_ERROR_NONE;
++    bool    enabled;
++
++    SuccessOrExit(error = mDecoder.ReadBool(enabled));
++    otDnssdUpstreamQuerySetEnabled(mInstance, enabled);
++
++#if OPENTHREAD_CONFIG_DNS_UPSTREAM_QUERY_ENABLE && OPENTHREAD_CONFIG_BORDER_ROUTING_ENABLE
++    if (enabled)
++    {
++        DnsUpstreamRegisterRdnssCallback();
++    }
++#endif
++
++exit:
++    return error;
++}
++
++template <> otError NcpBase::HandlePropertySet<SPINEL_PROP_DNS_UPSTREAM_AVAILABLE>(void)
++{
++    otError error = OT_ERROR_NONE;
++    bool    available;
++
++    SuccessOrExit(error = mDecoder.ReadBool(available));
++    DnsUpstreamSetAvailable(available);
++
++exit:
++    return error;
++}
++
++#endif // OPENTHREAD_CONFIG_DNS_UPSTREAM_QUERY_ENABLE
++
+ #if OPENTHREAD_CONFIG_BORDER_AGENT_ENABLE
+ 
+ template <> otError NcpBase::HandlePropertyGet<SPINEL_PROP_BORDER_AGENT_MESHCOP_SERVICE_STATE>(void)
+diff --git a/src/ncp/ncp_base_mtd.cpp b/src/ncp/ncp_base_mtd.cpp
+index 593d6ec2942982b42ed285037a6f17c457adc17c..fe10a726c2f508b55d52a91d894c40a0ca1cc5dd 100644
+--- a/src/ncp/ncp_base_mtd.cpp
++++ b/src/ncp/ncp_base_mtd.cpp
+@@ -53,6 +53,14 @@
+ #endif
+ #include <openthread/platform/misc.h>
+ #include <openthread/platform/radio.h>
++#if OPENTHREAD_CONFIG_MULTICAST_DNS_ENABLE
++#include <openthread/platform/mdns_socket.h>
++#endif
++#if OPENTHREAD_CONFIG_RADIO_LINK_TREL_ENABLE
++#include <openthread/trel.h>
++#include <openthread/platform/trel.h>
++#include "radio/trel_interface.hpp"
++#endif
+ #if OPENTHREAD_FTD
+ #include <openthread/thread_ftd.h>
+ #endif
+@@ -65,9 +73,6 @@
+ #if OPENTHREAD_CONFIG_SRP_CLIENT_BUFFERS_ENABLE
+ #include <openthread/srp_client_buffers.h>
+ #endif
+-#if OPENTHREAD_CONFIG_RADIO_LINK_TREL_ENABLE
+-#include <openthread/trel.h>
+-#endif
+ 
+ #include "cli/cli_config.h"
+ #include "common/code_utils.hpp"
+@@ -4186,7 +4191,72 @@ template <> otError NcpBase::HandlePropertySet<SPINEL_PROP_DEBUG_TREL_TEST_MODE_
+ exit:
+     return error;
+ }
++
++void NcpBase::HandleTrelStateChanged(void *aContext) { static_cast<NcpBase *>(aContext)->HandleTrelStateChanged(); }
++
++void NcpBase::HandleTrelStateChanged(void)
++{
++    mChangedPropsSet.AddProperty(SPINEL_PROP_TREL_STATE);
++    mUpdateChangedPropsTask.Post();
++}
++
++template <> otError NcpBase::HandlePropertyGet<SPINEL_PROP_TREL_STATE>(void)
++{
++    otError  error   = OT_ERROR_NONE;
++    bool     enabled = otTrelIsEnabled(mInstance);
++    uint16_t port    = enabled ? otTrelGetUdpPort(mInstance) : 0;
++
++    SuccessOrExit(error = mEncoder.WriteBool(enabled));
++    SuccessOrExit(error = mEncoder.WriteUint16(port));
++
++exit:
++    return error;
++}
++
++template <> otError NcpBase::HandlePropertySet<SPINEL_PROP_TREL_STATE>(void)
++{
++    bool     enabled;
++    uint16_t port;
++    otError  error = OT_ERROR_NONE;
++
++    SuccessOrExit(error = mDecoder.ReadBool(enabled));
++    SuccessOrExit(error = mDecoder.ReadUint16(port));
++
++    // Host `b`: whether the infrastructure TREL socket is active and `S` is the bound port; if false, clear the
++    // stored host port (e.g. proxy stopped). Does not change stack TREL enablement (see SPINEL_PROP_TREL_USER_ENABLE).
++    if (otTrelIsEnabled(mInstance))
++    {
++#if OPENTHREAD_CONFIG_TREL_DELEGATE_INFRA_TO_HOST_ENABLE
++        mInstance->Get<Trel::Interface>().SetHostUdpPort(enabled ? port : 0);
+ #endif
++    }
++
++exit:
++    return error;
++}
++
++template <> otError NcpBase::HandlePropertySet<SPINEL_PROP_TREL_USER_ENABLE>(void)
++{
++    bool    enabled;
++    bool    wasEnabled;
++    otError error = OT_ERROR_NONE;
++
++    SuccessOrExit(error = mDecoder.ReadBool(enabled));
++
++    wasEnabled = otTrelIsEnabled(mInstance);
++    otTrelSetEnabled(mInstance, enabled);
++
++    // Re-notify when TREL was already enabled so a reconnecting host can sync without toggling TREL.
++    if (enabled && wasEnabled)
++    {
++        HandleTrelStateChanged();
++    }
++
++exit:
++    return error;
++}
++
++#endif // OPENTHREAD_CONFIG_RADIO_LINK_TREL_ENABLE
+ 
+ #if OPENTHREAD_CONFIG_TIME_SYNC_ENABLE
+ template <> otError NcpBase::HandlePropertyGet<SPINEL_PROP_THREAD_NETWORK_TIME>(void)
+diff --git a/src/ncp/ncp_config.h b/src/ncp/ncp_config.h
+index 0d3aed6d3fdb4e7e41e686c42d3faaf3180896db..3fc94d823fe1b6a4370e39d95a3cf3afff4cb4d8 100644
+--- a/src/ncp/ncp_config.h
++++ b/src/ncp/ncp_config.h
+@@ -47,6 +47,29 @@
+ #define OPENTHREAD_CONFIG_NCP_SPI_ENABLE 0
+ #endif
+ 
++/**
++ * @def OPENTHREAD_CONFIG_NCP_TREL_UDP_PORT
++ *
++ * Specifies the default TREL UDP port for NCP.
++ *
++ * Set to 0 to let the stack choose a random port.
++ */
++#ifndef OPENTHREAD_CONFIG_NCP_TREL_UDP_PORT
++#define OPENTHREAD_CONFIG_NCP_TREL_UDP_PORT 0
++#endif
++
++/**
++ * @def OPENTHREAD_CONFIG_UDP_FORWARD_ENABLE
++ *
++ * Define to 1 to enable UDP forward feature.
++ *
++ * This is required for NCP to forward UDP packets (e.g., mDNS, TREL) to the host infrastructure interface
++ * using SPINEL_PROP_THREAD_UDP_FORWARD_STREAM.
++ */
++#ifndef OPENTHREAD_CONFIG_UDP_FORWARD_ENABLE
++#define OPENTHREAD_CONFIG_UDP_FORWARD_ENABLE 1
++#endif
++
+ /**
+  * @def OPENTHREAD_CONFIG_NCP_HDLC_ENABLE
+  *
+@@ -185,6 +208,22 @@
+ #define OPENTHREAD_CONFIG_NCP_DNSSD_ENABLE 0
+ #endif
+ 
++/**
++ * @def OPENTHREAD_CONFIG_NCP_DNSSD_MAX_ADDRESS_RESULT_ENTRIES
++ *
++ * The maximum number of `otPlatDnssdAddressAndTtl` entries the NCP decodes from a single
++ * `SPINEL_PROP_DNSSD_IP6_ADDRESS_RESULT` or `SPINEL_PROP_DNSSD_IP4_ADDRESS_RESULT` property update.
++ *
++ * Each entry is stored on the stack while handling the property; increase this only if the host may
++ * send larger address lists and the platform can afford the extra stack usage.
++ *
++ * Must be at least 1. The Spinel payload may still advertise a larger count; in that case the NCP
++ * rejects the frame with `OT_ERROR_PARSE`.
++ */
++#ifndef OPENTHREAD_CONFIG_NCP_DNSSD_MAX_ADDRESS_RESULT_ENTRIES
++#define OPENTHREAD_CONFIG_NCP_DNSSD_MAX_ADDRESS_RESULT_ENTRIES 32
++#endif
++
+ /**
+  * @def OPENTHREAD_CONFIG_NCP_DNSSD_MAX_ADDRESS_RESULT_ENTRIES
+  *
+diff --git a/src/ncp/platform/border_routing.cpp b/src/ncp/platform/border_routing.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..45f7ff1231e1cbbe34b0dc0b754ded29b7e7bef5
+--- /dev/null
++++ b/src/ncp/platform/border_routing.cpp
+@@ -0,0 +1,45 @@
++/*
++ *  Copyright (c) 2026, The OpenThread Authors.
++ *  All rights reserved.
++ *
++ *  Redistribution and use in source and binary forms, with or without
++ *  modification, are permitted provided that the following conditions are met:
++ *  1. Redistributions of source code must retain the above copyright
++ *     notice, this list of conditions and the following disclaimer.
++ *  2. Redistributions in binary form must reproduce the above copyright
++ *     notice, this list of conditions and the following disclaimer in the
++ *     documentation and/or other materials provided with the distribution.
++ *  3. Neither the name of the copyright holder nor the
++ *     names of its contributors may be used to endorse or promote products
++ *     derived from this software without specific prior written permission.
++ *
++ *  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
++ *  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
++ *  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
++ *  ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
++ *  LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
++ *  CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
++ *  SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
++ *  INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
++ *  CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
++ *  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
++ *  POSSIBILITY OF SUCH DAMAGE.
++ */
++
++#include "openthread-core-config.h"
++
++#include <openthread/platform/border_routing.h>
++
++#include "ncp/ncp_base.hpp"
++
++#if OPENTHREAD_CONFIG_NAT64_BORDER_ROUTING_ENABLE && OPENTHREAD_CONFIG_NAT64_FAVORED_PREFIX_NOTIFICATION_ENABLE
++
++extern "C" void otPlatBorderRoutingFavoredNat64PrefixChanged(otInstance *aInstance)
++{
++    ot::Ncp::NcpBase *ncp = ot::Ncp::NcpBase::GetNcpInstance();
++    OT_UNUSED_VARIABLE(aInstance);
++
++    ncp->HandleNat64FavoredPrefixChanged();
++}
++
++#endif
+diff --git a/src/ncp/platform/dns.cpp b/src/ncp/platform/dns.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..88cd96190fec5efe4e2a4ad2f4cf7bcf61b9ab1a
+--- /dev/null
++++ b/src/ncp/platform/dns.cpp
+@@ -0,0 +1,55 @@
++/*
++ *  Copyright (c) 2026, The OpenThread Authors.
++ *  All rights reserved.
++ *
++ *  Redistribution and use in source and binary forms, with or without
++ *  modification, are permitted provided that the following conditions are met:
++ *  1. Redistributions of source code must retain the above copyright
++ *     notice, this list of conditions and the following disclaimer.
++ *  2. Redistributions in binary form must reproduce the above copyright
++ *     notice, this list of conditions and the following disclaimer in the
++ *     documentation and/or other materials provided with the distribution.
++ *  3. Neither the name of the copyright holder nor the
++ *     names of its contributors may be used to endorse or promote products
++ *     derived from this software without specific prior written permission.
++ *
++ *  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
++ *  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
++ *  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
++ *  ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
++ *  LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
++ *  CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
++ *  SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
++ *  INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
++ *  CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
++ *  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
++ *  POSSIBILITY OF SUCH DAMAGE.
++ */
++
++#include <openthread/instance.h>
++#include <openthread/platform/dns.h>
++
++#include "ncp/ncp_base.hpp"
++
++#if OPENTHREAD_FTD && OPENTHREAD_CONFIG_DNS_UPSTREAM_QUERY_ENABLE
++
++bool otPlatDnsIsUpstreamQueryAvailable(otInstance *aInstance)
++{
++    OT_UNUSED_VARIABLE(aInstance);
++
++    return ot::Ncp::NcpBase::GetNcpInstance()->DnsUpstreamIsAvailable();
++}
++
++void otPlatDnsStartUpstreamQuery(otInstance *aInstance, otPlatDnsUpstreamQuery *aTxn, const otMessage *aQuery)
++{
++    OT_UNUSED_VARIABLE(aInstance);
++    ot::Ncp::NcpBase::GetNcpInstance()->DnsUpstreamQueryStart(aTxn, aQuery);
++}
++
++void otPlatDnsCancelUpstreamQuery(otInstance *aInstance, otPlatDnsUpstreamQuery *aTxn)
++{
++    OT_UNUSED_VARIABLE(aInstance);
++    ot::Ncp::NcpBase::GetNcpInstance()->DnsUpstreamQueryCancel(aTxn);
++}
++
++#endif // OPENTHREAD_FTD && OPENTHREAD_CONFIG_DNS_UPSTREAM_QUERY_ENABLE
+diff --git a/src/ncp/platform/mdns_socket.cpp b/src/ncp/platform/mdns_socket.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..6fcaae9f4ea6ac06a65dc552ca4e4edeffe68050
+--- /dev/null
++++ b/src/ncp/platform/mdns_socket.cpp
+@@ -0,0 +1,171 @@
++/*
++ *  Copyright (c) 2025, The OpenThread Authors.
++ *  All rights reserved.
++ *
++ *  Redistribution and use in source and binary forms, with or without
++ *  modification, are permitted provided that the following conditions are met:
++ *  1. Redistributions of source code must retain the above copyright
++ *     notice, this list of conditions and the following disclaimer.
++ *  2. Redistributions in binary form must reproduce the above copyright
++ *     notice, this list of conditions and the following disclaimer in the
++ *     documentation and/or other materials provided with the distribution.
++ *  3. Neither the name of the copyright holder nor the
++ *     names of its contributors may be used to endorse or promote products
++ *     derived from this software without specific prior written permission.
++ *
++ *  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
++ *  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
++ *  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
++ *  ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
++ *  LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
++ *  CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
++ *  SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
++ *  INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
++ *  CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
++ *  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
++ *  POSSIBILITY OF SUCH DAMAGE.
++ */
++
++/**
++ * @file
++ *   NCP mDNS platform implementation.
++ *
++ *   Sends mDNS packets to OTBR host via UDP datagrams on port 5353.
++ *   Host forwards packets to infrastructure network.
++ */
++
++#include "openthread-core-config.h"
++
++#if OPENTHREAD_CONFIG_MULTICAST_DNS_ENABLE && OPENTHREAD_CONFIG_UDP_FORWARD_ENABLE
++
++#include <string.h>
++
++#include <openthread/instance.h>
++#include <openthread/ip6.h>
++#include <openthread/logging.h>
++#include <openthread/message.h>
++#include <openthread/thread.h>
++#include <openthread/udp.h>
++#include <openthread/platform/mdns_socket.h>
++
++#include "common/as_core_type.hpp"
++#include "common/message.hpp"
++
++namespace {
++constexpr uint16_t kMdnsPort               = 5353;
++constexpr char     kMdnsMulticastAddress[] = "ff02::fb";
++} // namespace
++
++extern "C" otError otPlatMdnsSetListeningEnabled(otInstance *aInstance, bool aEnable, uint32_t aInfraIfIndex)
++{
++    OT_UNUSED_VARIABLE(aInstance);
++    OT_UNUSED_VARIABLE(aInfraIfIndex);
++
++    otLogInfoPlat("mDNS listening %s on NCP", aEnable ? "enabled" : "disabled");
++
++    return OT_ERROR_NONE;
++}
++
++extern "C" void otPlatMdnsSendMulticast(otInstance *aInstance, otMessage *aMessage, uint32_t aInfraIfIndex)
++{
++    otError           error = OT_ERROR_NONE;
++    otMessageInfo     messageInfo;
++    otMessageSettings messageSettings = {true, OT_MESSAGE_PRIORITY_NORMAL};
++    otMessage        *udpMessage      = nullptr;
++    uint16_t          length          = 0;
++
++    OT_UNUSED_VARIABLE(aInfraIfIndex);
++
++    VerifyOrExit(aMessage != nullptr);
++
++    length = otMessageGetLength(aMessage);
++
++    memset(&messageInfo, 0, sizeof(messageInfo));
++
++    SuccessOrExit(error = otIp6AddressFromString(kMdnsMulticastAddress, &messageInfo.mPeerAddr));
++    messageInfo.mPeerPort        = kMdnsPort;
++    messageInfo.mSockPort        = kMdnsPort;
++    messageInfo.mSockAddr        = *otThreadGetLinkLocalIp6Address(aInstance);
++    messageInfo.mIsHostInterface = true;
++
++    udpMessage = otUdpNewMessage(aInstance, &messageSettings);
++    VerifyOrExit(udpMessage != nullptr, error = OT_ERROR_NO_BUFS);
++
++    SuccessOrExit(error = ot::AsCoreType(udpMessage).AppendBytesFromMessage(ot::AsCoreType(aMessage), 0, length));
++
++    otLogInfoPlat("Sending multicast mDNS packet (%u bytes)", length);
++
++    error = otUdpSendDatagram(aInstance, udpMessage, &messageInfo);
++    if (error == OT_ERROR_NONE)
++    {
++        udpMessage = nullptr;
++    }
++
++exit:
++    if (error != OT_ERROR_NONE)
++    {
++        otLogWarnPlat("Failed to send multicast: %s", otThreadErrorToString(error));
++    }
++
++    if (udpMessage != nullptr)
++    {
++        otMessageFree(udpMessage);
++    }
++
++    if (aMessage != nullptr)
++    {
++        otMessageFree(aMessage);
++    }
++}
++
++extern "C" void otPlatMdnsSendUnicast(otInstance *aInstance, otMessage *aMessage, const otPlatMdnsAddressInfo *aAddress)
++{
++    otError           error = OT_ERROR_NONE;
++    otMessageInfo     messageInfo;
++    otMessageSettings messageSettings = {true, OT_MESSAGE_PRIORITY_NORMAL};
++    otMessage        *udpMessage      = nullptr;
++    uint16_t          length          = 0;
++
++    VerifyOrExit(aMessage != nullptr && aAddress != nullptr);
++
++    length = otMessageGetLength(aMessage);
++
++    memset(&messageInfo, 0, sizeof(messageInfo));
++
++    messageInfo.mPeerAddr        = aAddress->mAddress;
++    messageInfo.mPeerPort        = aAddress->mPort;
++    messageInfo.mSockPort        = kMdnsPort;
++    messageInfo.mSockAddr        = *otThreadGetLinkLocalIp6Address(aInstance);
++    messageInfo.mIsHostInterface = true;
++
++    udpMessage = otUdpNewMessage(aInstance, &messageSettings);
++    VerifyOrExit(udpMessage != nullptr, error = OT_ERROR_NO_BUFS);
++
++    SuccessOrExit(error = ot::AsCoreType(udpMessage).AppendBytesFromMessage(ot::AsCoreType(aMessage), 0, length));
++
++    otLogInfoPlat("Sending unicast mDNS packet (%u bytes) to port %u", length, aAddress->mPort);
++
++    error = otUdpSendDatagram(aInstance, udpMessage, &messageInfo);
++    if (error == OT_ERROR_NONE)
++    {
++        udpMessage = nullptr;
++    }
++
++exit:
++    if (error != OT_ERROR_NONE)
++    {
++        otLogWarnPlat("Failed to send unicast: %s", otThreadErrorToString(error));
++    }
++
++    if (udpMessage != nullptr)
++    {
++        otMessageFree(udpMessage);
++    }
++
++    if (aMessage != nullptr)
++    {
++        otMessageFree(aMessage);
++    }
++}
++
++#endif // OPENTHREAD_CONFIG_MULTICAST_DNS_ENABLE && OPENTHREAD_CONFIG_UDP_FORWARD_ENABLE
+diff --git a/src/ncp/platform/trel.cpp b/src/ncp/platform/trel.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..799c843d1e7d231a3ab13fcbc779da323edf6d63
+--- /dev/null
++++ b/src/ncp/platform/trel.cpp
+@@ -0,0 +1,182 @@
++/*
++ *  Copyright (c) 2025, The OpenThread Authors.
++ *  All rights reserved.
++ *
++ *  Redistribution and use in source and binary forms, with or without
++ *  modification, are permitted provided that the following conditions are met:
++ *  1. Redistributions of source code must retain the above copyright
++ *     notice, this list of conditions and the following disclaimer.
++ *  2. Redistributions in binary form must reproduce the above copyright
++ *     notice, this list of conditions and the following disclaimer in the
++ *     documentation and/or other materials provided with the distribution.
++ *  3. Neither the name of the copyright holder nor the
++ *     names of its contributors may be used to endorse or promote products
++ *     derived from this software without specific prior written permission.
++ *
++ *  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
++ *  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
++ *  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
++ *  ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
++ *  LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
++ *  CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
++ *  SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
++ *  INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
++ *  CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
++ *  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
++ *  POSSIBILITY OF SUCH DAMAGE.
++ */
++
++/**
++ * @file
++ *   NCP TREL platform implementation.
++ *
++ *   Forwards TREL UDP datagrams between the Thread stack and the OTBR host
++ *   using SPINEL_PROP_THREAD_UDP_FORWARD_STREAM.
++ */
++
++#include "openthread-core-config.h"
++
++#if OPENTHREAD_CONFIG_RADIO_LINK_TREL_ENABLE && OPENTHREAD_CONFIG_UDP_FORWARD_ENABLE
++
++#include <string.h>
++
++#include <openthread/instance.h>
++#include <openthread/logging.h>
++#include <openthread/trel.h>
++#include <openthread/udp.h>
++#include <openthread/platform/trel.h>
++
++#include "common/code_utils.hpp"
++
++namespace {
++constexpr uint16_t kMaxTrelPacketSize = 1400;
++
++otUdpSocket sUdpForwardSocket;
++bool        sUdpForwardSocketIsOpen = false;
++} // namespace
++
++static otPlatTrelCounters sCounters;
++
++static void HandleUdpForwardReceive(void *aContext, otMessage *aMessage, const otMessageInfo *aMessageInfo)
++{
++    otInstance *instance = static_cast<otInstance *>(aContext);
++    uint8_t     buffer[kMaxTrelPacketSize];
++    uint16_t    length;
++    uint16_t    readLength;
++    otSockAddr  senderAddr;
++
++    VerifyOrExit(otTrelIsEnabled(instance));
++
++    length = otMessageGetLength(aMessage);
++    VerifyOrExit(length > 0 && length <= sizeof(buffer));
++
++    readLength = otMessageRead(aMessage, 0, buffer, length);
++    VerifyOrExit(readLength == length);
++
++    senderAddr.mAddress = aMessageInfo->mPeerAddr;
++    senderAddr.mPort    = aMessageInfo->mPeerPort;
++
++    sCounters.mRxPackets++;
++    sCounters.mRxBytes += length;
++
++    otPlatTrelHandleReceived(instance, buffer, length, &senderAddr);
++
++exit:
++    return;
++}
++
++extern "C" void otPlatTrelSend(otInstance       *aInstance,
++                               const uint8_t    *aUdpPayload,
++                               uint16_t          aUdpPayloadLen,
++                               const otSockAddr *aDestSockAddr)
++{
++    otMessage        *message = nullptr;
++    otMessageInfo     messageInfo;
++    otMessageSettings messageSettings = {true, OT_MESSAGE_PRIORITY_NORMAL};
++    otError           error           = OT_ERROR_NONE;
++
++    VerifyOrExit(aUdpPayload != nullptr && aDestSockAddr != nullptr);
++    VerifyOrExit(otTrelIsEnabled(aInstance));
++
++    memset(&messageInfo, 0, sizeof(messageInfo));
++    messageInfo.mPeerAddr        = aDestSockAddr->mAddress;
++    messageInfo.mPeerPort        = aDestSockAddr->mPort;
++    messageInfo.mSockPort        = otTrelGetUdpPort(aInstance);
++    messageInfo.mIsHostInterface = true;
++
++    message = otUdpNewMessage(aInstance, &messageSettings);
++    VerifyOrExit(message != nullptr, error = OT_ERROR_NO_BUFS);
++
++    SuccessOrExit(error = otMessageAppend(message, aUdpPayload, aUdpPayloadLen));
++
++    error = otUdpSendDatagram(aInstance, message, &messageInfo);
++    if (error == OT_ERROR_NONE)
++    {
++        message = nullptr;
++        sCounters.mTxPackets++;
++        sCounters.mTxBytes += aUdpPayloadLen;
++    }
++exit:
++    if (message != nullptr)
++    {
++        otMessageFree(message);
++    }
++    return;
++}
++
++extern "C" void otPlatTrelEnable(otInstance *aInstance, uint16_t *aUdpPort)
++{
++    otError    error = OT_ERROR_NONE;
++    otSockAddr sockAddr;
++
++    VerifyOrExit(aInstance != nullptr && aUdpPort != nullptr);
++    VerifyOrExit(!sUdpForwardSocketIsOpen);
++
++    memset(&sockAddr, 0, sizeof(sockAddr));
++    sockAddr.mPort = *aUdpPort;
++
++    SuccessOrExit(error = otUdpOpen(aInstance, &sUdpForwardSocket, HandleUdpForwardReceive, aInstance));
++    SuccessOrExit(error = otUdpBind(aInstance, &sUdpForwardSocket, &sockAddr, OT_NETIF_UNSPECIFIED));
++
++    sUdpForwardSocketIsOpen = true;
++
++exit:
++    if (error != OT_ERROR_NONE)
++    {
++        otLogWarnPlat("Failed to bind TREL UDP forward socket on port %u: %s", *aUdpPort, otThreadErrorToString(error));
++        IgnoreError(otUdpClose(aInstance, &sUdpForwardSocket));
++        sUdpForwardSocketIsOpen = false;
++    }
++}
++
++extern "C" void otPlatTrelDisable(otInstance *aInstance)
++{
++    if (sUdpForwardSocketIsOpen)
++    {
++        IgnoreError(otUdpClose(aInstance, &sUdpForwardSocket));
++        sUdpForwardSocketIsOpen = false;
++    }
++}
++
++extern "C" void otPlatTrelNotifyPeerSocketAddressDifference(otInstance       *aInstance,
++                                                            const otSockAddr *aPeerSockAddr,
++                                                            const otSockAddr *aRxSockAddr)
++{
++    OT_UNUSED_VARIABLE(aInstance);
++    OT_UNUSED_VARIABLE(aPeerSockAddr);
++    OT_UNUSED_VARIABLE(aRxSockAddr);
++}
++
++extern "C" const otPlatTrelCounters *otPlatTrelGetCounters(otInstance *aInstance)
++{
++    OT_UNUSED_VARIABLE(aInstance);
++    return &sCounters;
++}
++
++extern "C" void otPlatTrelResetCounters(otInstance *aInstance)
++{
++    OT_UNUSED_VARIABLE(aInstance);
++    memset(&sCounters, 0, sizeof(sCounters));
++}
++
++#endif // OPENTHREAD_CONFIG_RADIO_LINK_TREL_ENABLE && OPENTHREAD_CONFIG_UDP_FORWARD_ENABLE
+diff --git a/src/posix/platform/firewall.cpp b/src/posix/platform/firewall.cpp
+index 7a0ad2dd3a4c7a070570d255d8af28a168bc72a5..c74475870b65152c1152beccb5f61477507cb7ec 100644
+--- a/src/posix/platform/firewall.cpp
++++ b/src/posix/platform/firewall.cpp
+@@ -36,8 +36,13 @@
+ 
+ #include <string.h>
+ 
++#include <string>
++#include <vector>
++
++#include <openthread/ip6.h>
+ #include <openthread/logging.h>
+ #include <openthread/netdata.h>
++#include <openthread/thread.h>
+ 
+ #include "common/code_utils.hpp"
+ #include "posix/platform/utils.hpp"
+@@ -80,44 +85,91 @@ inline otError IpSetManager::SwapIpSets(const char *aSetName1, const char *aSetN
+     return ExecuteCommand("%s swap %s %s", kIpsetCommand, aSetName1, aSetName2);
+ }
+ 
+-void UpdateIpSets(otInstance *aInstance)
++static void CollectIpSetPrefixesFromNetData(otInstance               *aInstance,
++                                            std::vector<std::string> &aDenyPrefixes,
++                                            std::vector<std::string> &aAllowPrefixes)
+ {
+-    otError               error    = OT_ERROR_NONE;
+     otNetworkDataIterator iterator = OT_NETWORK_DATA_ITERATOR_INIT;
+     otBorderRouterConfig  config;
+-    otIp6Prefix           prefix;
++    otIp6Prefix           meshLocalPrefix;
+     char                  prefixBuf[OT_IP6_PREFIX_STRING_SIZE];
+-    IpSetManager          ipSetManager;
+-
+-    // 1. Flush the '*-swap' ipsets
+-    SuccessOrExit(error = ipSetManager.FlushIpSet(kIngressAllowDstSwapIpSet));
+-    SuccessOrExit(error = ipSetManager.FlushIpSet(kIngressDenySrcSwapIpSet));
+ 
+-    // 2. Update otbr-deny-src-swap
+     while (otNetDataGetNextOnMeshPrefix(aInstance, &iterator, &config) == OT_ERROR_NONE)
+     {
+         otIp6PrefixToString(&config.mPrefix, prefixBuf, sizeof(prefixBuf));
+-        SuccessOrExit(error = ipSetManager.AddToIpSet(kIngressDenySrcSwapIpSet, prefixBuf));
++        aDenyPrefixes.emplace_back(prefixBuf);
+     }
+-    memcpy(prefix.mPrefix.mFields.m8, otThreadGetMeshLocalPrefix(aInstance)->m8,
++
++    memcpy(meshLocalPrefix.mPrefix.mFields.m8, otThreadGetMeshLocalPrefix(aInstance)->m8,
+            sizeof(otThreadGetMeshLocalPrefix(aInstance)->m8));
+-    prefix.mLength = OT_IP6_PREFIX_BITSIZE;
+-    otIp6PrefixToString(&prefix, prefixBuf, sizeof(prefixBuf));
+-    SuccessOrExit(error = ipSetManager.AddToIpSet(kIngressDenySrcSwapIpSet, prefixBuf));
++    meshLocalPrefix.mLength = OT_IP6_PREFIX_BITSIZE;
++    otIp6PrefixToString(&meshLocalPrefix, prefixBuf, sizeof(prefixBuf));
++    aDenyPrefixes.emplace_back(prefixBuf);
+ 
+-    // 3. Update otbr-allow-dst-swap
+     iterator = OT_NETWORK_DATA_ITERATOR_INIT;
+     while (otNetDataGetNextOnMeshPrefix(aInstance, &iterator, &config) == OT_ERROR_NONE)
+     {
+         otIp6PrefixToString(&config.mPrefix, prefixBuf, sizeof(prefixBuf));
+-        SuccessOrExit(error = ipSetManager.AddToIpSet(kIngressAllowDstSwapIpSet, prefixBuf));
++        aAllowPrefixes.emplace_back(prefixBuf);
++    }
++}
++
++static otError ApplyOtbrIngressDenyAndAllowIpSets(const std::vector<std::string> &aDenyPrefixes,
++                                                  const std::vector<std::string> &aAllowPrefixes)
++{
++    otError      error = OT_ERROR_NONE;
++    IpSetManager ipSetManager;
++
++    SuccessOrExit(error = ipSetManager.FlushIpSet(kIngressAllowDstSwapIpSet));
++    SuccessOrExit(error = ipSetManager.FlushIpSet(kIngressDenySrcSwapIpSet));
++
++    for (const std::string &prefix : aDenyPrefixes)
++    {
++        SuccessOrExit(error = ipSetManager.AddToIpSet(kIngressDenySrcSwapIpSet, prefix.c_str()));
++    }
++
++    for (const std::string &prefix : aAllowPrefixes)
++    {
++        SuccessOrExit(error = ipSetManager.AddToIpSet(kIngressAllowDstSwapIpSet, prefix.c_str()));
+     }
+ 
+-    // 4. Swap ipsets to let them take effect
+     SuccessOrExit(error = ipSetManager.SwapIpSets(kIngressDenySrcSwapIpSet, kIngressDenySrcIpSet));
+     SuccessOrExit(error = ipSetManager.SwapIpSets(kIngressAllowDstSwapIpSet, kIngressAllowDstIpSet));
+ 
+ exit:
++    return error;
++}
++
++void ApplyOtbrIngressAllowDstPrefixes(const char *const *aPrefixes, size_t aCount)
++{
++    otError      error = OT_ERROR_NONE;
++    IpSetManager ipSetManager;
++
++    SuccessOrExit(error = ipSetManager.FlushIpSet(kIngressAllowDstSwapIpSet));
++
++    for (size_t i = 0; i < aCount; i++)
++    {
++        SuccessOrExit(error = ipSetManager.AddToIpSet(kIngressAllowDstSwapIpSet, aPrefixes[i]));
++    }
++
++    SuccessOrExit(error = ipSetManager.SwapIpSets(kIngressAllowDstSwapIpSet, kIngressAllowDstIpSet));
++
++exit:
++    if (error != OT_ERROR_NONE)
++    {
++        otLogWarnPlat("Firewall - failed to refresh otbr-ingress-allow-dst: %s", otThreadErrorToString(error));
++    }
++}
++
++void UpdateIpSets(otInstance *aInstance)
++{
++    otError                  error = OT_ERROR_NONE;
++    std::vector<std::string> denyPrefixes;
++    std::vector<std::string> allowPrefixes;
++
++    CollectIpSetPrefixesFromNetData(aInstance, denyPrefixes, allowPrefixes);
++    error = ApplyOtbrIngressDenyAndAllowIpSets(denyPrefixes, allowPrefixes);
++
+     if (error != OT_ERROR_NONE)
+     {
+         otLogWarnPlat("Firewall - failed to update ipsets: %s", otThreadErrorToString(error));
+diff --git a/src/posix/platform/firewall.hpp b/src/posix/platform/firewall.hpp
+index faaae7e6a03645a5f5b22deb8f3970052f1ed1bb..068318934bcc1304269e276e32ebb1c18164b86f 100644
+--- a/src/posix/platform/firewall.hpp
++++ b/src/posix/platform/firewall.hpp
+@@ -33,13 +33,24 @@
+ 
+ #if OPENTHREAD_POSIX_CONFIG_FIREWALL_ENABLE
+ 
+-#include <openthread/thread.h>
++#include <stddef.h>
++
++struct otInstance;
+ 
+ namespace ot {
+ namespace Posix {
+ 
+ void UpdateIpSets(otInstance *aInstance);
+ 
++/**
++ * Refreshes only the `otbr-ingress-allow-dst` ipset from caller-supplied `/64` prefix strings (e.g. NCP mode where
++ * `UpdateIpSets()` is not driven from Thread Network Data).
++ *
++ * @param[in] aPrefixes  Array of NUL-terminated strings, each an IPv6 prefix in `xxxx::/64` form.
++ * @param[in] aCount     Number of entries in @p aPrefixes.
++ */
++void ApplyOtbrIngressAllowDstPrefixes(const char *const *aPrefixes, size_t aCount);
++
+ } // namespace Posix
+ } // namespace ot
+ 
+diff --git a/tests/unit/test_ecdsa.cpp b/tests/unit/test_ecdsa.cpp
+index aad13a748820d3406187b14325a04d9414163bd3..e8ba141c7cbedeecc9a1519cabc59e38a6c25d52 100644
+--- a/tests/unit/test_ecdsa.cpp
++++ b/tests/unit/test_ecdsa.cpp
+@@ -35,10 +35,6 @@
+ #include "common/random.hpp"
+ #include "crypto/ecdsa.hpp"
+ 
+-#include <mbedtls/ctr_drbg.h>
+-#include <mbedtls/ecdsa.h>
+-#include <mbedtls/pk.h>
+-
+ #if OPENTHREAD_CONFIG_ECDSA_ENABLE
+ 
+ namespace ot {
+diff --git a/tests/unit/test_mac_frame.cpp b/tests/unit/test_mac_frame.cpp
+index 42d3836041df2954d2377acf91f94150b6b91d08..ced73a469f1f70779565fa1a4b7977cd3ad22644 100644
+--- a/tests/unit/test_mac_frame.cpp
++++ b/tests/unit/test_mac_frame.cpp
+@@ -657,6 +657,8 @@ void TestMacFrameApi(void)
+     Mac::Frame            frame;
+     Mac::Frame::ParseInfo parseInfo;
+ 
++    frame.mRadioType = 0;
++
+ #if (OPENTHREAD_CONFIG_THREAD_VERSION >= OT_THREAD_VERSION_1_2)
+     uint8_t data_psdu1[] = {0x29, 0xee, 0x53, 0xce, 0xfa, 0x01, 0x00, 0x00, 0x00, 0x00, 0x0a,
+                             0x6e, 0x16, 0x05, 0x00, 0x00, 0x00, 0x00, 0x0a, 0x6e, 0x16, 0x0d,
+@@ -806,8 +808,10 @@ void TestMacFrameAckGeneration(void)
+     const Mac::CslIe *csl;
+ #endif
+ 
+-    ackFrame.mPsdu   = ackFrameBuffer;
+-    ackFrame.mLength = sizeof(ackFrameBuffer);
++    ackFrame.mPsdu           = ackFrameBuffer;
++    ackFrame.mLength         = sizeof(ackFrameBuffer);
++    ackFrame.mRadioType      = 0;
++    receivedFrame.mRadioType = 0;
+ 
+     // Received Frame 1
+     // IEEE 802.15.4 Data
+@@ -964,8 +968,9 @@ void TestMacFrameValidation(void)
+     Mac::Frame            frame;
+     Mac::Frame::ParseInfo frameInfo;
+ 
+-    frame.mPsdu   = psdu;
+-    frame.mLength = sizeof(psdu);
++    frame.mPsdu      = psdu;
++    frame.mLength    = sizeof(psdu);
++    frame.mRadioType = 0;
+ 
+     // Verify valid 2003 Data frame passes validation
+     SuccessOrQuit(frameInfo.ParseFrom(frame, Mac::Frame::kParseFully));
+diff --git a/tests/unit/test_tcat.cpp b/tests/unit/test_tcat.cpp
+index 69f1abc804792fd865ba826b38b1633bce0e3a06..44131a74312f25c80371f0200fe779b115bc8344 100644
+--- a/tests/unit/test_tcat.cpp
++++ b/tests/unit/test_tcat.cpp
+@@ -396,10 +396,10 @@ static void HandleNotifierStateChanged(otChangedFlags aFlags, void *aContext)
+ 
+ static Instance *TestInitInstanceTcat(void)
+ {
+-    Instance *instance = testInitInstance();
+-
+     sAlarmOn = false; // discard any pending alarm of a previous test's instance
+ 
++    Instance *instance = testInitInstance();
++
+     otBleSecureSetCertificate(instance, reinterpret_cast<const uint8_t *>(OT_TCAT_X509_CERT), sizeof(OT_TCAT_X509_CERT),
+                               reinterpret_cast<const uint8_t *>(OT_TCAT_PRIV_KEY), sizeof(OT_TCAT_PRIV_KEY));
+     otBleSecureSetCaCertificateChain(instance, reinterpret_cast<const uint8_t *>(OT_TCAT_TRUSTED_ROOT_CERTIFICATE),
+diff --git a/third_party/mbedtls/BUILD.gn b/third_party/mbedtls/BUILD.gn
+index 35828980e565084f44866f5d4407f4b0bbb6ec95..c968548df211e18d5b1d7b5971333dde9b680822 100644
+--- a/third_party/mbedtls/BUILD.gn
++++ b/third_party/mbedtls/BUILD.gn
+@@ -26,9 +26,12 @@
+ #
+ 
+ declare_args() {
+-  # Configuration file for MbedTLS.
++  # Configuration file for MbedTLS (TLS/X.509).
+   mbedtls_config_file = "mbedtls-config.h"
+ 
++  # Configuration file for TF-PSA-Crypto.
++  tf_psa_crypto_config_file = "psa-crypto-config.h"
++
+   # Extra dependencies for MbedTLS
+   mbedtls_deps = [ "../../src/core:libopenthread_core_config" ]
+ }
+@@ -38,9 +41,16 @@ config("mbedtls_config") {
+     ".",
+     "repo/include",
+     "repo/library",
++    "repo/tf-psa-crypto/include",
++    "repo/tf-psa-crypto/drivers/builtin/include",
++    "repo/tf-psa-crypto/core",
++    "repo/tf-psa-crypto/drivers/builtin/src",
+   ]
+ 
+-  defines = [ "MBEDTLS_CONFIG_FILE=\"${mbedtls_config_file}\"" ]
++  defines = [
++    "MBEDTLS_CONFIG_FILE=\"${mbedtls_config_file}\"",
++    "TF_PSA_CRYPTO_CONFIG_FILE=\"${tf_psa_crypto_config_file}\"",
++  ]
+ }
+ 
+ config("warnings_fix_config") {
+@@ -56,264 +66,95 @@ group("warnings_fix") {
+   ]
+ }
+ 
++static_library("tfpsacrypto") {
++  sources = [
++    "repo/tf-psa-crypto/core/psa_crypto.c",
++    "repo/tf-psa-crypto/core/psa_crypto_client.c",
++    "repo/tf-psa-crypto/core/psa_crypto_driver_wrappers_no_static.c",
++    "repo/tf-psa-crypto/core/psa_crypto_random.c",
++    "repo/tf-psa-crypto/core/psa_crypto_slot_management.c",
++    "repo/tf-psa-crypto/core/psa_crypto_storage.c",
++    "repo/tf-psa-crypto/core/psa_its_file.c",
++    "repo/tf-psa-crypto/core/psa_util.c",
++    "repo/tf-psa-crypto/core/tf_psa_crypto_config.c",
++    "repo/tf-psa-crypto/core/tf_psa_crypto_version.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/aes.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/aesce.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/aesni.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/aria.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/bignum.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/bignum_core.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/bignum_mod.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/bignum_mod_raw.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/block_cipher.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/camellia.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/ccm.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/chacha20.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/chacha20_neon.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/chachapoly.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/cipher.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/cipher_wrap.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/cmac.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/ctr_drbg.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/ecdsa.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/ecjpake.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/ecp.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/ecp_curves.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/ecp_curves_new.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/entropy.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/entropy_poll.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/gcm.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/hmac_drbg.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/md5.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/poly1305.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/psa_crypto_aead.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/psa_crypto_cipher.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/psa_crypto_ecp.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/psa_crypto_ffdh.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/psa_crypto_hash.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/psa_crypto_mac.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/psa_crypto_pake.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/psa_crypto_rsa.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/psa_crypto_xof.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/psa_util_internal.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/ripemd160.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/rsa.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/rsa_alt_helpers.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/sha1.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/sha256.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/sha3.c",
++    "repo/tf-psa-crypto/drivers/builtin/src/sha512.c",
++  ]
++
++  public_deps = mbedtls_deps
++  public_deps += [ ":warnings_fix" ]
++
++  public_configs = [ ":mbedtls_config" ]
++}
++
+ static_library("mbedtls") {
+   sources = [
+-    "repo/include/mbedtls/aes.h",
+-    "repo/include/mbedtls/aria.h",
+-    "repo/include/mbedtls/asn1.h",
+-    "repo/include/mbedtls/asn1write.h",
+-    "repo/include/mbedtls/base64.h",
+-    "repo/include/mbedtls/bignum.h",
+-    "repo/include/mbedtls/block_cipher.h",
+-    "repo/include/mbedtls/build_info.h",
+-    "repo/include/mbedtls/camellia.h",
+-    "repo/include/mbedtls/ccm.h",
+-    "repo/include/mbedtls/chacha20.h",
+-    "repo/include/mbedtls/chachapoly.h",
+-    "repo/include/mbedtls/check_config.h",
+-    "repo/include/mbedtls/cipher.h",
+-    "repo/include/mbedtls/cmac.h",
+-    "repo/include/mbedtls/compat-2.x.h",
+-    "repo/include/mbedtls/config_adjust_legacy_crypto.h",
+-    "repo/include/mbedtls/config_adjust_legacy_from_psa.h",
+-    "repo/include/mbedtls/config_adjust_psa_from_legacy.h",
+-    "repo/include/mbedtls/config_adjust_psa_superset_legacy.h",
+-    "repo/include/mbedtls/config_adjust_ssl.h",
+-    "repo/include/mbedtls/config_adjust_x509.h",
+-    "repo/include/mbedtls/config_psa.h",
+-    "repo/include/mbedtls/constant_time.h",
+-    "repo/include/mbedtls/ctr_drbg.h",
+-    "repo/include/mbedtls/debug.h",
+-    "repo/include/mbedtls/des.h",
+-    "repo/include/mbedtls/dhm.h",
+-    "repo/include/mbedtls/ecdh.h",
+-    "repo/include/mbedtls/ecdsa.h",
+-    "repo/include/mbedtls/ecjpake.h",
+-    "repo/include/mbedtls/ecp.h",
+-    "repo/include/mbedtls/entropy.h",
+-    "repo/include/mbedtls/error.h",
+-    "repo/include/mbedtls/gcm.h",
+-    "repo/include/mbedtls/hkdf.h",
+-    "repo/include/mbedtls/hmac_drbg.h",
+-    "repo/include/mbedtls/lms.h",
+-    "repo/include/mbedtls/mbedtls_config.h",
+-    "repo/include/mbedtls/md5.h",
+-    "repo/include/mbedtls/md.h",
+-    "repo/include/mbedtls/memory_buffer_alloc.h",
+-    "repo/include/mbedtls/net_sockets.h",
+-    "repo/include/mbedtls/nist_kw.h",
+-    "repo/include/mbedtls/oid.h",
+-    "repo/include/mbedtls/pem.h",
+-    "repo/include/mbedtls/pkcs12.h",
+-    "repo/include/mbedtls/pkcs5.h",
+-    "repo/include/mbedtls/pkcs7.h",
+-    "repo/include/mbedtls/pk.h",
+-    "repo/include/mbedtls/platform.h",
+-    "repo/include/mbedtls/platform_time.h",
+-    "repo/include/mbedtls/platform_util.h",
+-    "repo/include/mbedtls/poly1305.h",
+-    "repo/include/mbedtls/private_access.h",
+-    "repo/include/mbedtls/psa_util.h",
+-    "repo/include/mbedtls/ripemd160.h",
+-    "repo/include/mbedtls/rsa.h",
+-    "repo/include/mbedtls/sha1.h",
+-    "repo/include/mbedtls/sha256.h",
+-    "repo/include/mbedtls/sha3.h",
+-    "repo/include/mbedtls/sha512.h",
+-    "repo/include/mbedtls/ssl_cache.h",
+-    "repo/include/mbedtls/ssl_ciphersuites.h",
+-    "repo/include/mbedtls/ssl_cookie.h",
+-    "repo/include/mbedtls/ssl.h",
+-    "repo/include/mbedtls/ssl_ticket.h",
+-    "repo/include/mbedtls/threading.h",
+-    "repo/include/mbedtls/timing.h",
+-    "repo/include/mbedtls/version.h",
+-    "repo/include/mbedtls/x509_crl.h",
+-    "repo/include/mbedtls/x509_crt.h",
+-    "repo/include/mbedtls/x509_csr.h",
+-    "repo/include/mbedtls/x509.h",
+-    "repo/include/psa/build_info.h",
+-    "repo/include/psa/crypto_adjust_auto_enabled.h",
+-    "repo/include/psa/crypto_adjust_config_dependencies.h",
+-    "repo/include/psa/crypto_adjust_config_key_pair_types.h",
+-    "repo/include/psa/crypto_adjust_config_synonyms.h",
+-    "repo/include/psa/crypto_builtin_composites.h",
+-    "repo/include/psa/crypto_builtin_key_derivation.h",
+-    "repo/include/psa/crypto_builtin_primitives.h",
+-    "repo/include/psa/crypto_compat.h",
+-    "repo/include/psa/crypto_config.h",
+-    "repo/include/psa/crypto_driver_common.h",
+-    "repo/include/psa/crypto_driver_contexts_composites.h",
+-    "repo/include/psa/crypto_driver_contexts_key_derivation.h",
+-    "repo/include/psa/crypto_driver_contexts_primitives.h",
+-    "repo/include/psa/crypto_extra.h",
+-    "repo/include/psa/crypto.h",
+-    "repo/include/psa/crypto_legacy.h",
+-    "repo/include/psa/crypto_platform.h",
+-    "repo/include/psa/crypto_se_driver.h",
+-    "repo/include/psa/crypto_sizes.h",
+-    "repo/include/psa/crypto_struct.h",
+-    "repo/include/psa/crypto_types.h",
+-    "repo/include/psa/crypto_values.h",
+-    "repo/library/aes.c",
+-    "repo/library/aesce.c",
+-    "repo/library/aesce.h",
+-    "repo/library/aesni.c",
+-    "repo/library/aesni.h",
+-    "repo/library/alignment.h",
+-    "repo/library/aria.c",
+-    "repo/library/asn1parse.c",
+-    "repo/library/asn1write.c",
+-    "repo/library/base64.c",
+-    "repo/library/base64_internal.h",
+-    "repo/library/bignum.c",
+-    "repo/library/bignum_core.c",
+-    "repo/library/bignum_core.h",
+-    "repo/library/bignum_core_invasive.h",
+-    "repo/library/bignum_internal.h",
+-    "repo/library/bignum_mod.c",
+-    "repo/library/bignum_mod.h",
+-    "repo/library/bignum_mod_raw.c",
+-    "repo/library/bignum_mod_raw.h",
+-    "repo/library/bignum_mod_raw_invasive.h",
+-    "repo/library/block_cipher.c",
+-    "repo/library/block_cipher_internal.h",
+-    "repo/library/bn_mul.h",
+-    "repo/library/camellia.c",
+-    "repo/library/ccm.c",
+-    "repo/library/chacha20.c",
+-    "repo/library/chachapoly.c",
+-    "repo/library/check_crypto_config.h",
+-    "repo/library/cipher.c",
+-    "repo/library/cipher_invasive.h",
+-    "repo/library/cipher_wrap.c",
+-    "repo/library/cipher_wrap.h",
+-    "repo/library/cmac.c",
+-    "repo/library/common.h",
+-    "repo/library/constant_time.c",
+-    "repo/library/constant_time_impl.h",
+-    "repo/library/constant_time_internal.h",
+-    "repo/library/ctr_drbg.c",
+-    "repo/library/ctr.h",
+     "repo/library/debug.c",
+-    "repo/library/debug_internal.h",
+-    "repo/library/des.c",
+-    "repo/library/dhm.c",
+-    "repo/library/ecdh.c",
+-    "repo/library/ecdsa.c",
+-    "repo/library/ecjpake.c",
+-    "repo/library/ecp.c",
+-    "repo/library/ecp_curves.c",
+-    "repo/library/ecp_curves_new.c",
+-    "repo/library/ecp_internal_alt.h",
+-    "repo/library/ecp_invasive.h",
+-    "repo/library/entropy.c",
+-    "repo/library/entropy_poll.c",
+-    "repo/library/entropy_poll.h",
+     "repo/library/error.c",
+-    "repo/library/gcm.c",
+-    "repo/library/hkdf.c",
+-    "repo/library/hmac_drbg.c",
+-    "repo/library/lmots.c",
+-    "repo/library/lmots.h",
+-    "repo/library/lms.c",
+-    "repo/library/md5.c",
+-    "repo/library/md.c",
+-    "repo/library/md_psa.h",
+-    "repo/library/md_wrap.h",
+-    "repo/library/memory_buffer_alloc.c",
+-    "repo/library/mps_common.h",
+-    "repo/library/mps_error.h",
++    "repo/library/mbedtls_config.c",
+     "repo/library/mps_reader.c",
+-    "repo/library/mps_reader.h",
+     "repo/library/mps_trace.c",
+-    "repo/library/mps_trace.h",
+     "repo/library/net_sockets.c",
+-    "repo/library/nist_kw.c",
+-    "repo/library/oid.c",
+-    "repo/library/padlock.c",
+-    "repo/library/padlock.h",
+-    "repo/library/pem.c",
+-    "repo/library/pk.c",
+-    "repo/library/pkcs12.c",
+-    "repo/library/pkcs5.c",
+     "repo/library/pkcs7.c",
+-    "repo/library/pk_ecc.c",
+-    "repo/library/pk_internal.h",
+-    "repo/library/pkparse.c",
+-    "repo/library/pk_wrap.c",
+-    "repo/library/pk_wrap.h",
+-    "repo/library/pkwrite.c",
+-    "repo/library/pkwrite.h",
+-    "repo/library/platform.c",
+-    "repo/library/platform_util.c",
+-    "repo/library/poly1305.c",
+-    "repo/library/psa_crypto_aead.c",
+-    "repo/library/psa_crypto_aead.h",
+-    "repo/library/psa_crypto.c",
+-    "repo/library/psa_crypto_cipher.c",
+-    "repo/library/psa_crypto_cipher.h",
+-    "repo/library/psa_crypto_client.c",
+-    "repo/library/psa_crypto_core_common.h",
+-    "repo/library/psa_crypto_core.h",
+-    "repo/library/psa_crypto_driver_wrappers.h",
+-    "repo/library/psa_crypto_driver_wrappers_no_static.c",
+-    "repo/library/psa_crypto_driver_wrappers_no_static.h",
+-    "repo/library/psa_crypto_ecp.c",
+-    "repo/library/psa_crypto_ecp.h",
+-    "repo/library/psa_crypto_ffdh.c",
+-    "repo/library/psa_crypto_ffdh.h",
+-    "repo/library/psa_crypto_hash.c",
+-    "repo/library/psa_crypto_hash.h",
+-    "repo/library/psa_crypto_invasive.h",
+-    "repo/library/psa_crypto_its.h",
+-    "repo/library/psa_crypto_mac.c",
+-    "repo/library/psa_crypto_mac.h",
+-    "repo/library/psa_crypto_pake.c",
+-    "repo/library/psa_crypto_pake.h",
+-    "repo/library/psa_crypto_random_impl.h",
+-    "repo/library/psa_crypto_rsa.c",
+-    "repo/library/psa_crypto_rsa.h",
+-    "repo/library/psa_crypto_se.c",
+-    "repo/library/psa_crypto_se.h",
+-    "repo/library/psa_crypto_slot_management.c",
+-    "repo/library/psa_crypto_slot_management.h",
+-    "repo/library/psa_crypto_storage.c",
+-    "repo/library/psa_crypto_storage.h",
+-    "repo/library/psa_its_file.c",
+-    "repo/library/psa_util.c",
+-    "repo/library/psa_util_internal.h",
+-    "repo/library/ripemd160.c",
+-    "repo/library/rsa_alt_helpers.c",
+-    "repo/library/rsa_alt_helpers.h",
+-    "repo/library/rsa.c",
+-    "repo/library/rsa_internal.h",
+-    "repo/library/sha1.c",
+-    "repo/library/sha256.c",
+-    "repo/library/sha3.c",
+-    "repo/library/sha512.c",
+     "repo/library/ssl_cache.c",
+     "repo/library/ssl_ciphersuites.c",
+-    "repo/library/ssl_ciphersuites_internal.h",
+     "repo/library/ssl_client.c",
+-    "repo/library/ssl_client.h",
+     "repo/library/ssl_cookie.c",
+     "repo/library/ssl_debug_helpers_generated.c",
+-    "repo/library/ssl_debug_helpers.h",
+-    "repo/library/ssl_misc.h",
+     "repo/library/ssl_msg.c",
+     "repo/library/ssl_ticket.c",
++    "repo/library/ssl_tls.c",
+     "repo/library/ssl_tls12_client.c",
+     "repo/library/ssl_tls12_server.c",
+     "repo/library/ssl_tls13_client.c",
+     "repo/library/ssl_tls13_generic.c",
+-    "repo/library/ssl_tls13_invasive.h",
+     "repo/library/ssl_tls13_keys.c",
+-    "repo/library/ssl_tls13_keys.h",
+     "repo/library/ssl_tls13_server.c",
+-    "repo/library/ssl_tls.c",
+-    "repo/library/threading.c",
+-    "repo/library/threading_internal.h",
+     "repo/library/timing.c",
+     "repo/library/version.c",
+     "repo/library/version_features.c",
+@@ -322,14 +163,17 @@ static_library("mbedtls") {
+     "repo/library/x509_crl.c",
+     "repo/library/x509_crt.c",
+     "repo/library/x509_csr.c",
+-    "repo/library/x509_internal.h",
++    "repo/library/x509_oid.c",
+     "repo/library/x509write.c",
+     "repo/library/x509write_crt.c",
+-    "repo/library/x509write_csr.c"
++    "repo/library/x509write_csr.c",
+   ]
+ 
+   public_deps = mbedtls_deps
+-  public_deps += [ ":warnings_fix" ]
++  public_deps += [
++    ":warnings_fix",
++    ":tfpsacrypto",
++  ]
+ 
+   public_configs = [ ":mbedtls_config" ]
+ }
+diff --git a/third_party/mbedtls/CMakeLists.txt b/third_party/mbedtls/CMakeLists.txt
+index 5fd9c5eb9247bdcd64722f6a507f6f2aca16da99..469d676148eef3fddabf1045085e37527064f6ab 100644
+--- a/third_party/mbedtls/CMakeLists.txt
++++ b/third_party/mbedtls/CMakeLists.txt
+@@ -27,8 +27,10 @@
+ #
+ 
+ set(OT_MBEDTLS_DEFAULT_CONFIG_FILE \"openthread-mbedtls-config.h\")
++set(OT_TF_PSA_CRYPTO_DEFAULT_CONFIG_FILE \"openthread-psa-crypto-config.h\")
+ 
+ set(OT_MBEDTLS_CONFIG_FILE "" CACHE STRING "The mbedTLS config file")
++set(OT_TF_PSA_CRYPTO_CONFIG_FILE "" CACHE STRING "The TF-PSA-Crypto config file")
+ 
+ set(ENABLE_TESTING OFF CACHE BOOL "Disable mbedtls test" FORCE)
+ set(ENABLE_PROGRAMS OFF CACHE BOOL "Disable mbetls program" FORCE)
+@@ -47,8 +49,18 @@ string(REPLACE "-Wconversion" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+ 
+ set(MBEDTLS_FATAL_WARNINGS OFF CACHE BOOL "Compiler warnings treated as errors" FORCE)
+ 
++# Mbed TLS 4.x / TF-PSA-Crypto do not ship autogen sources in git. Generate
++# them at configure/build time (needs Python jinja2 + jsonschema; see README.md).
++set(GEN_FILES ON CACHE BOOL "Generate mbedtls/tf-psa-crypto autogen sources" FORCE)
++
+ add_subdirectory(repo)
+ 
++set(OT_MBEDTLS_PUBLIC_INCLUDES
++    ${CMAKE_CURRENT_SOURCE_DIR}/repo/include
++    ${CMAKE_CURRENT_SOURCE_DIR}/repo/tf-psa-crypto/include
++    ${CMAKE_CURRENT_SOURCE_DIR}/repo/tf-psa-crypto/drivers/builtin/include
++)
++
+ if(UNIFDEFALL_EXE AND SED_EXE AND UNIFDEF_VERSION VERSION_GREATER_EQUAL 2.10)
+     add_custom_command(OUTPUT openthread-mbedtls-config.h
+         COMMAND ${UNIFDEFALL_EXE}
+@@ -56,6 +68,7 @@ if(UNIFDEFALL_EXE AND SED_EXE AND UNIFDEF_VERSION VERSION_GREATER_EQUAL 2.10)
+             "-I$<JOIN:$<TARGET_PROPERTY:ot-config,INTERFACE_INCLUDE_DIRECTORIES>,;-I>"
+             "-I$<JOIN:${OT_PUBLIC_INCLUDES},;-I>"
+             "-I${CMAKE_CURRENT_SOURCE_DIR}/repo/include"
++            "-I${CMAKE_CURRENT_SOURCE_DIR}/repo/tf-psa-crypto/include"
+             "${CMAKE_CURRENT_SOURCE_DIR}/mbedtls-config.h" |
+             ${SED_EXE} '/openthread-core-config\.h/d' >
+             openthread-mbedtls-config.h
+@@ -63,60 +76,85 @@ if(UNIFDEFALL_EXE AND SED_EXE AND UNIFDEF_VERSION VERSION_GREATER_EQUAL 2.10)
+         COMMAND_EXPAND_LISTS
+     )
+ 
++    add_custom_command(OUTPUT openthread-psa-crypto-config.h
++        COMMAND ${UNIFDEFALL_EXE}
++            "'-D$<JOIN:$<TARGET_PROPERTY:ot-config,INTERFACE_COMPILE_DEFINITIONS>,';'-D>'"
++            "-I$<JOIN:$<TARGET_PROPERTY:ot-config,INTERFACE_INCLUDE_DIRECTORIES>,;-I>"
++            "-I$<JOIN:${OT_PUBLIC_INCLUDES},;-I>"
++            "-I${CMAKE_CURRENT_SOURCE_DIR}/repo/include"
++            "-I${CMAKE_CURRENT_SOURCE_DIR}/repo/tf-psa-crypto/include"
++            "${CMAKE_CURRENT_SOURCE_DIR}/psa-crypto-config.h" |
++            ${SED_EXE} '/openthread-core-config\.h/d' >
++            openthread-psa-crypto-config.h
++        MAIN_DEPENDENCY psa-crypto-config.h
++        COMMAND_EXPAND_LISTS
++    )
++
+     add_custom_target(openthread-mbedtls-config
+-        DEPENDS openthread-mbedtls-config.h)
++        DEPENDS openthread-mbedtls-config.h openthread-psa-crypto-config.h)
+ 
+     add_dependencies(ot-config openthread-mbedtls-config)
+     add_dependencies(mbedtls openthread-mbedtls-config)
+     add_dependencies(mbedx509 openthread-mbedtls-config)
+-    add_dependencies(mbedcrypto openthread-mbedtls-config)
++    add_dependencies(tfpsacrypto openthread-mbedtls-config)
+ else()
+     configure_file(mbedtls-config.h openthread-mbedtls-config.h COPYONLY)
++    configure_file(psa-crypto-config.h openthread-psa-crypto-config.h COPYONLY)
+ endif()
+ 
+ target_include_directories(ot-config SYSTEM
+     INTERFACE
+         ${CMAKE_CURRENT_BINARY_DIR}
+-        ${CMAKE_CURRENT_SOURCE_DIR}/repo/include)
++        ${OT_MBEDTLS_PUBLIC_INCLUDES})
+ 
+-target_compile_definitions(mbedtls
+-    PUBLIC
+-        "MBEDTLS_CONFIG_FILE=$<IF:$<BOOL:${OT_MBEDTLS_CONFIG_FILE}>,${OT_MBEDTLS_CONFIG_FILE},${OT_MBEDTLS_DEFAULT_CONFIG_FILE}>"
+-    PRIVATE
+-        $<TARGET_PROPERTY:ot-config,INTERFACE_COMPILE_DEFINITIONS>
+-)
+-target_include_directories(mbedtls
+-    PUBLIC
+-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/repo/include>
+-    PRIVATE
+-        ${OT_PUBLIC_INCLUDES}
+-        $<TARGET_PROPERTY:ot-config,INTERFACE_INCLUDE_DIRECTORIES>
+-)
++foreach(ot_mbedtls_target mbedtls mbedx509 tfpsacrypto)
++    target_compile_definitions(${ot_mbedtls_target}
++        PUBLIC
++            "MBEDTLS_CONFIG_FILE=$<IF:$<BOOL:${OT_MBEDTLS_CONFIG_FILE}>,${OT_MBEDTLS_CONFIG_FILE},${OT_MBEDTLS_DEFAULT_CONFIG_FILE}>"
++            "TF_PSA_CRYPTO_CONFIG_FILE=$<IF:$<BOOL:${OT_TF_PSA_CRYPTO_CONFIG_FILE}>,${OT_TF_PSA_CRYPTO_CONFIG_FILE},${OT_TF_PSA_CRYPTO_DEFAULT_CONFIG_FILE}>"
++        PRIVATE
++            $<TARGET_PROPERTY:ot-config,INTERFACE_COMPILE_DEFINITIONS>
++    )
++    target_include_directories(${ot_mbedtls_target}
++        PUBLIC
++            $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>
++            $<BUILD_INTERFACE:${OT_MBEDTLS_PUBLIC_INCLUDES}>
++        PRIVATE
++            ${OT_PUBLIC_INCLUDES}
++            $<TARGET_PROPERTY:ot-config,INTERFACE_INCLUDE_DIRECTORIES>
++    )
++endforeach()
+ 
+-target_compile_definitions(mbedx509
+-    PUBLIC
+-        "MBEDTLS_CONFIG_FILE=$<IF:$<BOOL:${OT_MBEDTLS_CONFIG_FILE}>,${OT_MBEDTLS_CONFIG_FILE},${OT_MBEDTLS_DEFAULT_CONFIG_FILE}>"
+-    PRIVATE
+-        $<TARGET_PROPERTY:ot-config,INTERFACE_COMPILE_DEFINITIONS>
+-)
+-target_include_directories(mbedx509
+-    PUBLIC
+-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/repo/include>
+-    PRIVATE
+-        ${OT_PUBLIC_INCLUDES}
+-        $<TARGET_PROPERTY:ot-config,INTERFACE_INCLUDE_DIRECTORIES>
++# TF-PSA-Crypto builds platform/builtin/extras/etc. as separate OBJECT libraries.
++# Those objects are archived into tfpsacrypto, so they must see the same config
++# macros as mbedtls/tfpsacrypto (otherwise mbedtls_calloc/free are missing).
++set(OT_TF_PSA_CRYPTO_COMPONENT_TARGETS
++    platform
++    extras
++    utilities
++    builtin
++    everest
++    p256-m
++    pqcp
+ )
+ 
+-target_compile_definitions(mbedcrypto
+-    PUBLIC
+-        "MBEDTLS_CONFIG_FILE=$<IF:$<BOOL:${OT_MBEDTLS_CONFIG_FILE}>,${OT_MBEDTLS_CONFIG_FILE},${OT_MBEDTLS_DEFAULT_CONFIG_FILE}>"
+-    PRIVATE
+-        $<TARGET_PROPERTY:ot-config,INTERFACE_COMPILE_DEFINITIONS>
+-)
+-target_include_directories(mbedcrypto
+-    PUBLIC
+-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/repo/include>
+-    PRIVATE
+-        ${OT_PUBLIC_INCLUDES}
+-        $<TARGET_PROPERTY:ot-config,INTERFACE_INCLUDE_DIRECTORIES>
+-)
++foreach(ot_tfpsa_component ${OT_TF_PSA_CRYPTO_COMPONENT_TARGETS})
++    if(TARGET ${ot_tfpsa_component})
++        target_compile_definitions(${ot_tfpsa_component}
++            PUBLIC
++                "MBEDTLS_CONFIG_FILE=$<IF:$<BOOL:${OT_MBEDTLS_CONFIG_FILE}>,${OT_MBEDTLS_CONFIG_FILE},${OT_MBEDTLS_DEFAULT_CONFIG_FILE}>"
++                "TF_PSA_CRYPTO_CONFIG_FILE=$<IF:$<BOOL:${OT_TF_PSA_CRYPTO_CONFIG_FILE}>,${OT_TF_PSA_CRYPTO_CONFIG_FILE},${OT_TF_PSA_CRYPTO_DEFAULT_CONFIG_FILE}>"
++            PRIVATE
++                $<TARGET_PROPERTY:ot-config,INTERFACE_COMPILE_DEFINITIONS>
++        )
++        target_include_directories(${ot_tfpsa_component}
++            PRIVATE
++                ${CMAKE_CURRENT_BINARY_DIR}
++                ${OT_PUBLIC_INCLUDES}
++                $<TARGET_PROPERTY:ot-config,INTERFACE_INCLUDE_DIRECTORIES>
++        )
++        if(TARGET openthread-mbedtls-config)
++            add_dependencies(${ot_tfpsa_component} openthread-mbedtls-config)
++        endif()
++    endif()
++endforeach()
+diff --git a/third_party/mbedtls/README.md b/third_party/mbedtls/README.md
+index 3edfac0e419db679115b982f9ff1063d18efe34a..5eb23adca5b93777100ced3dce578f7450f8433a 100644
+--- a/third_party/mbedtls/README.md
++++ b/third_party/mbedtls/README.md
+@@ -1,12 +1,17 @@
+-# mbed TLS
++# mbed TLS / TF-PSA-Crypto
+ 
+ ## URL
+ 
+-https://github.com/ARMmbed/mbedtls/releases/tag/mbedtls-3.6.0
++https://github.com/Mbed-TLS/mbedtls/releases/tag/v4.1.0
++
++TF-PSA-Crypto (submodule of Mbed TLS 4.x):
++https://github.com/Mbed-TLS/TF-PSA-Crypto
+ 
+ ## Version
+ 
+-3.6.0
++4.1.0 (Mbed TLS) / 1.1.0 (TF-PSA-Crypto, as bundled with Mbed TLS v4.1.0)
++
++Aligned with Silicon Labs `mbedtls/4.1.0@silabs/feature_mbedtls4` (OPENTHREAD-6613 / OPENTHREAD-7020).
+ 
+ ## License
+ 
+@@ -18,7 +23,39 @@ Apache 2.0
+ 
+ ## Description
+ 
+-mbed TLS (formerly known as PolarSSL) makes it trivially easy for
+-developers to include cryptographic and SSL/TLS capabilities in their
+-(embedded) products, facilitating this functionality with a minimal
+-coding footprint.
++Mbed TLS 4.x splits the former monolithic crypto+TLS tree:
++
++- **TF-PSA-Crypto** (`repo/tf-psa-crypto`) — PSA Crypto API and cryptographic primitives
++- **Mbed TLS** (`repo/library`, `repo/include/mbedtls`) — TLS / DTLS / X.509 upper layers
++
++OpenThread build files:
++
++- `BUILD.gn` — `tfpsacrypto` + `mbedtls` static libraries
++- `CMakeLists.txt` — links `mbedtls`, `mbedx509`, and `tfpsacrypto` (`GEN_FILES=ON`)
++- `mbedtls-config.h` — TLS/X.509 options (`MBEDTLS_CONFIG_FILE`)
++- `psa-crypto-config.h` — PSA / crypto options (`TF_PSA_CRYPTO_CONFIG_FILE`)
++
++After checking out `repo` at `v4.1.0`, initialize nested submodules:
++
++```bash
++git -C repo submodule update --init --recursive
++```
++
++CMake generates helper sources at build time when `GEN_FILES=ON` (OpenThread default).
++Install Python packages first:
++
++```bash
++# Debian/Ubuntu
++sudo apt-get install -y python3-jinja2 python3-jsonschema
++# or: pip3 install jinja2 jsonschema
++```
++
++For GN (or a one-shot regenerate into the source tree):
++
++```bash
++# from third_party/mbedtls/repo
++python3 framework/scripts/generate_ssl_debug_helpers.py --mbedtls-root . library/
++perl scripts/generate_features.pl include/mbedtls scripts/data_files library/version_features.c
++perl scripts/generate_errors.pl tf-psa-crypto/drivers/builtin/include/mbedtls include/mbedtls scripts/data_files library/error.c
++python3 tf-psa-crypto/scripts/generate_driver_wrappers.py
++```
+diff --git a/third_party/mbedtls/mbedtls-config.h b/third_party/mbedtls/mbedtls-config.h
+index 54bdfad729940faf498360979caecff83208ef3c..9bfb41f959be4b89f53e2c836c3d3f962dd081c3 100644
+--- a/third_party/mbedtls/mbedtls-config.h
++++ b/third_party/mbedtls/mbedtls-config.h
+@@ -33,63 +33,13 @@
+ 
+ #include "openthread-core-config.h"
+ 
+-#include <stdio.h>
+-#include <stdlib.h>
+-
+ #include <openthread/config.h>
+-#include <openthread/platform/logging.h>
+-#include <openthread/platform/crypto.h>
+-
+-// ==============================================================================
+-// Cryptographic configuration
+-// ==============================================================================
+-
+-#define MBEDTLS_AES_C
+-#if (MBEDTLS_VERSION_NUMBER >= 0x03050000)
+-#define MBEDTLS_AES_ONLY_128_BIT_KEY_LENGTH
+-#endif
+-#define MBEDTLS_AES_ROM_TABLES
+-#define MBEDTLS_ASN1_PARSE_C
+-#define MBEDTLS_ASN1_WRITE_C
+-#define MBEDTLS_BIGNUM_C
+-#if (MBEDTLS_VERSION_NUMBER >= 0x03050000)
+-#define MBEDTLS_BLOCK_CIPHER_NO_DECRYPT
+-#endif
+-#define MBEDTLS_CCM_C
+-#define MBEDTLS_CIPHER_C
+-#define MBEDTLS_CMAC_C
+-#define MBEDTLS_CTR_DRBG_C
+-#define MBEDTLS_DEPRECATED_REMOVED
+-#define MBEDTLS_DEPRECATED_WARNING
+-#define MBEDTLS_ECJPAKE_C
+-#define MBEDTLS_ECP_C
+-#define MBEDTLS_ECP_DP_SECP256R1_ENABLED
+-#define MBEDTLS_ECP_NIST_OPTIM
+-#define MBEDTLS_ENTROPY_C
+-#define MBEDTLS_HAVE_ASM
+-#define MBEDTLS_HMAC_DRBG_C
+-#define MBEDTLS_MD_C
+-#define MBEDTLS_SHA224_C
+-#define MBEDTLS_SHA256_C
+-#define MBEDTLS_SHA256_SMALLER
+-
+-#if OPENTHREAD_CONFIG_COAP_SECURE_API_ENABLE || OPENTHREAD_CONFIG_TLS_ENABLE || OPENTHREAD_CONFIG_ECDSA_ENABLE
+-#define MBEDTLS_ECDH_C
+-#define MBEDTLS_ECDSA_C
+-#endif
+ 
+-#if OPENTHREAD_CONFIG_BLE_TCAT_ENABLE
+-#define MBEDTLS_GCM_C
+-#endif
+-
+-#if OPENTHREAD_CONFIG_ECDSA_ENABLE
+-#if OPENTHREAD_CONFIG_DETERMINISTIC_ECDSA_ENABLE
+-#define MBEDTLS_ECDSA_DETERMINISTIC
+-#endif
+-#endif
++#define MBEDTLS_CONFIG_VERSION 0x04010000
+ 
+ // ==============================================================================
+-// SSL configuration
++// SSL / TLS configuration (Mbed TLS 4.x upper layer)
++// Crypto algorithms live in psa-crypto-config.h (TF_PSA_CRYPTO_CONFIG_FILE).
+ // ==============================================================================
+ 
+ #define MBEDTLS_SSL_CLI_C
+@@ -110,6 +60,7 @@
+ #define MBEDTLS_SSL_KEEP_PEER_CERTIFICATE
+ #endif
+ 
++// EC-JPAKE via PSA PAKE (requires PSA_WANT_ALG_JPAKE in psa-crypto-config.h).
+ #define MBEDTLS_KEY_EXCHANGE_ECJPAKE_ENABLED
+ 
+ #if OPENTHREAD_CONFIG_COAP_SECURE_API_ENABLE
+@@ -133,74 +84,18 @@
+ #define MBEDTLS_SSL_CIPHERSUITES         MBEDTLS_TLS_ECJPAKE_WITH_AES_128_CCM_8
+ 
+ // ==============================================================================
+-// x509 & PK configuration
++// X.509 (TLS layer). PK/PEM/BASE64 live in psa-crypto-config.h for Mbed TLS 4.x.
+ // ==============================================================================
+ 
+-#define MBEDTLS_OID_C
+-#define MBEDTLS_PK_C
+-#define MBEDTLS_PK_PARSE_C
+-
+-#if OPENTHREAD_CONFIG_COAP_SECURE_API_ENABLE || OPENTHREAD_CONFIG_TLS_ENABLE || OPENTHREAD_CONFIG_ECDSA_ENABLE
+-#define MBEDTLS_BASE64_C
+-#define MBEDTLS_PEM_PARSE_C
+-#endif
+-
+ #if OPENTHREAD_CONFIG_COAP_SECURE_API_ENABLE || OPENTHREAD_CONFIG_TLS_ENABLE
+ #define MBEDTLS_X509_USE_C
+ #define MBEDTLS_X509_CRT_PARSE_C
+ #endif
+ 
+-#if OPENTHREAD_CONFIG_ECDSA_ENABLE
+-#define MBEDTLS_PK_WRITE_C
+-#endif
+-
+-// ==============================================================================
+-// MPI configuration
+-// ==============================================================================
+-
+-#define MBEDTLS_MPI_WINDOW_SIZE            1 /**< Maximum windows size used. */
+-#define MBEDTLS_MPI_MAX_SIZE              32 /**< Maximum number of bytes for usable MPIs. */
+-
+-// ==============================================================================
+-// ECP configuration
+-// ==============================================================================
+-
+-#if (MBEDTLS_VERSION_NUMBER < 0x03000000)
+-#define MBEDTLS_ECP_MAX_BITS             256 /**< Maximum bit size of groups */
+-#endif
+-#define MBEDTLS_ECP_WINDOW_SIZE            2 /**< Maximum window size used */
+-#define MBEDTLS_ECP_FIXED_POINT_OPTIM      0 /**< Enable fixed-point speed-up */
+-
+-// ==============================================================================
+-// Platform configuration
+-// ==============================================================================
+-
+-#define MBEDTLS_PLATFORM_SNPRINTF_MACRO snprintf
+-
+-#if OPENTHREAD_CONFIG_HEAP_EXTERNAL_ENABLE
+-#define MBEDTLS_PLATFORM_STD_CALLOC     otPlatCryptoCAlloc /**< Default allocator to use, can be undefined */
+-#define MBEDTLS_PLATFORM_STD_FREE       otPlatCryptoFree   /**< Default free to use, can be undefined */
+-#else
+-#define MBEDTLS_MEMORY_BUFFER_ALLOC_C
+-#endif
+-
+-#define MBEDTLS_NO_DEFAULT_ENTROPY_SOURCES
+-#define MBEDTLS_NO_PLATFORM_ENTROPY
+-#define MBEDTLS_PLATFORM_C
+-#define MBEDTLS_PLATFORM_MEMORY
+-#define MBEDTLS_PLATFORM_NO_STD_FUNCTIONS
+-#define MBEDTLS_ENTROPY_MAX_SOURCES 1
+-
+ // Spans multiple lines to avoid being processed by unifdef
+ #if defined(\
+     MBEDTLS_USER_CONFIG_FILE)
+ #include MBEDTLS_USER_CONFIG_FILE
+ #endif
+ 
+-#include "mbedtls/version.h"
+-#if (MBEDTLS_VERSION_NUMBER < 0x03000000)
+-    // Configuration sanity check. Done automatically in Mbed TLS >= 3.0.
+-    #include "mbedtls/check_config.h"
+-#endif
+-
+ #endif /* MBEDTLS_CONFIG_H */
+diff --git a/third_party/mbedtls/psa-crypto-config.h b/third_party/mbedtls/psa-crypto-config.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..5a300d340fd90df4eed61b9f475e9c564fbc1cf2
+--- /dev/null
++++ b/third_party/mbedtls/psa-crypto-config.h
+@@ -0,0 +1,147 @@
++/*
++ *  Copyright (c) 2018, The OpenThread Authors.
++ *  All rights reserved.
++ *
++ *  Redistribution and use in source and binary forms, with or without
++ *  modification, are permitted provided that the following conditions are met:
++ *  1. Redistributions of source code must retain the above copyright
++ *     notice, this list of conditions and the following disclaimer.
++ *  2. Redistributions in binary form must reproduce the above copyright
++ *     notice, this list of conditions and the following disclaimer in the
++ *     documentation and/or other materials provided with the distribution.
++ *  3. Neither the name of the copyright holder nor the
++ *     names of its contributors may be used to endorse or promote products
++ *     derived from this software without specific prior written permission.
++ *
++ *  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
++ *  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
++ *  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
++ *  ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
++ *  LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
++ *  CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
++ *  SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
++ *  INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
++ *  CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
++ *  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
++ *  POSSIBILITY OF SUCH DAMAGE.
++ */
++
++// Spans multiple lines to avoid being processed by unifdef
++#ifndef \
++    OT_PSA_CRYPTO_CONFIG_H
++#define OT_PSA_CRYPTO_CONFIG_H
++
++#include "openthread-core-config.h"
++
++#include <stdio.h>
++#include <stdlib.h>
++
++#include <openthread/config.h>
++#include <openthread/platform/crypto.h>
++
++#define TF_PSA_CRYPTO_CONFIG_VERSION 0x01010000
++
++// ==============================================================================
++// PSA Crypto core
++// ==============================================================================
++
++#define MBEDTLS_PSA_CRYPTO_C
++
++#define PSA_WANT_ALG_CCM                        1
++#define PSA_WANT_ALG_CMAC                       1
++#define PSA_WANT_ALG_HMAC                       1
++#define PSA_WANT_ALG_SHA_224                    1
++#define PSA_WANT_ALG_SHA_256                    1
++#define PSA_WANT_ALG_JPAKE                      1
++#define PSA_WANT_ALG_TLS12_ECJPAKE_TO_PMS       1
++#define PSA_WANT_ALG_TLS12_PRF                  1
++#define PSA_WANT_ECC_SECP_R1_256                1
++#define PSA_WANT_KEY_TYPE_AES                   1
++#define PSA_WANT_KEY_TYPE_HMAC                  1
++#define PSA_WANT_KEY_TYPE_PASSWORD              1
++#define PSA_WANT_KEY_TYPE_DERIVE                1
++#define PSA_WANT_KEY_TYPE_RAW_DATA              1
++#define PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_BASIC    1
++#define PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_IMPORT   1
++#define PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_GENERATE 1
++#define PSA_WANT_KEY_TYPE_ECC_PUBLIC_KEY        1
++#define PSA_WANT_ALG_ECDSA                      1
++#define PSA_WANT_ALG_ECDH                       1
++
++#if OPENTHREAD_CONFIG_DETERMINISTIC_ECDSA_ENABLE
++#define PSA_WANT_ALG_DETERMINISTIC_ECDSA        1
++#endif
++
++#if OPENTHREAD_CONFIG_BLE_TCAT_ENABLE
++#define PSA_WANT_ALG_GCM                        1
++#endif
++
++// Size / performance tweaks retained from the OT mbedtls 3.x config.
++#define MBEDTLS_AES_ONLY_128_BIT_KEY_LENGTH
++#define MBEDTLS_AES_ROM_TABLES
++#define MBEDTLS_BLOCK_CIPHER_NO_DECRYPT
++#define MBEDTLS_SHA256_SMALLER
++#define MBEDTLS_ECP_NIST_OPTIM
++#define MBEDTLS_DEPRECATED_REMOVED
++#define MBEDTLS_DEPRECATED_WARNING
++
++#define MBEDTLS_MPI_WINDOW_SIZE            1 /**< Maximum windows size used. */
++#define MBEDTLS_MPI_MAX_SIZE              32 /**< Maximum number of bytes for usable MPIs. */
++#define MBEDTLS_ECP_WINDOW_SIZE            2 /**< Maximum window size used */
++#define MBEDTLS_ECP_FIXED_POINT_OPTIM      0 /**< Enable fixed-point speed-up */
++
++// ==============================================================================
++// Platform / entropy
++// ==============================================================================
++
++#define MBEDTLS_PLATFORM_SNPRINTF_MACRO snprintf
++
++#if OPENTHREAD_CONFIG_HEAP_EXTERNAL_ENABLE
++#define MBEDTLS_PLATFORM_STD_CALLOC     otPlatCryptoCAlloc /**< Default allocator to use, can be undefined */
++#define MBEDTLS_PLATFORM_STD_FREE       otPlatCryptoFree   /**< Default free to use, can be undefined */
++#else
++#define MBEDTLS_MEMORY_BUFFER_ALLOC_C
++#endif
++
++// For host / simulation builds:
++// Use PSA's built-in CTR_DRBG seeded once from /dev/urandom.
++#if OPENTHREAD_EXAMPLES_SIMULATION || OPENTHREAD_PLATFORM_POSIX
++#define MBEDTLS_CTR_DRBG_C
++#define MBEDTLS_PSA_BUILTIN_GET_ENTROPY
++// Lift the on-device AES-128-only restriction so CTR_DRBG can use AES-256.
++#undef MBEDTLS_AES_ONLY_128_BIT_KEY_LENGTH
++#else
++// For device builds:
++// Use the platform's hardware TRNG via mbedtls_psa_external_get_random() override.
++#define MBEDTLS_PSA_CRYPTO_EXTERNAL_RNG
++#endif
++
++#define MBEDTLS_PLATFORM_C
++#define MBEDTLS_PLATFORM_MEMORY
++#define MBEDTLS_PLATFORM_NO_STD_FUNCTIONS
++#define MBEDTLS_HAVE_ASM
++
++// MD layer (HMAC / generic digests). Required for otPlatCryptoHmacSha256*
++// and for Mbed TLS 4.x where mbedtls_md_setup() no longer accepts hmac=1.
++#define MBEDTLS_MD_C
++
++// PK / PEM / BASE64 (configured via TF-PSA-Crypto in Mbed TLS 4.x)
++#define MBEDTLS_PK_C
++#define MBEDTLS_PK_PARSE_C
++
++#if OPENTHREAD_CONFIG_COAP_SECURE_API_ENABLE || OPENTHREAD_CONFIG_TLS_ENABLE || OPENTHREAD_CONFIG_ECDSA_ENABLE
++#define MBEDTLS_BASE64_C
++#define MBEDTLS_PEM_PARSE_C
++#endif
++
++#if OPENTHREAD_CONFIG_ECDSA_ENABLE
++#define MBEDTLS_PK_WRITE_C
++#endif
++
++// Spans multiple lines to avoid being processed by unifdef
++#if defined(\
++    MBEDTLS_USER_CONFIG_FILE)
++#include MBEDTLS_USER_CONFIG_FILE
++#endif
++
++#endif /* OT_PSA_CRYPTO_CONFIG_H */
+diff --git a/third_party/mbedtls/repo b/third_party/mbedtls/repo
+index e185d7fd85499c8ce5ca2a54f5cf8fe7dbe3f8df..0fe989b6b514192783c469039edd325fd0989806 160000
+--- a/third_party/mbedtls/repo
++++ b/third_party/mbedtls/repo
+@@ -1 +1 @@
+-Subproject commit e185d7fd85499c8ce5ca2a54f5cf8fe7dbe3f8df
++Subproject commit 0fe989b6b514192783c469039edd325fd0989806

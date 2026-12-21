@@ -13,10 +13,6 @@ requires:
 - name: psa_crypto_hash
   # Enable the mbedtls ECC and SHA corresponding to psa_crypto_xxx selections of ECC and SHA (since we always fallback to builtin)
 - name: mbedtls_ecc_secp256r1
-  condition: [psa_crypto_ecc_secp192r1]
-- name: mbedtls_ecc_secp192r1
-  condition: [psa_crypto_ecc_secp224r1]
-- name: mbedtls_ecc_secp224r1
   condition: [psa_crypto_ecc_secp256r1]
 - name: mbedtls_ecc_secp384r1
   condition: [psa_crypto_ecc_secp384r1]
@@ -38,7 +34,8 @@ template_contribution:
 - name: psa_crypto_builtin_config
   value: "MBEDTLS_PSA_BUILTIN_ALG_DETERMINISTIC_ECDSA 1"
 documentation:
-  url: https://armmbed.github.io/mbed-crypto/html/api/ops/sign.html#c.PSA_ALG_DETERMINISTIC_ECDSA
+  # PSA_WANT_ALG_DETERMINISTIC_ECDSA
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.PSA_WANT_ALG_DETERMINISTIC_ECDSA
 metadata:
   sbom:
     reference: mbedtls_sbom

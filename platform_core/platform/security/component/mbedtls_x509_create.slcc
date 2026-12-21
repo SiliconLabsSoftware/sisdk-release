@@ -7,14 +7,28 @@ category: Platform|Security|Mbed TLS|Upper Layer
 quality: production
 provides:
 - name: mbedtls_x509_create
+
+# This component is part of the Mbed TLS upper layers (SSL, X509, etc).
+# In the TZ Secure Key Library use case, the Mbed TLS upper layers lives
+# in the TZ NonSecure application, and is not not allowed to be included
+# in the secure library.
+conflicts:
+- name: tz_secure_key_library_s
+
 requires:
+- name: mbedtls_core
 - name: mbedtls_asn1_write
-- name: mbedtls_oid
 - name: mbedtls_pk_parse
 - name: psa_crypto_hash
+
 template_contribution:
 - name: mbedtls_config
   value: MBEDTLS_X509_CREATE_C
+
+documentation:
+  # X.509 module — certificate writing core (create certificates)
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/mbedtls__config_8h/#c.MBEDTLS_X509_CREATE_C
+
 metadata:
   sbom:
     reference: mbedtls_sbom

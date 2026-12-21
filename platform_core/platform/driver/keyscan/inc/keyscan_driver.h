@@ -48,6 +48,7 @@
 #include "sl_slist.h"
 #include "sl_status.h"
 
+#include "sl_log_helper.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -94,7 +95,7 @@ sl_status_t sl_keyscan_driver_init(void);
  *   event_handle  Event handle to register
  *
  * @note
- *   An EFM_ASSERT is thrown if the handle is NULL.
+ *   An SL_LOG_DEBUG_ASSERT is thrown if the handle is NULL.
  * @note
  *   Must be called before init function.
  ******************************************************************************/
@@ -109,7 +110,7 @@ void sl_keyscan_driver_subscribe_event(sl_keyscan_driver_process_keyscan_event_h
  *                      registered previously).
  *
  * @note
- *   An EFM_ASSERT is thrown if the handle is not found or is NULL.
+ *   An SL_LOG_DEBUG_ASSERT is thrown if the handle is not found or is NULL.
  ******************************************************************************/
 void sl_keyscan_driver_unsubscribe_event(sl_keyscan_driver_process_keyscan_event_handle_t  *event_handle);
 
@@ -260,6 +261,18 @@ sl_status_t sl_keyscan_driver_stop_scan(void);
 ///   When initialization is done successfully, scanning can be started by calling
 ///   @ref sl_keyscan_driver_start_scan().
 ///
+///   @n @section keyscan_power_management Power management
+///
+///   On devices where the KEYSCAN peripheral is not retained in deep sleep, the
+///   application must disable scanning when the keypad is not needed. Call
+///   @ref sl_keyscan_driver_stop_scan() before entering EM2; leaving the scan
+///   enabled can prevent the system from entering that energy mode.
+///
+///   @ref sl_keyscan_driver_stop_scan() and @ref sl_keyscan_driver_start_scan()
+///   are the disable and enable paths for the hardware module: stop clears the
+///   peripheral enable and start restores it. On parts that require GPIO pin
+///   latching around disable, the driver performs latch and unlatch as part of
+///   these calls.
 ///
 ///   Here is a complete example:
 ///
@@ -291,7 +304,7 @@ sl_status_t sl_keyscan_driver_stop_scan(void);
 ///     case SL_KEYSCAN_STATUS_KEYPRESS_RELEASED:
 ///       break;
 ///     default:
-///       EFM_ASSERT(false);
+///       SL_LOG_DEBUG_ASSERT(false);
 ///       break;
 ///   }
 /// }

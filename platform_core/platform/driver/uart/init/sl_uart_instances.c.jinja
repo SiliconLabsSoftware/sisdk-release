@@ -1,0 +1,148 @@
+/***************************************************************************//**
+ * @file
+ * @brief UART driver instances
+ *******************************************************************************
+ * # License
+ * <b>Copyright 2026 Silicon Laboratories Inc. www.silabs.com</b>
+ *******************************************************************************
+ *
+ * SPDX-License-Identifier: Zlib
+ *
+ * The licensor of this software is Silicon Laboratories Inc.
+ *
+ * This software is provided 'as-is', without any express or implied
+ * warranty. In no event will the authors be held liable for any damages
+ * arising from the use of this software.
+ *
+ * Permission is granted to anyone to use this software for any purpose,
+ * including commercial applications, and to alter it and redistribute it
+ * freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software
+ *    in a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ ******************************************************************************/
+#include <stdint.h>
+#include <assert.h>
+{# Build a single list of complete instance names (peripheral_type + instance). #}
+{% set ns = namespace(instances=[]) %}
+{% for instance in uart_eusart_instances | default([], true) | list %}
+  {% set ns.instances = ns.instances + ['eusart_' ~ instance] %}
+{% endfor %}
+{% for instance in uart_usart_instances | default([], true) | list %}
+  {% set ns.instances = ns.instances + ['usart_' ~ instance] %}
+{% endfor %}
+{% set uart_instances_it = ns.instances %}
+#include "sl_assert.h"
+#include "sl_common.h"
+#include "sl_device_peripheral.h"
+#include "sl_device_uart.h"
+#include "sl_log_helper.h"
+#include "sl_status.h"
+#include "sl_uart_instances.h"
+{% if ('eusart_vcom' in uart_instances_it or 'usart_vcom' in uart_instances_it) %}
+#if defined(SL_CATALOG_CONFIGURATION_OVER_SWO_PRESENT)
+#include "sl_cos.h"
+#endif
+{% endif %}
+{% for instance in uart_instances_it %}
+#include "sl_uart_{{ instance }}_config.h"
+{% endfor %}
+#include "sl_uart.h"
+#include "sli_uart.h"
+
+#define SL_UART_INVALID_GPIO              (sl_gpio_t){.pin = 0xFF, .port = 0xFF}
+#define SL_UART_PERIPHERAL(periph)        SL_CONCAT_PASTER_2(SL_PERIPHERAL_, periph)
+#define SL_UART_RX_IRQHandler(periph)     SL_CONCAT_PASTER_2(periph, _RX_IRQHandler)
+#define SL_UART_TX_IRQHandler(periph)     SL_CONCAT_PASTER_2(periph, _TX_IRQHandler)
+{% for instance in uart_instances_it %}
+sl_uart_handle_t sl_uart_{{ instance }}_handle;
+#if !defined(SL_UART_{{ instance | upper }}_CTS_PORT)    \
+    || !defined(SL_UART_{{ instance | upper }}_CTS_PIN)  \
+    || !defined(SL_UART_{{ instance | upper }}_RTS_PORT) \
+    || !defined(SL_UART_{{ instance | upper }}_RTS_PIN)
+static_assert(SL_UART_{{ instance | upper }}_FLOW_CONTROL != SL_UART_FLOW_CONTROL_CTS_RTS,
+                "UART instance {{ instance }} enables hardware flow control, but is missing the necessary CTS & RTS pins. "
+                "Disable hardware flow control by setting SL_UART_{{ instance | upper }}_FLOW_CONTROL to SL_UART_FLOW_CONTROL_NONE, " 
+                "or add the required pin configuration under config/sl_uart_{{ instance }}_config.h");
+#endif
+#if defined(SL_UART_{{ instance | upper }}_ASYNC_ENABLE) && (SL_UART_{{ instance | upper }}_ASYNC_ENABLE == 1)
+#if !defined(SL_CATALOG_UART_ASYNC_PRESENT)
+#error "UART instance '{{ instance }}' enables asynchronous support. Add the uart_async component to the project."
+#define SL_UART_{{ instance | upper }}_ASYNC_CONFIG  NULL
+#else
+const sl_uart_async_config_t sl_uart_{{ instance }}_async_config = SL_UART_ASYNC_CONFIG_DEFAULT;
+#define SL_UART_{{ instance | upper }}_ASYNC_CONFIG  (&sl_uart_{{ instance }}_async_config)
+#endif
+#else
+#define SL_UART_{{ instance | upper }}_ASYNC_CONFIG  NULL
+#endif
+
+void SL_UART_RX_IRQHandler(SL_UART_{{ instance | upper }}_PERIPHERAL)(void)
+{
+  sli_uart_rx_irq_handler(&sl_uart_{{ instance }}_handle);
+}
+
+void SL_UART_TX_IRQHandler(SL_UART_{{ instance | upper }}_PERIPHERAL)(void)
+{
+  sli_uart_tx_irq_handler(&sl_uart_{{ instance }}_handle);
+}
+
+{% endfor %}
+void sl_uart_instances_init(void)
+{
+  {%- if uart_instances_it %}
+  sl_status_t status;
+
+  {%- for instance in uart_instances_it %}
+  const sl_uart_pin_config_t sl_uart_{{ instance }}_pin_config = {
+    .tx = { SL_UART_{{ instance | upper }}_TX_PORT, SL_UART_{{ instance | upper }}_TX_PIN },
+    .rx = { SL_UART_{{ instance | upper }}_RX_PORT, SL_UART_{{ instance | upper }}_RX_PIN },
+  #if defined(SL_UART_{{ instance | upper }}_CTS_PORT) && defined(SL_UART_{{ instance | upper }}_CTS_PIN)
+    .cts = { SL_UART_{{ instance | upper }}_CTS_PORT, SL_UART_{{ instance | upper }}_CTS_PIN },
+  #else
+    .cts = SL_UART_INVALID_GPIO,
+  #endif
+  #if defined(SL_UART_{{ instance | upper }}_RTS_PORT) && defined(SL_UART_{{ instance | upper }}_RTS_PIN)
+    .rts = { SL_UART_{{ instance | upper }}_RTS_PORT, SL_UART_{{ instance | upper }}_RTS_PIN },
+  #else
+    .rts = SL_UART_INVALID_GPIO,
+  #endif
+  };
+
+  const sl_uart_config_t sl_uart_{{ instance }}_line_config = {
+    .baudrate = SL_UART_{{ instance | upper }}_BAUDRATE,
+    .parity = SL_UART_{{ instance | upper }}_PARITY,
+    .stop_bits = SL_UART_{{ instance | upper }}_STOP_BITS,
+    .data_bits = SL_UART_{{ instance | upper }}_DATA_BITS,
+    .flow_control = SL_UART_{{ instance | upper }}_FLOW_CONTROL,
+    .oversampling = SL_UART_{{ instance | upper }}_OVERSAMPLING
+  };
+
+  status = sl_uart_init(&sl_uart_{{ instance }}_handle,
+                        SL_UART_PERIPHERAL(SL_UART_{{ instance | upper }}_PERIPHERAL),
+                        &sl_uart_{{ instance }}_pin_config,
+                        SL_UART_{{ instance | upper }}_ASYNC_CONFIG);
+  SL_LOG_DEBUG_ASSERT(status == SL_STATUS_OK);
+
+  status = sl_uart_configure_line(&sl_uart_{{ instance }}_handle,
+                                  &sl_uart_{{ instance }}_line_config);
+  SL_LOG_DEBUG_ASSERT(status == SL_STATUS_OK);
+{% if (instance == 'eusart_vcom' or instance == 'usart_vcom') %}
+#if defined(SL_CATALOG_CONFIGURATION_OVER_SWO_PRESENT)
+  uint8_t flow_control_{{ instance }} = COS_CONFIG_FLOWCONTROL_NONE;
+  if (sl_uart_{{ instance }}_line_config.flow_control == SL_UART_FLOW_CONTROL_CTS_RTS) {
+    flow_control_{{ instance }} = COS_CONFIG_FLOWCONTROL_CTS_RTS;
+  }
+  sl_cos_config_vcom(sl_uart_{{ instance }}_line_config.baudrate, flow_control_{{ instance }});
+#endif
+{% endif %}
+  {%- endfor %}
+  (void)status;
+  {%- endif %}
+}

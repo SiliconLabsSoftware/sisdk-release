@@ -2,7 +2,7 @@ id: wisun_br_si91x
 label: Wi-Fi connectivity for Wi-SUN Border Router
 description: >
   Provides backhaul connectivity to the Wi-SUN SoC Border Router using the
-  Wi-Fi SiWx91x as an NCP system-on-chip and WiSeConnect v3.x Extension.
+  Wi-Fi SiWx91x as an NCP system-on-chip and WiSeConnect v4.x Extension.
 package: wisun
 category: Wi-SUN
 quality: evaluation
@@ -11,7 +11,6 @@ quality: evaluation
 requires:
 - name: wisun_br_stack
 - name: wisun_br_lwip
-- name: sl_si91x_basic_buffers
 - name: sl_si91x_spi_bus
 - name: wifi
 - name: wifi_resources
@@ -20,7 +19,6 @@ requires:
 provides:
 - name: wisun_br_wan
 - name: wisun_br_wifi
-- name: sl_si91x_network_stack
 
 include:
 - path: plugin
@@ -35,6 +33,10 @@ source:
 template_contribution:
 - name: component_catalog
   value: wisun_br_wifi
+
+documentation:
+  docset: wisun
+  document: wisun-stack-api/sl-wisun-br-wifi
 
 metadata:
   sbom:

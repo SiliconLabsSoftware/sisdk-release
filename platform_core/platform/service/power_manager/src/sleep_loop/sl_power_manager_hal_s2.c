@@ -33,7 +33,7 @@
 
 #include "em_emu.h"
 #include "em_cmu.h"
-#include "sl_assert.h"
+#include "sl_log_helper.h"
 #include "sl_power_manager.h"
 #include "sli_power_manager.h"
 #include "sli_power_manager_private.h"
@@ -57,13 +57,14 @@
 #endif
 
 #include <stdbool.h>
+#include <stdint.h>
 
 /*******************************************************************************
  *********************************   DEFINES   *********************************
  ******************************************************************************/
 
 // Time required by the hardware to come out of EM2 in microseconds.
-// This value includes HW startup, emlib and sleepdrv execution time.
+// This value includes HW startup, emlib and sleeptimer execution time.
 // Voltage scaling, HFXO startup and HFXO steady times are excluded from
 // this because they are handled separately. RTCCSYNC time is also
 // excluded and it is handled by RTCCSYNC code itself.
@@ -244,7 +245,7 @@ void sli_power_manager_init_hardware(void)
         break;
 
       default:
-        EFM_ASSERT(false);
+        SL_LOG_DEBUG_ASSERT(false);
         break;
     }
     if (freq > 0) { // Avoid division by 0
@@ -270,8 +271,19 @@ void sli_power_manager_save_oscillators_usage(void)
   // Get SYSCLK prescalers.
   sysclk_prescalers_value = (CMU->SYSCLKCTRL & (_CMU_SYSCLKCTRL_HCLKPRESC_MASK | _CMU_SYSCLKCTRL_PCLKPRESC_MASK));
 
-  // Get DPLL state.
+  // Get DPLL state. The bus clock may be gated, which faults a STATUS read.
+#if defined(CMU_CLKEN0_DPLL0)
+  bool dpll_clock_was_enabled = false;
+  sl_clock_manager_is_bus_clock_enabled(SL_BUS_CLOCK_DPLL0, &dpll_clock_was_enabled);
+  sl_clock_manager_enable_bus_clock(SL_BUS_CLOCK_DPLL0);
+#endif
   is_dpll_used = ((DPLL0->STATUS & _DPLL_STATUS_ENS_MASK) != 0);
+#if defined(CMU_CLKEN0_DPLL0)
+  // Later DPLL register access needs the bus clock while the DPLL is in use.
+  if (!dpll_clock_was_enabled && !is_dpll_used) {
+    sl_clock_manager_disable_bus_clock(SL_BUS_CLOCK_DPLL0);
+  }
+#endif
 
   // Get HFXO state.
   is_hf_x_oscillator_used = ((cmu_sys_clock_register == CMU_SYSCLKCTRL_CLKSEL_HFXO)
@@ -389,6 +401,13 @@ void EMU_EM23PresleepHook(void)
   }
   // Clear HFXO IEN RDY before entering sleep to prevent HFXO HW requests from waking up the system
   HFXO0->IEN_CLR = HFXO_IEN_RDY;
+
+#if defined(SL_POWER_MANAGER_ENABLE_LFXO_EM2_CTUNE_COMPENSATION) \
+  && (SL_POWER_MANAGER_ENABLE_LFXO_EM2_CTUNE_COMPENSATION == 1)  \
+  && defined(_LFXO_CAL_CAPTUNE_MASK)
+  // Lower LFXO CTUNE last so the write stays nearest the WFI.
+  sli_clock_manager_compensate_lfxo_em2_ctune();
+#endif
 }
 #endif
 
@@ -405,6 +424,15 @@ void EMU_EM23PresleepHook(void)
  ******************************************************************************/
 void EMU_EM23PostsleepHook(void)
 {
+#if defined(SL_POWER_MANAGER_ENABLE_LFXO_EM2_CTUNE_COMPENSATION) \
+  && (SL_POWER_MANAGER_ENABLE_LFXO_EM2_CTUNE_COMPENSATION == 1)  \
+  && defined(_LFXO_CAL_CAPTUNE_MASK)
+  // Restore LFXO CTUNE first so the write stays nearest the WFI and before any
+  // early return below. sl_power_manager_sleep() keeps interrupts masked until
+  // after this hook returns.
+  sli_clock_manager_restore_lfxo_em2_ctune();
+#endif
+
   // Re enable HFXO IEN RDY since it was disabled in EMU_EM23PresleepHook
   HFXO0->IEN_SET = HFXO_IEN_RDY;
 
@@ -596,6 +624,11 @@ void sli_power_manager_restore_states(void)
  *       voltage scaling. When the processor returns from EM2 or EM3, its
  *       execution resumes in a clean and stable state.
  ******************************************************************************/
+#if defined(SLI_POWER_MANAGER_PROFILING)
+extern void sli_power_manager_profiling_wfi(void);
+extern void sli_power_manager_profiling_wfi_exit(void);
+#endif
+
 void sli_power_manager_apply_em(sl_power_manager_em_t em)
 {
 #if defined(SL_CATALOG_POWER_MANAGER_NO_DEEPSLEEP_PRESENT)
@@ -615,7 +648,7 @@ void sli_power_manager_apply_em(sl_power_manager_em_t em)
       break;
 
     default:
-      EFM_ASSERT(false);
+      SL_LOG_DEBUG_ASSERT(false);
       break;
   }
 #else
@@ -645,7 +678,13 @@ void sli_power_manager_apply_em(sl_power_manager_em_t em)
 #if defined(SLI_POWER_MANAGER_ENABLE_SYSTEMVIEW)
       SEGGER_SYSVIEW_MarkStart(SLI_SYSTEMVIEW_MARKER_ID_SLEEP);
 #endif
+#if defined(SLI_POWER_MANAGER_PROFILING)
+      sli_power_manager_profiling_wfi();
+#endif
       EMU_EnterEM2(false);
+#if defined(SLI_POWER_MANAGER_PROFILING)
+      sli_power_manager_profiling_wfi_exit();
+#endif
 #if defined(SLI_POWER_MANAGER_ENABLE_SYSTEMVIEW)
       SEGGER_SYSVIEW_MarkStop(SLI_SYSTEMVIEW_MARKER_ID_SLEEP);
 #endif
@@ -654,7 +693,7 @@ void sli_power_manager_apply_em(sl_power_manager_em_t em)
       break;
 
     default:
-      EFM_ASSERT(false);
+      SL_LOG_DEBUG_ASSERT(false);
       break;
   }
 #endif // SL_CATALOG_POWER_MANAGER_NO_DEEPSLEEP_PRESENT

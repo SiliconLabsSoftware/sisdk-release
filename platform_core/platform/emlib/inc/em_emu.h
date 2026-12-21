@@ -56,7 +56,8 @@ extern "C" {
   && !defined(_SILICON_LABS_GECKO_INTERNAL_SDID_200)
 /** Voltage scaling present */
 #define EMU_VSCALE_PRESENT
-#if !defined(_SILICON_LABS_32B_SERIES_2_CONFIG_5)
+#if !defined(_SILICON_LABS_32B_SERIES_2_CONFIG_5) \
+  && !defined(_SILICON_LABS_32B_SERIES_2_CONFIG_10)
 /** Voltage scaling for EM01 present */
 #define EMU_VSCALE_EM01_PRESENT
 #endif
@@ -433,9 +434,12 @@ typedef enum {
 typedef enum {
 #if defined(_DCDC_EM23CTRL0_IPKVAL_Load5mA)
   emuDcdcPeakCurrent_Load5mA  = _DCDC_EM23CTRL0_IPKVAL_Load5mA,  /**< Load 5mA, peak current 90mA. */
-#endif
-#if defined(_DCDC_EM23CTRL0_IPKVAL_LOAD5MA)
+#elif defined(_DCDC_EM23CTRL0_IPKVAL_LOAD5MA)
   emuDcdcPeakCurrent_Load5mA  = _DCDC_EM23CTRL0_IPKVAL_LOAD5MA,  /**< Load 5mA, peak current 90mA. */
+#elif defined(_DCDC_EM23CTRL0_IPKVAL_DEFAULT)
+  /* Load5mA is hidden in the device header.
+     Use the DCDC default encoding as the compatible fallback. */
+  emuDcdcPeakCurrent_Load5mA  = _DCDC_EM23CTRL0_IPKVAL_DEFAULT, /**< Default peak current in EM2/3. */
 #endif
 #if defined(_DCDC_EM23CTRL0_IPKVAL_Load10mA)
   emuDcdcPeakCurrent_Load10mA = _DCDC_EM23CTRL0_IPKVAL_Load10mA, /**< Load 10mA, peak current 150mA. */
@@ -479,22 +483,14 @@ typedef enum {
 #if defined(EMU_SERIES2_DCDC_BOOST_PRESENT)
 /** DCDC Boost drive speed. */
 typedef enum {
-#if defined(_DCDC_BSTEM01CTRL_DRVSPEED_MASK)
   emuDcdcBoostDriveSpeed_BestEmi        = _DCDC_BSTEM01CTRL_DRVSPEED_DEFAULT_SETTING,       /**< Recommend no options other than DEFAULT be used here, as there is no benefit. */
   emuDcdcBoostDriveSpeed_Default        = _DCDC_BSTEM01CTRL_DRVSPEED_DEFAULT_SETTING,       /**< Recommend no options other than DEFAULT be used here, as there is no benefit. */
   emuDcdcBoostDriveSpeed_Intermediate   = _DCDC_BSTEM01CTRL_DRVSPEED_DEFAULT_SETTING,       /**< Recommend no options other than DEFAULT be used here, as there is no benefit. */
   emuDcdcBoostDriveSpeed_BestEfficiency = _DCDC_BSTEM01CTRL_DRVSPEED_DEFAULT_SETTING        /**< Recommend no options other than DEFAULT be used here, as there is no benefit. */
-#else
-  emuDcdcBoostDriveSpeed_BestEmi        = _DCDC_EM01CTRL0_DRVSPEED_DEFAULT_SETTING,        /**< Recommend no options other than DEFAULT be used here, as there is no benefit. */
-  emuDcdcBoostDriveSpeed_Default        = _DCDC_EM01CTRL0_DRVSPEED_DEFAULT_SETTING,        /**< Recommend no options other than DEFAULT be used here, as there is no benefit. */
-  emuDcdcBoostDriveSpeed_Intermediate   = _DCDC_EM01CTRL0_DRVSPEED_DEFAULT_SETTING,        /**< Recommend no options other than DEFAULT be used here, as there is no benefit. */
-  emuDcdcBoostDriveSpeed_BestEfficiency = _DCDC_EM01CTRL0_DRVSPEED_DEFAULT_SETTING         /**< Recommend no options other than DEFAULT be used here, as there is no benefit. */
-#endif
 } EMU_DcdcBoostDriveSpeed_TypeDef;
 
 /** DCDC Boost EM01 peak current setting. */
 typedef enum {
-#if defined(_DCDC_BSTEM01CTRL_IPKVAL_MASK)
   emuDcdcBoostEM01PeakCurrent_Load10mA = _DCDC_BSTEM01CTRL_IPKVAL_Load10mA, /**< Load 10mA */
   emuDcdcBoostEM01PeakCurrent_Load11mA = _DCDC_BSTEM01CTRL_IPKVAL_Load11mA, /**< Load 11mA */
   emuDcdcBoostEM01PeakCurrent_Load13mA = _DCDC_BSTEM01CTRL_IPKVAL_Load13mA, /**< Load 13mA */
@@ -505,15 +501,6 @@ typedef enum {
   emuDcdcBoostEM01PeakCurrent_Load21mA = _DCDC_BSTEM01CTRL_IPKVAL_Load21mA, /**< Load 21mA */
   emuDcdcBoostEM01PeakCurrent_Load23mA = _DCDC_BSTEM01CTRL_IPKVAL_Load23mA, /**< Load 23mA */
   emuDcdcBoostEM01PeakCurrent_Load25mA = _DCDC_BSTEM01CTRL_IPKVAL_Load25mA, /**< Load 25mA */
-#else
-  emuDcdcBoostEM01PeakCurrent_Load36mA = _DCDC_EM01CTRL0_IPKVAL_Load36mA, /**< Load 36mA */
-  emuDcdcBoostEM01PeakCurrent_Load40mA = _DCDC_EM01CTRL0_IPKVAL_Load40mA, /**< Load 40mA */
-  emuDcdcBoostEM01PeakCurrent_Load44mA = _DCDC_EM01CTRL0_IPKVAL_Load44mA, /**< Load 44mA */
-  emuDcdcBoostEM01PeakCurrent_Load48mA = _DCDC_EM01CTRL0_IPKVAL_Load48mA, /**< Load 48mA */
-  emuDcdcBoostEM01PeakCurrent_Load52mA = _DCDC_EM01CTRL0_IPKVAL_Load52mA, /**< Load 52mA */
-  emuDcdcBoostEM01PeakCurrent_Load56mA = _DCDC_EM01CTRL0_IPKVAL_Load56mA, /**< Load 56mA */
-  emuDcdcBoostEM01PeakCurrent_Load60mA = _DCDC_EM01CTRL0_IPKVAL_Load60mA  /**< Load 60mA */
-#endif
 } EMU_DcdcBoostEM01PeakCurrent_TypeDef;
 
 #if !defined(_DCDC_DVDDBBCFG_MASK)
@@ -532,9 +519,6 @@ typedef enum {
 
 /** DCDC Boost peak current detection maximum timeout */
 typedef enum {
-#if defined(_DCDC_DVDDBBCFG_MASK)
-  emuDcdcBoostTonMaxTimeout_Default = _DCDC_CTRL_IPKTMAXCTRL_DEFAULT, /**< Hardware default Ton max (CTRL IPKTMAXCTRL). */
-#else
   emuDcdcBoostTonMaxTimeout_Off    = _DCDC_BSTCTRL_IPKTMAXCTRL_OFF,         /**< Ton max off.       */
   emuDcdcBoostTonMaxTimeout_0P35us = _DCDC_BSTCTRL_IPKTMAXCTRL_TMAX_0P35us, /**< Ton max is 0.35us. */
   emuDcdcBoostTonMaxTimeout_0P63us = _DCDC_BSTCTRL_IPKTMAXCTRL_TMAX_0P63us, /**< Ton max is 0.63us. */
@@ -543,23 +527,16 @@ typedef enum {
   emuDcdcBoostTonMaxTimeout_1P47us = _DCDC_BSTCTRL_IPKTMAXCTRL_TMAX_1P47us, /**< Ton max is 1.47us. */
   emuDcdcBoostTonMaxTimeout_1P75us = _DCDC_BSTCTRL_IPKTMAXCTRL_TMAX_1P75us, /**< Ton max is 1.75us. */
   emuDcdcBoostTonMaxTimeout_2P03us = _DCDC_BSTCTRL_IPKTMAXCTRL_TMAX_2P03us, /**< Ton max is 2.03us. */
-#endif
 } EMU_DcdcBoostTonMaxTimeout_TypeDef;
 
 /** DCDC Boost EM23 peak current setting. */
 typedef enum {
-#if defined(_DCDC_DVDDBBCFG_MASK)
-  emuDcdcBoostEM23PeakCurrent_Load5mA = _DCDC_EM23CTRL0_IPKVAL_Load5mA, /**< Load 5mA */
-  emuDcdcBoostEM23PeakCurrent_Load10mA = _DCDC_EM23CTRL0_IPKVAL_Load10mA /**< Load 10mA */
-#else
   emuDcdcBoostEM23PeakCurrent_Load10mA = _DCDC_BSTEM23CTRL_IPKVAL_Load10mA, /**< Load 10mA */
-#endif
 } EMU_DcdcBoostEM23PeakCurrent_TypeDef;
 
 #if defined(_DCDC_CTRL_DVDDBSTPRG_MASK) || defined(_DCDC_DVDDBBCFG_MASK)
 /** DCDC Boost output voltage */
 typedef enum {
-#if defined(_DCDC_CTRL_DVDDBSTPRG_MASK)
   emuDcdcBoostOutputVoltage_1v8 = _DCDC_CTRL_DVDDBSTPRG_BOOST_1V8,    /**< Output voltage is 1.8V. */
   emuDcdcBoostOutputVoltage_1v9 = _DCDC_CTRL_DVDDBSTPRG_BOOST_1V9,    /**< Output voltage is 1.9V. */
   emuDcdcBoostOutputVoltage_2v0 = _DCDC_CTRL_DVDDBSTPRG_BOOST_2V,     /**< Output voltage is 2.0V. */
@@ -567,114 +544,17 @@ typedef enum {
   emuDcdcBoostOutputVoltage_2v2 = _DCDC_CTRL_DVDDBSTPRG_BOOST_2V2,    /**< Output voltage is 2.2V. */
   emuDcdcBoostOutputVoltage_2v3 = _DCDC_CTRL_DVDDBSTPRG_BOOST_2V3,    /**< Output voltage is 2.3V. */
   emuDcdcBoostOutputVoltage_2v4 = _DCDC_CTRL_DVDDBSTPRG_BOOST_2V4,     /**< Output voltage is 2.4V. */
-#elif defined(_DCDC_DVDDBBCFG_MASK)
-  emuDcdcBoostOutputVoltage_1v8 = 1, /**< Output voltage is 1.8V. */
-  emuDcdcBoostOutputVoltage_3v8 = 2  /**< Output voltage is 3.8V. */
-#endif
 } EMU_DcdcBoostOutputVoltage_TypeDef;
 #endif
+#endif /* defined(EMU_SERIES2_DCDC_BOOST_PRESENT) */
 
 #if defined(_DCDC_DVDDBBCFG_MASK)
-/** DCDC Boost EM01 LED peak current. */
+/** DCDC Boost output voltage */
 typedef enum {
-#if defined(_DCDC_EM01CTRL0_IPKLEDVAL_Load28mA)
-  emuDcdcBoostEM01Ipkledval_Load28mA = _DCDC_EM01CTRL0_IPKLEDVAL_Load28mA, /**< Load 28mA. */
+  emuDcdcBoostOutputVoltage_1v8 = 1, /**< Output voltage is 1.8V. */
+  emuDcdcBoostOutputVoltage_3v8 = 2  /**< Output voltage is 3.8V. */
+} EMU_DcdcLedboostOutputVoltage_TypeDef;
 #endif
-#if defined(_DCDC_EM01CTRL0_IPKLEDVAL_Load32mA)
-  emuDcdcBoostEM01Ipkledval_Load32mA = _DCDC_EM01CTRL0_IPKLEDVAL_Load32mA, /**< Load 32mA. */
-#endif
-#if defined(_DCDC_EM01CTRL0_IPKLEDVAL_Load36mA)
-  emuDcdcBoostEM01Ipkledval_Load36mA = _DCDC_EM01CTRL0_IPKLEDVAL_Load36mA, /**< Load 36mA. */
-#endif
-#if defined(_DCDC_EM01CTRL0_IPKLEDVAL_Load40mA)
-  emuDcdcBoostEM01Ipkledval_Load40mA = _DCDC_EM01CTRL0_IPKLEDVAL_Load40mA, /**< Load 40mA. */
-#endif
-#if defined(_DCDC_EM01CTRL0_IPKLEDVAL_Load44mA)
-  emuDcdcBoostEM01Ipkledval_Load44mA = _DCDC_EM01CTRL0_IPKLEDVAL_Load44mA, /**< Load 44mA. */
-#endif
-#if defined(_DCDC_EM01CTRL0_IPKLEDVAL_Load48mA)
-  emuDcdcBoostEM01Ipkledval_Load48mA = _DCDC_EM01CTRL0_IPKLEDVAL_Load48mA, /**< Load 48mA. */
-#endif
-#if defined(_DCDC_EM01CTRL0_IPKLEDVAL_Load52mA)
-  emuDcdcBoostEM01Ipkledval_Load52mA = _DCDC_EM01CTRL0_IPKLEDVAL_Load52mA, /**< Load 52mA. */
-#endif
-#if defined(_DCDC_EM01CTRL0_IPKLEDVAL_Load56mA)
-  emuDcdcBoostEM01Ipkledval_Load56mA = _DCDC_EM01CTRL0_IPKLEDVAL_Load56mA, /**< Load 56mA. */
-#endif
-#if defined(_DCDC_EM01CTRL0_IPKLEDVAL_Load60mA)
-  emuDcdcBoostEM01Ipkledval_Load60mA = _DCDC_EM01CTRL0_IPKLEDVAL_Load60mA, /**< Load 60mA. */
-#endif
-#if defined(_DCDC_EM01CTRL0_IPKLEDVAL_Load64mA)
-  emuDcdcBoostEM01Ipkledval_Load64mA = _DCDC_EM01CTRL0_IPKLEDVAL_Load64mA, /**< Load 64mA. */
-#endif
-#if defined(_DCDC_EM01CTRL0_IPKLEDVAL_Load68mA)
-  emuDcdcBoostEM01Ipkledval_Load68mA = _DCDC_EM01CTRL0_IPKLEDVAL_Load68mA, /**< Load 68mA. */
-#endif
-#if defined(_DCDC_EM01CTRL0_IPKLEDVAL_Load72mA)
-  emuDcdcBoostEM01Ipkledval_Load72mA = _DCDC_EM01CTRL0_IPKLEDVAL_Load72mA, /**< Load 72mA. */
-#endif
-#if defined(_DCDC_EM01CTRL0_IPKLEDVAL_Load76mA)
-  emuDcdcBoostEM01Ipkledval_Load76mA = _DCDC_EM01CTRL0_IPKLEDVAL_Load76mA, /**< Load 76mA. */
-#endif
-#if defined(_DCDC_EM01CTRL0_IPKLEDVAL_Load80mA)
-  emuDcdcBoostEM01Ipkledval_Load80mA = _DCDC_EM01CTRL0_IPKLEDVAL_Load80mA, /**< Load 80mA. */
-#endif
-} EMU_DcdcBoostEM01Ipkledval_TypeDef;
-
-/** DCDC Boost EM23 LED peak current. */
-typedef enum {
-#if defined(_DCDC_EM23CTRL0_IPKLEDVAL_Load28mA)
-  emuDcdcBoostEM23Ipkledval_Load28mA = _DCDC_EM23CTRL0_IPKLEDVAL_Load28mA, /**< Load 28mA. */
-#endif
-#if defined(_DCDC_EM23CTRL0_IPKLEDVAL_Load32mA)
-  emuDcdcBoostEM23Ipkledval_Load32mA = _DCDC_EM23CTRL0_IPKLEDVAL_Load32mA, /**< Load 32mA. */
-#endif
-#if defined(_DCDC_EM23CTRL0_IPKLEDVAL_Load36mA)
-  emuDcdcBoostEM23Ipkledval_Load36mA = _DCDC_EM23CTRL0_IPKLEDVAL_Load36mA, /**< Load 36mA. */
-#endif
-#if defined(_DCDC_EM23CTRL0_IPKLEDVAL_Load40mA)
-  emuDcdcBoostEM23Ipkledval_Load40mA = _DCDC_EM23CTRL0_IPKLEDVAL_Load40mA, /**< Load 40mA. */
-#endif
-#if defined(_DCDC_EM23CTRL0_IPKLEDVAL_Load44mA)
-  emuDcdcBoostEM23Ipkledval_Load44mA = _DCDC_EM23CTRL0_IPKLEDVAL_Load44mA, /**< Load 44mA. */
-#endif
-#if defined(_DCDC_EM23CTRL0_IPKLEDVAL_Load48mA)
-  emuDcdcBoostEM23Ipkledval_Load48mA = _DCDC_EM23CTRL0_IPKLEDVAL_Load48mA, /**< Load 48mA. */
-#endif
-#if defined(_DCDC_EM23CTRL0_IPKLEDVAL_Load52mA)
-  emuDcdcBoostEM23Ipkledval_Load52mA = _DCDC_EM23CTRL0_IPKLEDVAL_Load52mA, /**< Load 52mA. */
-#endif
-#if defined(_DCDC_EM23CTRL0_IPKLEDVAL_Load56mA)
-  emuDcdcBoostEM23Ipkledval_Load56mA = _DCDC_EM23CTRL0_IPKLEDVAL_Load56mA, /**< Load 56mA. */
-#endif
-#if defined(_DCDC_EM23CTRL0_IPKLEDVAL_Load60mA)
-  emuDcdcBoostEM23Ipkledval_Load60mA = _DCDC_EM23CTRL0_IPKLEDVAL_Load60mA, /**< Load 60mA. */
-#endif
-#if defined(_DCDC_EM23CTRL0_IPKLEDVAL_Load64mA)
-  emuDcdcBoostEM23Ipkledval_Load64mA = _DCDC_EM23CTRL0_IPKLEDVAL_Load64mA, /**< Load 64mA. */
-#endif
-#if defined(_DCDC_EM23CTRL0_IPKLEDVAL_Load68mA)
-  emuDcdcBoostEM23Ipkledval_Load68mA = _DCDC_EM23CTRL0_IPKLEDVAL_Load68mA, /**< Load 68mA. */
-#endif
-#if defined(_DCDC_EM23CTRL0_IPKLEDVAL_Load72mA)
-  emuDcdcBoostEM23Ipkledval_Load72mA = _DCDC_EM23CTRL0_IPKLEDVAL_Load72mA, /**< Load 72mA. */
-#endif
-#if defined(_DCDC_EM23CTRL0_IPKLEDVAL_Load76mA)
-  emuDcdcBoostEM23Ipkledval_Load76mA = _DCDC_EM23CTRL0_IPKLEDVAL_Load76mA, /**< Load 76mA. */
-#endif
-#if defined(_DCDC_EM23CTRL0_IPKLEDVAL_Load80mA)
-  emuDcdcBoostEM23Ipkledval_Load80mA = _DCDC_EM23CTRL0_IPKLEDVAL_Load80mA, /**< Load 80mA. */
-#endif
-} EMU_DcdcBoostEM23Ipkledval_TypeDef;
-
-/** Default LEDVDD ramp parameters. */
-#define emuDcdcBoostLedvddRampStepSize_Default        ((uint8_t)_DCDC_LEDVDDRAMPCFG_LEDVDDVREGSTEPSIZE_DEFAULT)
-#define emuDcdcBoostLedvddRampTimeoutCntld_Default    ((uint8_t)_DCDC_LEDVDDRAMPCFG_LEDVDDTOCNTLD_DEFAULT)
-#define emuDcdcBoostLedvddRampStepUpWait_Default      ((uint8_t)_DCDC_LEDVDDRAMPCFG_LEDVDDSTEPUPWAIT_DEFAULT)
-
-#endif
-
-#endif /* defined(EMU_SERIES2_DCDC_BOOST_PRESENT) */
 
 #if defined(_DCDC_DOCTRL_MASK)
 /** DCDC Dual Output regulation type. */
@@ -705,15 +585,15 @@ typedef enum {
 
 /** DCDC VRL regulator-off delay before applying load. */
 typedef enum {
-  emuDcdcVrlRegOffDelay_0us    = _DCDC_VRLCFG_VRLCNTLOAD_regoff0us,    /**< 0 us regulator-off delay. */
-  emuDcdcVrlRegOffDelay_2p5us  = _DCDC_VRLCFG_VRLCNTLOAD_regoff2p5us,   /**< 2.5 us regulator-off delay. */
-  emuDcdcVrlRegOffDelay_5us    = _DCDC_VRLCFG_VRLCNTLOAD_regoff5us,     /**< 5 us regulator-off delay. */
-  emuDcdcVrlRegOffDelay_7p5us  = _DCDC_VRLCFG_VRLCNTLOAD_regoff7p5us,   /**< 7.5 us regulator-off delay. */
-  emuDcdcVrlRegOffDelay_10us   = _DCDC_VRLCFG_VRLCNTLOAD_regoff10us_default, /**< 10 us regulator-off delay. */
-  emuDcdcVrlRegOffDelay_12p5us = _DCDC_VRLCFG_VRLCNTLOAD_regoff12p5us,  /**< 12.5 us regulator-off delay. */
-  emuDcdcVrlRegOffDelay_15us   = _DCDC_VRLCFG_VRLCNTLOAD_regoff15us,    /**< 15 us regulator-off delay. */
-  emuDcdcVrlRegOffDelay_17p5us = _DCDC_VRLCFG_VRLCNTLOAD_regoff17p5us,  /**< 17.5 us regulator-off delay. */
-  emuDcdcVrlRegOffDelay_20us   = _DCDC_VRLCFG_VRLCNTLOAD_regoff20us     /**< 20 us regulator-off delay. */
+  emuDcdcVrlRegOffDelay_0us    = _DCDC_VRLCFG_VRLCNTLOAD_delay_0us,    /**< 0 us regulator-off delay. */
+  emuDcdcVrlRegOffDelay_2p5us  = _DCDC_VRLCFG_VRLCNTLOAD_delay_2p5us,  /**< 2.5 us regulator-off delay. */
+  emuDcdcVrlRegOffDelay_5us    = _DCDC_VRLCFG_VRLCNTLOAD_delay_5us,    /**< 5 us regulator-off delay. */
+  emuDcdcVrlRegOffDelay_7p5us  = _DCDC_VRLCFG_VRLCNTLOAD_delay_7p5us,  /**< 7.5 us regulator-off delay. */
+  emuDcdcVrlRegOffDelay_10us   = _DCDC_VRLCFG_VRLCNTLOAD_delay_10us,   /**< 10 us regulator-off delay. */
+  emuDcdcVrlRegOffDelay_12p5us = _DCDC_VRLCFG_VRLCNTLOAD_delay_12p5us, /**< 12.5 us regulator-off delay. */
+  emuDcdcVrlRegOffDelay_15us   = _DCDC_VRLCFG_VRLCNTLOAD_delay_15us,   /**< 15 us regulator-off delay. */
+  emuDcdcVrlRegOffDelay_17p5us = _DCDC_VRLCFG_VRLCNTLOAD_delay_17p5us, /**< 17.5 us regulator-off delay. */
+  emuDcdcVrlRegOffDelay_20us   = _DCDC_VRLCFG_VRLCNTLOAD_delay_20us    /**< 20 us regulator-off delay. */
 } EMU_DcdcVrlRegOffDelay_TypeDef;
 
 /** DCDC VRL initialization structure. */
@@ -1126,14 +1006,6 @@ typedef struct {
 #if defined(_DCDC_CTRL_DVDDBSTPRG_MASK)
   EMU_DcdcBoostOutputVoltage_TypeDef    outputVoltage;          /**< DCDC Boost output voltage.                     */
 #endif
-#if defined(_DCDC_DVDDBBCFG_MASK)
-  EMU_VreginCmpThreshold_TypeDef        cmpThreshold;           /**< VREGIN comparator threshold.                   */
-  EMU_DcdcBoostEM01Ipkledval_TypeDef    ledPeakCurrentEM01;     /**< EM0/1 LED peak current (IPKLEDVAL).            */
-  EMU_DcdcBoostEM23Ipkledval_TypeDef    ledPeakCurrentEM23;     /**< EM2/3 LED peak current (IPKLEDVAL).            */
-  uint8_t                               ledvddRampStepSize;     /**< LEDVDD ramp regulator step size.               */
-  uint8_t                               ledvddRampTimeoutCntld; /**< LEDVDD ramp timeout counter load.              */
-  uint8_t                               ledvddRampStepUpWait;   /**< LEDVDD ramp step-up wait.                      */
-#endif
 } EMU_DCDCBoostInit_TypeDef;
 
 /** Default DCDC Boost initialization. */
@@ -1163,23 +1035,7 @@ typedef struct {
   }
 #endif
 #else
-#if defined(_DCDC_DVDDBBCFG_MASK)
-#define EMU_DCDCBOOSTINIT_DEFAULT                                                              \
-  {                                                                                            \
-    emuDcdcBoostTonMaxTimeout_Default,         /**< Ton max default. */                        \
-    true,                                      /**< disable DCDC boost mode with BOOST_EN=0 */ \
-    emuDcdcBoostDriveSpeed_Default,            /**< Default efficiency in EM0/1. */            \
-    emuDcdcBoostDriveSpeed_Default,            /**< Default efficiency in EM2/3. */            \
-    emuDcdcBoostEM01PeakCurrent_Load60mA,      /**< Default peak current in EM0/1. */          \
-    emuDcdcBoostEM23PeakCurrent_Load5mA,       /**< Default peak current in EM2/3. */          \
-    emuVreginCmpThreshold_2v3,                 /**< 2.3V VREGIN comparator threshold. */       \
-    emuDcdcBoostEM01Ipkledval_Load60mA,        /**< EM0/1 LED peak current. */                 \
-    emuDcdcBoostEM23Ipkledval_Load60mA,        /**< EM2/3 LED peak current. */                 \
-    emuDcdcBoostLedvddRampStepSize_Default,     /**< LEDVDD ramp regulator step size. */       \
-    emuDcdcBoostLedvddRampTimeoutCntld_Default, /**< LEDVDD ramp timeout counter load. */      \
-    emuDcdcBoostLedvddRampStepUpWait_Default    /**< LEDVDD ramp step-up wait. */              \
-  }
-#else
+#if !defined(_DCDC_DVDDBBCFG_MASK)
 #define EMU_DCDCBOOSTINIT_DEFAULT                                                         \
   {                                                                                       \
     emuDcdcBoostTonMaxTimeout_1P19us,     /**< Ton max is 1.19us. */                      \
@@ -1227,6 +1083,7 @@ typedef struct {
 #elif defined(_SILICON_LABS_32B_SERIES_2_CONFIG_3) \
   || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_4)  \
   || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_5)  \
+  || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_10) \
   || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_6)  \
   || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_7)  \
   || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_8)  \
@@ -1506,9 +1363,9 @@ void EMU_BoostExternalShutdownEnable(bool enable);
 #if defined(_DCDC_CTRL_DVDDBSTPRG_MASK)
 void EMU_DCDCBoostOutputVoltageSet(const EMU_DcdcBoostOutputVoltage_TypeDef boostOutputVoltage);
 #endif
-#if defined(_DCDC_DVDDBBCFG_MASK)
-void EMU_DCDCBoostOutputVoltageSet(const EMU_DcdcBoostOutputVoltage_TypeDef boostVoltage);
 #endif
+#if defined(_DCDC_DVDDBBCFG_MASK)
+void EMU_DCDCLedboostOutputVoltageSet(const EMU_DcdcLedboostOutputVoltage_TypeDef boostVoltage);
 #endif
 
 #if defined(EMU_SERIES1_DCDC_BUCK_PRESENT) \

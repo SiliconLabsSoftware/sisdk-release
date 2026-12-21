@@ -27,13 +27,17 @@ template_contribution:
 - name: psa_crypto_builtin_config
   value: "MBEDTLS_PSA_BUILTIN_ALG_CHACHA20_POLY1305 1"
   condition: [mbedtls_chachapoly]
+- name: psa_crypto_builtin_config
+  value: "MBEDTLS_PSA_BUILTIN_AEAD 1"
+  condition: [mbedtls_chachapoly]
 - name: psa_crypto_config
   value: PSA_WANT_KEY_TYPE_CHACHA20 1
 - name: psa_crypto_builtin_config
   value: "MBEDTLS_PSA_BUILTIN_KEY_TYPE_CHACHA20 1"
   condition: [mbedtls_chachapoly]
 documentation:
-  url: https://armmbed.github.io/mbed-crypto/html/api/ops/aead.html#c.PSA_ALG_CHACHA20_POLY1305
+  # PSA_WANT_ALG_CHACHA20_POLY1305
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.PSA_WANT_ALG_CHACHA20_POLY1305
 metadata:
   sbom:
     reference: mbedtls_sbom

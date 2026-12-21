@@ -6,12 +6,12 @@ This example implements the Health Thermometer service. It enables a peer device
 
 ## Getting Started
 
-To get started with Silicon Labs Bluetooth and Simplicity Studio, see [QSG169: Bluetooth SDK v3.x Quick Start Guide](https://www.silabs.com/documents/public/quick-start-guides/qsg169-bluetooth-sdk-v3x-quick-start-guide.pdf).
+To get started with Silicon Labs Bluetooth and Simplicity Studio, see [Developing with Silicon Labs Bluetooth Low Energy (LE)](https://docs.silabs.com/bluetooth/latest/) and [Simplicity Studio 6 Overview](https://docs.silabs.com/ssv6ug/latest/ssv6ug-overview/).
 
-This example implements the predefined [Thermometer Service](https://www.bluetooth.com/xml-viewer/?src=https://www.bluetooth.com/wp-content/uploads/Sitecore-Media-Library/Gatt/Xml/Services/org.bluetooth.service.health_thermometer.xml). To run this example, you will need:
+This example implements the predefined [Thermometer Service](https://www.bluetooth.com/specifications/specs/health-thermometer-service-1-0/). To run this example, you will need:
 
 - A mainboard with Bluetooth Low Energy-compatible [radio board](https://www.silabs.com/wireless/bluetooth).
-- An *[iOS](https://itunes.apple.com/us/app/silicon-labs-blue-gecko-wstk/id1030932759?mt=8)* or *[Android](https://play.google.com/store/apps/details?id=com.siliconlabs.bledemo)* smartphone with Simplicity Connect app installed.
+- An *[iOS](https://apps.apple.com/us/app/simplicity-connect/id1030932759)* or *[Android](https://play.google.com/store/apps/details?id=com.siliconlabs.bledemo)* smartphone with Simplicity Connect app installed.
 
 The following picture shows the system view of how it works.
 
@@ -45,6 +45,16 @@ Alternatively, you can follow the steps below instead of steps 3-5 to use the He
 ![Alternative 2](image/readme_img8.png)
 ![Alternative 3](image/readme_img9.png)
 
+## PHY Configuration
+
+The example advertises and opens connections on the PHY selected in `config/app_config.h` (`BLE_THERMOMETER_PHY`). The default is **`sl_bt_gap_phy_1m`** with legacy advertising.
+
+| `BLE_THERMOMETER_PHY` | Advertising | Connection |
+|-----------------------|-------------|------------|
+| `sl_bt_gap_phy_1m` | Legacy | 1M |
+| `sl_bt_gap_phy_2m` | Extended (1M primary, 2M secondary) | 2M |
+| `sl_bt_gap_phy_coded` | Extended (Coded primary and secondary) | Coded |
+
 ## Device Firmware Update
 
 This example project does not include Device Firmware Update (DFU) functionality by default, but it can be added easily.
@@ -63,7 +73,7 @@ To add DFU to an existing project:
 - Rebuild the project.
 - Flash a compatible bootloader to the device.
 
-For more information on bootloaders, see [UG103.6: Bootloader Fundamentals](https://www.silabs.com/documents/public/user-guides/ug103-06-fundamentals-bootloading.pdf) and [UG489: Silicon Labs Gecko Bootloader User's Guide for GSDK 4.0 and Higher](https://www.silabs.com/documents/public/user-guides/ug489-gecko-bootloader-user-guide-gsdk-4.pdf).
+For more information on bootloaders, see [Bootloader Fundamentals](https://docs.silabs.com/mcu-bootloader/latest/bootloader-fundamentals/) and [Silicon Labs Gecko Bootloader User's Guide](https://docs.silabs.com/mcu-bootloader/latest/bootloader-user-guide-gsdk-4/).
 
 ## Troubleshooting
 
@@ -73,20 +83,17 @@ Before programming the radio board mounted on the mainboard, make sure the power
 
 ![Radio board power supply switch](image/readme_img0.png)
 
-
 ## Resources
 
-[Bluetooth Documentation](https://docs.silabs.com/bluetooth/latest/)
+[Bluetooth SIG thermometer profile specification](https://www.bluetooth.com/specifications/specs/health-thermometer-profile-1-0/)
 
-[UG103.14: Bluetooth LE Fundamentals](https://www.silabs.com/documents/public/user-guides/ug103-14-fundamentals-ble.pdf)
+[Developing with Silicon Labs Bluetooth Low Energy (LE)](https://docs.silabs.com/bluetooth/latest/)
 
-[QSG169: Bluetooth SDK v3.x Quick Start Guide](https://www.silabs.com/documents/public/quick-start-guides/qsg169-bluetooth-sdk-v3x-quick-start-guide.pdf)
+[Bluetooth Developer Journey](https://www.silabs.com/wireless/bluetooth/bluetooth-developer-journey/)
 
-[UG434: Silicon Labs Bluetooth ® C Application Developer's Guide for SDK v3.x](https://www.silabs.com/documents/public/user-guides/ug434-bluetooth-c-soc-dev-guide-sdk-v3x.pdf)
+For Simplicity Studio 6 development, check the [Simplicity Studio 6 Overview](https://docs.silabs.com/ssv6ug/latest/ssv6ug-overview/) and the [Simplicity Studio Extension for VS Code](https://docs.silabs.com/ss-vscode/latest/ss-vscode-start/).
 
-[Bluetooth Training](https://www.silabs.com/support/training/bluetooth)
-
-[Bluetooth SIG thermometer profile specification](https://www.bluetooth.org/docman/handlers/downloaddoc.ashx?doc_id=238687&_ga=2.28821308.120082263.1538382903-201228904.1529395147)
+To learn the Bluetooth technology basics, see [Bluetooth LE Fundamentals](https://docs.silabs.com/bluetooth/latest/bluetooth-le-fundamentals/).
 
 ## Report Bugs & Get Support
 

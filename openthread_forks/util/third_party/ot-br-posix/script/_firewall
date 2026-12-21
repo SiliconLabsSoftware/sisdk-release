@@ -1,0 +1,194 @@
+#!/bin/bash
+#
+#  Copyright (c) 2021, The OpenThread Authors.
+#  All rights reserved.
+#
+#  Redistribution and use in source and binary forms, with or without
+#  modification, are permitted provided that the following conditions are met:
+#  1. Redistributions of source code must retain the above copyright
+#     notice, this list of conditions and the following disclaimer.
+#  2. Redistributions in binary form must reproduce the above copyright
+#     notice, this list of conditions and the following disclaimer in the
+#     documentation and/or other materials provided with the distribution.
+#  3. Neither the name of the copyright holder nor the
+#     names of its contributors may be used to endorse or promote products
+#     derived from this software without specific prior written permission.
+#
+#  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+#  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+#  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+#  ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+#  LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+#  CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+#  SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+#  INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+#  CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+#  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+#  POSSIBILITY OF SUCH DAMAGE.
+#
+
+FIREWALL_SERVICE=/etc/init.d/otbr-firewall
+
+if have modprobe; then
+    sudo modprobe ip6table_filter || true
+fi
+
+FIREWALL="${FIREWALL:-1}"
+
+# When otbr-agent is built with the opt-in in-process nftables firewall
+# backend (-DOTBR_NFTABLES=ON), it owns the OTBR ingress filter, so the
+# legacy ipset/ip6tables service must not be installed alongside it. The
+# build records which backend it chose in a marker file; an explicit
+# OTBR_NFTABLES in the environment overrides it.
+OTBR_NFTABLES_MARKER="/usr/share/otbr/nftables-backend"
+if [ -z "${OTBR_NFTABLES:-}" ]; then
+    # The marker carries the value the build decided, not just its presence:
+    # installing does not uninstall, so a file that could only say "on" would
+    # outlive a rebuild with the option turned back off. Anything missing or
+    # unrecognised means the legacy path, which over-filters rather than
+    # leaving the router with no ingress filter at all.
+    OTBR_NFTABLES=0
+    if [ -r "${OTBR_NFTABLES_MARKER}" ] && grep -qx '1' "${OTBR_NFTABLES_MARKER}"; then
+        OTBR_NFTABLES=1
+    fi
+fi
+
+# The in-process pf backend (-DOTBR_PF=ON, macOS) installs its rules into the
+# pf anchor "otbr" itself, and pf only evaluates an anchor the main ruleset
+# (/etc/pf.conf) references. Installing on macOS therefore means adding that
+# reference; there is no legacy firewall service there. The lines are tagged
+# so uninstall can find them again. pf wants translation rules before filter
+# rules, so the nat-anchor goes next to the system's own nat-anchor and only
+# the filter anchor is appended. The nat-anchor carries the NAT44 masquerade,
+# which the agent only installs with NAT64, so it is added only then. Whether
+# the agent has the backend is OTBR_PF: the environment, else the platform's
+# default file (macOS turns it on), the same decision script/_otbr builds with.
+PF_CONF=/etc/pf.conf
+PF_ANCHOR_TAG="# otbr-agent (managed by script/_firewall)"
+
+# Replaces the main ruleset with the rewritten copy at "${PF_CONF}.otbr",
+# but only once pfctl has parsed it: a broken /etc/pf.conf would otherwise
+# be left in place.
+firewall_replace_pf_conf()
+{
+    # An empty file parses, so check for content first: a failed rewrite must
+    # not become an empty main ruleset.
+    [ -s "${PF_CONF}.otbr" ] || die 'Rewritten pf.conf is empty; leaving the original in place!'
+    sudo pfctl -n -f "${PF_CONF}.otbr" || die 'Rewritten pf.conf does not parse; leaving the original in place!'
+    sudo mv "${PF_CONF}.otbr" "${PF_CONF}"
+    sudo pfctl -f "${PF_CONF}" || die 'Failed to reload pf.conf!'
+}
+
+firewall_uninstall_macos()
+{
+    if grep -qF "${PF_ANCHOR_TAG}" "${PF_CONF}" 2>/dev/null; then
+        # awk matches the tag literally; it contains characters sed would
+        # read as a delimiter or metacharacters.
+        sudo awk -v tag="${PF_ANCHOR_TAG}" 'index($0, tag) { next } { print }' "${PF_CONF}" \
+            | sudo tee "${PF_CONF}.otbr" >/dev/null
+        sudo pfctl -a otbr -F all 2>/dev/null || true
+        firewall_replace_pf_conf
+    fi
+}
+
+firewall_install_macos()
+{
+    # The same decision the build makes in script/_otbr: environment, then the platform's
+    # default file.
+    if ! with OTBR_PF; then
+        echo "OTBR_PF=0: otbr-agent was built without the pf backend; no firewall to install on macOS."
+        return 0
+    fi
+
+    # Idempotent: earlier tagged lines are dropped before the new ones go in,
+    # so re-running setup never duplicates them. This deliberately does not
+    # go through firewall_uninstall_macos, which flushes the anchor: a running
+    # agent would lose its live rules until restarted.
+    sudo awk -v tag="${PF_ANCHOR_TAG}" -v nat64="$(with NAT64 && echo 1 || echo 0)" '
+        index($0, tag) { next }
+        { print }
+        /^nat-anchor / && nat64 && !done { print "nat-anchor \"otbr\" " tag; done = 1 }
+        END { if (nat64 && !done) print "nat-anchor \"otbr\" " tag; print "anchor \"otbr\" " tag }
+    ' "${PF_CONF}" | sudo tee "${PF_CONF}.otbr" >/dev/null
+    firewall_replace_pf_conf
+}
+
+firewall_uninstall()
+{
+    with FIREWALL || return 0
+
+    if is_macos; then
+        firewall_uninstall_macos
+        return 0
+    fi
+
+    firewall_stop
+    if have systemctl; then
+        sudo systemctl disable otbr-firewall || true
+    fi
+    # systemctl disable doesn't remove sym-links
+    if have update-rc.d; then
+        sudo update-rc.d otbr-firewall remove || true
+    fi
+    test ! -f $FIREWALL_SERVICE || sudo rm $FIREWALL_SERVICE
+}
+
+firewall_install()
+{
+    with FIREWALL || return 0
+
+    if is_macos; then
+        firewall_install_macos
+        return 0
+    fi
+
+    if [ "${OTBR_NFTABLES}" = "1" ]; then
+        echo "OTBR_NFTABLES=1: OTBR ingress filter is managed in-process (nftables); skipping legacy firewall service."
+        return 0
+    fi
+
+    sudo cp script/otbr-firewall $FIREWALL_SERVICE
+    sudo chmod a+x $FIREWALL_SERVICE
+    if have systemctl; then
+        sudo systemctl enable otbr-firewall || die 'Failed to enable firewall service!'
+        sudo systemctl start otbr-firewall || die 'Failed to start firewall service!'
+    fi
+}
+
+firewall_start()
+{
+    # On macOS the agent installs the firewall itself; nothing to start.
+    if is_macos; then
+        return 0
+    fi
+
+    # Same gate as the install: with the in-process backend there is no
+    # otbr-firewall service to start, and starting the legacy one would put
+    # its chain alongside the agent's.
+    if [ "${OTBR_NFTABLES}" = "1" ]; then
+        return 0
+    fi
+
+    with FIREWALL || return 0
+
+    if with DOCKER; then
+        service otbr-firewall start || die 'Failed to start firewall service'
+    elif have systemctl; then
+        sudo systemctl start otbr-firewall || die 'Failed to start firewall service'
+    fi
+}
+
+firewall_stop()
+{
+    with FIREWALL || return 0
+
+    if is_macos; then
+        return 0
+    fi
+
+    if with DOCKER; then
+        service otbr-firewall stop || true
+    elif have systemctl; then
+        sudo systemctl stop otbr-firewall || true
+    fi
+}

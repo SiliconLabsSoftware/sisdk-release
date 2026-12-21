@@ -14,5 +14,10 @@ metadata:
 root_path: platform_core/platform/service/memory_manager
 source:
 - path: hal/sli_memory_manager_retention_control_hal_none.c
+requires:
+- name: log_none
 provides:
 - name: memory_manager_retention_control_hal_none
+template_contribution:
+- name: component_catalog
+  value: bank_retention_control_stubbed

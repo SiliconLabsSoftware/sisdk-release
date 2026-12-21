@@ -5,19 +5,33 @@ description: >
   adds the necessary functionality and APIs for LFN, enabling low-power
   operation. The application is responsible for configuring <power_manager>
   and the peripherals appropriately for low energy mode operation.
-  For evaluation purposes only.
 package: "wisun"
 category: "Wi-SUN|Stack"
-quality: "evaluation"
+quality: "production"
 root_path: "wisun/./stack"
 
 requires:
 - name: "device_supports_wisun"
 - name: "wisun_stack"
 - name: "wisun_dc_client_implementation"
+- name: "wisun_dc_server_implementation"
+- name: "wisun_lxpm_implementation"
+- name: "wisun_rate_algorithm_implementation"
+- name: "wisun_lfn_parent_implementation"
+- name: "wisun_ffn_unicast_idle_schedule_implementation"
 
 recommends:
 - id: wisun_dc_client_stubs
+  vendor: silabs
+- id: wisun_dc_server_stubs
+  vendor: silabs
+- id: wisun_lxpm_stubs
+  vendor: silabs
+- id: wisun_rate_algorithm_implementation
+  vendor: silabs
+- id: wisun_no_lfn_parent
+  vendor: silabs
+- id: wisun_ffn_unicast_idle_schedule_stubs
 
   vendor: silabs
 provides:
@@ -32,7 +46,7 @@ define:
 
 documentation:
   docset: wisun
-  document: wisun-stack-api/sl-wisun-lfn-api
+  document: wisun-stack-api
 
 template_contribution:
 - name: component_catalog

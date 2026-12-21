@@ -28,6 +28,9 @@ template_contribution:
 
 - name: psa_crypto_builtin_config
   value: "MBEDTLS_PSA_BUILTIN_ALG_PBKDF2_HMAC 1"
+documentation:
+  # PSA_WANT_ALG_PBKDF2_HMAC
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.PSA_WANT_ALG_PBKDF2_HMAC
 metadata:
   sbom:
     reference: mbedtls_sbom

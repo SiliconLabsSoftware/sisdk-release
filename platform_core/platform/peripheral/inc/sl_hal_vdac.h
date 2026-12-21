@@ -40,7 +40,7 @@
 extern "C" {
 #endif
 
-#include "sl_assert.h"
+#include "sl_log_helper.h"
 #include <stdbool.h>
 
 /***************************************************************************//**
@@ -113,7 +113,7 @@ SL_ENUM(sl_hal_vdac_trigger_mode_t) {
   SL_HAL_VDAC_TRIGGER_MODE_NONE           = _VDAC_CH0CFG_TRIGMODE_NONE,           ///< No conversion trigger source selected.
   SL_HAL_VDAC_TRIGGER_MODE_SW             = _VDAC_CH0CFG_TRIGMODE_SW,             ///< Channel is triggered by CHnDATA or COMBDATA write.
   SL_HAL_VDAC_TRIGGER_MODE_SYNC_PRS       = _VDAC_CH0CFG_TRIGMODE_SYNCPRS,        ///< Channel is triggered by Sync PRS input.
-#if defined(LESENSE_PRESENT)
+#if defined(_VDAC_CH0CFG_TRIGMODE_LESENSE)
   SL_HAL_VDAC_TRIGGER_MODE_LESENSE        = _VDAC_CH0CFG_TRIGMODE_LESENSE,        ///< Channel is triggered by LESENSE.
 #endif
   SL_HAL_VDAC_TRIGGER_MODE_INTERNAL_TIMER = _VDAC_CH0CFG_TRIGMODE_INTERNALTIMER,  ///< Channel is triggered by Internal Timer.
@@ -177,6 +177,12 @@ typedef struct {
   bool                            aux_out_enable;           ///< Alternative output enable.
   bool                            main_out_enable;          ///< Main output enable.
   uint32_t                        hold_out_time;            ///< Channel output hold time.
+#if defined(VDAC_CH0CFG_ENBWBOOST)
+  bool                            bw_boost_enable;          ///< Boost DAC channel bandwidth.
+#endif
+#if defined(VDAC_CH0CFG_ENDRIVEBOOST)
+  bool                            drive_boost_enable;       ///< Boost DAC channel driving capability.
+#endif
 } sl_hal_vdac_init_channel_t;
 
 /// Default configuration for VDAC initialization structure.
@@ -258,6 +264,26 @@ typedef struct {
 #endif
 
 /// Default configuration for VDAC channel initialization structure.
+#if defined(VDAC_CH0CFG_ENBWBOOST) && defined(VDAC_CH0CFG_ENDRIVEBOOST)
+#define SL_HAL_VDAC_CHANNEL_INIT_DEFAULT                                                        \
+  {                                                                                             \
+    false,                             /* Turn off between sample off conversions. */           \
+    true,                              /* Enable High cap mode. */                              \
+    0,                                 /* FIFO data low watermark at 0. */                      \
+    SL_HAL_VDAC_REFRESH_NONE,          /* Channel refresh source. */                            \
+    SL_HAL_VDAC_TRIGGER_MODE_SW,       /* Conversion triggered by CH0DATA or COMBDATA write. */ \
+    SL_HAL_VDAC_POWER_MODE_HIGH_POWER, /* High power mode enabled. */                           \
+    false,                             /* Continuous conversion mode. */                        \
+    0,                                 /* ABUS pin selected. */                                 \
+    SL_HAL_VDAC_PORT_NONE,             /* No Analog bus port selected. */                       \
+    false,                             /* Output not shorted. */                                \
+    false,                             /* Alternative output disabled. */                       \
+    true,                              /* Main output enabled. */                               \
+    0,                                 /* Hold out time. Previously called settle time. */      \
+    false,                             /* Bandwidth boost disabled. */                          \
+    false,                             /* Drive boost disabled. */                              \
+  }
+#else
 #define SL_HAL_VDAC_CHANNEL_INIT_DEFAULT                                                        \
   {                                                                                             \
     false,                             /* Turn off between sample off conversions. */           \
@@ -274,6 +300,7 @@ typedef struct {
     true,                              /* Main output enabled. */                               \
     0,                                 /* Hold out time. Previously called settle time. */      \
   }
+#endif
 
 /*******************************************************************************
  *****************************   PROTOTYPES   **********************************
@@ -422,7 +449,7 @@ void sl_hal_vdac_reset(VDAC_TypeDef *vdac);
 __INLINE void sl_hal_vdac_wait_sync(VDAC_TypeDef *vdac)
 {
   // Verifies that the VDAC reference is valid.
-  EFM_ASSERT(SL_HAL_VDAC_REF_VALID(vdac));
+  SL_LOG_DEBUG_ASSERT(SL_HAL_VDAC_REF_VALID(vdac));
 
   while (vdac->STATUS & VDAC_STATUS_SYNCBUSY) {
     // Wait for synchronization to finish.
@@ -439,7 +466,7 @@ __INLINE void sl_hal_vdac_wait_sync(VDAC_TypeDef *vdac)
 __INLINE void sl_hal_vdac_wait_ready(VDAC_TypeDef *vdac)
 {
   // Verifies that the VDAC reference is valid.
-  EFM_ASSERT(SL_HAL_VDAC_REF_VALID(vdac));
+  SL_LOG_DEBUG_ASSERT(SL_HAL_VDAC_REF_VALID(vdac));
 
   while (vdac->EN & _VDAC_EN_DISABLING_MASK) {
     // Wait for the VDAC to be completely disabled.
@@ -456,7 +483,7 @@ __INLINE void sl_hal_vdac_wait_ready(VDAC_TypeDef *vdac)
 __INLINE void sl_hal_vdac_enable(VDAC_TypeDef *vdac)
 {
   // Verifies that the VDAC reference is valid.
-  EFM_ASSERT(SL_HAL_VDAC_REF_VALID(vdac));
+  SL_LOG_DEBUG_ASSERT(SL_HAL_VDAC_REF_VALID(vdac));
 
   if (vdac->EN & VDAC_EN_EN) {
     // If the VDAC is already enabled, return.
@@ -476,7 +503,7 @@ __INLINE void sl_hal_vdac_enable(VDAC_TypeDef *vdac)
 __INLINE void sl_hal_vdac_disable(VDAC_TypeDef *vdac)
 {
   // Verifies that the VDAC reference is valid.
-  EFM_ASSERT(SL_HAL_VDAC_REF_VALID(vdac));
+  SL_LOG_DEBUG_ASSERT(SL_HAL_VDAC_REF_VALID(vdac));
 
   sl_hal_vdac_wait_sync(vdac);
   vdac->EN_CLR = VDAC_EN_EN;
@@ -503,7 +530,7 @@ __INLINE void sl_hal_vdac_enable_interrupts(VDAC_TypeDef *vdac,
                                             uint32_t flags)
 {
   // Verifies that the VDAC reference is valid.
-  EFM_ASSERT(SL_HAL_VDAC_REF_VALID(vdac));
+  SL_LOG_DEBUG_ASSERT(SL_HAL_VDAC_REF_VALID(vdac));
 
   vdac->IEN_SET = flags;
 }
@@ -524,7 +551,7 @@ __INLINE void sl_hal_vdac_disable_interrupts(VDAC_TypeDef *vdac,
                                              uint32_t flags)
 {
   // Verifies that the VDAC reference is valid.
-  EFM_ASSERT(SL_HAL_VDAC_REF_VALID(vdac));
+  SL_LOG_DEBUG_ASSERT(SL_HAL_VDAC_REF_VALID(vdac));
 
   vdac->IEN_CLR = flags;
 }
@@ -545,7 +572,7 @@ __INLINE void sl_hal_vdac_set_interrupts(VDAC_TypeDef *vdac,
                                          uint32_t flags)
 {
   // Verifies that the VDAC reference is valid.
-  EFM_ASSERT(SL_HAL_VDAC_REF_VALID(vdac));
+  SL_LOG_DEBUG_ASSERT(SL_HAL_VDAC_REF_VALID(vdac));
 
   vdac->IF_SET = flags;
 }
@@ -566,7 +593,7 @@ __INLINE void sl_hal_vdac_clear_interrupts(VDAC_TypeDef *vdac,
                                            uint32_t flags)
 {
   // Verifies that the VDAC reference is valid.
-  EFM_ASSERT(SL_HAL_VDAC_REF_VALID(vdac));
+  SL_LOG_DEBUG_ASSERT(SL_HAL_VDAC_REF_VALID(vdac));
 
   vdac->IF_CLR = flags;
 }
@@ -585,7 +612,7 @@ __INLINE void sl_hal_vdac_clear_interrupts(VDAC_TypeDef *vdac,
 __INLINE uint32_t sl_hal_vdac_get_pending_interrupts(VDAC_TypeDef *vdac)
 {
   // Verifies that the VDAC reference is valid.
-  EFM_ASSERT(SL_HAL_VDAC_REF_VALID(vdac));
+  SL_LOG_DEBUG_ASSERT(SL_HAL_VDAC_REF_VALID(vdac));
 
   return vdac->IF;
 }
@@ -612,7 +639,7 @@ __INLINE uint32_t sl_hal_vdac_get_pending_interrupts(VDAC_TypeDef *vdac)
 __INLINE uint32_t sl_hal_vdac_get_enabled_pending_interrupts(VDAC_TypeDef *vdac)
 {
   // Verifies that the VDAC reference is valid.
-  EFM_ASSERT(SL_HAL_VDAC_REF_VALID(vdac));
+  SL_LOG_DEBUG_ASSERT(SL_HAL_VDAC_REF_VALID(vdac));
 
   uint32_t ien = vdac->IEN;
 
@@ -633,7 +660,7 @@ __INLINE uint32_t sl_hal_vdac_get_enabled_pending_interrupts(VDAC_TypeDef *vdac)
 __INLINE void sl_hal_vdac_sine_mode_start(VDAC_TypeDef *vdac)
 {
   // Verifies that the VDAC reference is valid.
-  EFM_ASSERT(SL_HAL_VDAC_REF_VALID(vdac));
+  SL_LOG_DEBUG_ASSERT(SL_HAL_VDAC_REF_VALID(vdac));
 
   sl_hal_vdac_wait_sync(vdac);
   // Start sine mode.
@@ -656,7 +683,7 @@ __INLINE void sl_hal_vdac_sine_mode_start(VDAC_TypeDef *vdac)
 __INLINE void sl_hal_vdac_sine_mode_stop(VDAC_TypeDef *vdac)
 {
   // Verifies that the VDAC reference is valid.
-  EFM_ASSERT(SL_HAL_VDAC_REF_VALID(vdac));
+  SL_LOG_DEBUG_ASSERT(SL_HAL_VDAC_REF_VALID(vdac));
 
   sl_hal_vdac_wait_sync(vdac);
   // Stop sine mode.
@@ -679,7 +706,7 @@ __INLINE void sl_hal_vdac_sine_mode_stop(VDAC_TypeDef *vdac)
 __INLINE uint32_t sl_hal_vdac_get_status(VDAC_TypeDef *vdac)
 {
   // Verifies that the VDAC reference is valid.
-  EFM_ASSERT(SL_HAL_VDAC_REF_VALID(vdac));
+  SL_LOG_DEBUG_ASSERT(SL_HAL_VDAC_REF_VALID(vdac));
 
   return vdac->STATUS;
 }

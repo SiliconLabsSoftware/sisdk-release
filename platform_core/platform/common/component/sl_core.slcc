@@ -35,6 +35,8 @@ requires:
 - name: sl_common
 - name: code_classification
 - name: sl_core_arch
+- name: cycle_counter
+  condition: [cortexm55]
 template_contribution:
 - name: code_classification_components
   value: core
@@ -43,3 +45,6 @@ template_contribution:
 define:
 - name: SL_CODE_COMPONENT_CORE
   value: core
+documentation:
+  docset: gecko-platform
+  document: platform-common/atomic

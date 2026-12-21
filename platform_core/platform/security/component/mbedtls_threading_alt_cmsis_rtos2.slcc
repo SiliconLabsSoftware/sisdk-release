@@ -10,7 +10,12 @@ ui_hints:
   visibility: never
 requires:
 - name: cmsis_rtos2_port
+- name: mbedtls_config
+- name: psa_crypto_config
 - name: sli_psec_osal
+  condition: [kernel]
+  # Need threading.c from tf_psa_crypto_mbedtls_source
+- name: tf_psa_crypto_mbedtls_source
   condition: [kernel]
 
 provides:
@@ -23,30 +28,33 @@ include:
   - path: threading_alt.h
 
 template_contribution:
-- name: mbedtls_config_trustzone_nonsecure
+- name: psa_crypto_config_trustzone_nonsecure
   value: MBEDTLS_THREADING_C
   condition: [trustzone_nonsecure]
 
-- name: mbedtls_config_trustzone_nonsecure
+- name: psa_crypto_config_trustzone_nonsecure
   value: MBEDTLS_THREADING_ALT
   condition: [trustzone_nonsecure]
 
-- name: mbedtls_config
+- name: psa_crypto_config
   value: MBEDTLS_THREADING_C
   condition: [trustzone_unaware]
 
-- name: mbedtls_config
+- name: psa_crypto_config
   value: MBEDTLS_THREADING_ALT
   condition: [trustzone_unaware]
 
-- name: mbedtls_config
+- name: psa_crypto_config
   value: MBEDTLS_THREADING_C
   condition: [device_si91x]
 
-- name: mbedtls_config
+- name: psa_crypto_config
   value: MBEDTLS_THREADING_ALT
   condition: [device_si91x]
 
+documentation:
+  # MBEDTLS_THREADING_C
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.MBEDTLS_THREADING_C
 metadata:
   sbom:
     license: Zlib

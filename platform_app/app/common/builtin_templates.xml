@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<model:MDescriptors xmlns:model="http://www.silabs.com/ss/Studio.ecore">
+  <descriptors label="Platform - Empty C Example" description="This example project shows an empty configuration that can be used as a starting point to add components and functionality." name="cExeProject">
+    <properties key="type" value="template"/>
+    <properties key="defaultName" value="empty"/>
+    <properties key="namespace" value="template.uc"/>
+    <properties key="ideCompatibility" value="generic-template makefile-ide simplicity-ide visual-studio-code"/>
+    <properties key="template.projectFilePaths" value="example/platform_sample_apps/empty/empty.slcp"/>
+    <properties key="core.boardCompatibility" value="-brd2612a -brd2718a -brd4418a -brd4419a .*"/>
+    <properties key="core.partCompatibility" value="-.*siwg91.* -.*efr32[mb]g2b.* (mcu.arm.ef[mr]32.*|mcu.arm.wf.*)"/>
+  </descriptors>
+  <descriptors label="Platform - Empty C++ Example" description="This example project shows an empty configuration that can be used as a starting point to add components and functionality." name="cppExeProject">
+    <properties key="type" value="template"/>
+    <properties key="defaultName" value="empty_cpp"/>
+    <properties key="namespace" value="template.uc"/>
+    <properties key="ideCompatibility" value="generic-template makefile-ide simplicity-ide visual-studio-code"/>
+    <properties key="template.projectFilePaths" value="example/platform_sample_apps/empty_cpp/empty_cpp.slcp"/>
+    <properties key="core.boardCompatibility" value="-brd2612a -brd2718a -brd4418a -brd4419a .*"/>
+    <properties key="core.partCompatibility" value="-.*siwg91.* -.*efr32[mb]g2b.* (mcu.arm.ef[mr]32.*|mcu.arm.wf.*)"/>
+  </descriptors>
+</model:MDescriptors>

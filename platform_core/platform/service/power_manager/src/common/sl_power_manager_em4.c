@@ -30,7 +30,9 @@
 
 #include "sl_power_manager.h"
 #include "sl_power_manager_config.h"
+#include "sl_power_manager_em4_config.h"
 #include "sli_power_manager.h"
+#include "sli_power_manager_log.h"
 
 #if defined(SL_COMPONENT_CATALOG_PRESENT)
 #include "sl_component_catalog.h"
@@ -52,6 +54,7 @@
 #include <stdlib.h>
 #include <stdint.h>
 
+#include "sl_log_helper.h"
 /*******************************************************************************
  ******************************   DEFINES   ************************************
  ******************************************************************************/
@@ -59,14 +62,18 @@
 #if defined(WDOG_PRESENT)
 // Macros to determine if WDOG instances are clocked or not
 
-#if defined(CMU_CLKEN0_WDOG0)
+#if defined(CMU_WDOG0CLKCTRL_CLKEN)
+#define WDOG0_CLOCK_ENABLED_BIT (CMU->WDOG0CLKCTRL & CMU_WDOG0CLKCTRL_CLKEN)
+#elif defined(CMU_CLKEN0_WDOG0)
 #define WDOG0_CLOCK_ENABLED_BIT (CMU->CLKEN0 & CMU_CLKEN0_WDOG0)
 #else
-// There's no CMU->CLKEN1 so assume the WDOG0 is clocked
+// There's no CMU->CLKEN0 so assume the WDOG0 is clocked
 #define WDOG0_CLOCK_ENABLED_BIT 1
 #endif
 
-#if defined(CMU_CLKEN1_WDOG1)
+#if defined(CMU_WDOG1CLKCTRL_CLKEN)
+#define WDOG1_CLOCK_ENABLED_BIT (CMU->WDOG1CLKCTRL & CMU_WDOG1CLKCTRL_CLKEN)
+#elif defined(CMU_CLKEN1_WDOG1)
 #define WDOG1_CLOCK_ENABLED_BIT (CMU->CLKEN1 & CMU_CLKEN1_WDOG1)
 #else
 // There's no CMU->CLKEN1 so assume the WDOG1 is clocked
@@ -75,11 +82,22 @@
 
 #endif
 
+/* Device with Boost DC-DC cannot enter EM4 because Boost DC-DC module does not
+ * have BYPASS switch so DC-DC converter can not be set to bypass mode. */
+#if (defined(_SILICON_LABS_DCDC_FEATURE) \
+  && (_SILICON_LABS_DCDC_FEATURE == _SILICON_LABS_DCDC_FEATURE_DCDC_BOOST))
+#define DEVICE_SUPPORTS_EM4 0
+#else
+#define DEVICE_SUPPORTS_EM4 1
+#endif
+
 /*******************************************************************************
  **************************   LOCAL FUNCTIONS   ********************************
  ******************************************************************************/
 
+#if (DEVICE_SUPPORTS_EM4 == 1)
 static bool is_em4_blocked(void);
+#endif
 
 #if defined(_SILICON_LABS_32B_SERIES_2_CONFIG_2) && (SL_POWER_MANAGER_RAMP_DVDD_EN == 1)
 static void ramp_dvdd_and_switch_to_dcdc_bypass_mode(void);
@@ -104,6 +122,14 @@ void sli_power_manager_init_em4(void)
 #endif
 }
 
+/*******************************************************************************
+ * HAL hook function for pre EM4 sleep.
+ ******************************************************************************/
+SL_WEAK void sli_power_manager_em4_presleep_operations(void)
+{
+  // No operations to do before EM4 sleep. Can be redefined in the HAL.
+}
+
 /******************************************************************************
  * Event called before entering EM4 sleep.
  *****************************************************************************/
@@ -124,17 +150,20 @@ SL_WEAK void sl_power_manager_em4_presleep_hook(void)
  ******************************************************************************/
 __NO_RETURN void sl_power_manager_enter_em4(void)
 {
-  /* Device with Boost DC-DC cannot enter EM4 because Boost DC-DC module does not
-   * have BYPASS switch so DC-DC converter can not be set to bypass mode. */
-#if (defined(_SILICON_LABS_DCDC_FEATURE) \
-  && (_SILICON_LABS_DCDC_FEATURE == _SILICON_LABS_DCDC_FEATURE_DCDC_BOOST))
-  EFM_ASSERT(false);
-#endif
-
+#if (DEVICE_SUPPORTS_EM4 == 0)
+  SL_LOG_DEBUG_ASSERT(false);
+  while (true) {
+    // DC-DC unable to enter EM4 in Boost mode
+  }
+#else
   // Make sure that we are not interrupted while we are entering em4
   CORE_CRITICAL_IRQ_DISABLE();
 
-  EFM_ASSERT(is_em4_blocked() == false);
+  {
+    bool em4_blocked = is_em4_blocked();
+    SL_LOG_DEBUG_ASSERT(em4_blocked == false);
+    (void)em4_blocked;
+  }
 
 #if defined(SL_CATALOG_METRIC_EM4_WAKE_PRESENT)
   sli_metric_em4_wake_init();
@@ -151,6 +180,12 @@ __NO_RETURN void sl_power_manager_enter_em4(void)
 #if defined(_DCDC_IF_EM4ERR_MASK)
   // Workaround for bug that may cause a Hard Fault on EM4 entry
   CMU_CLOCK_SELECT_SET(SYSCLK, FSRCO);
+  // DCDC registers are not accessible while the bus clock is gated
+  // or the module is disabled.
+  CMU_ClockEnable(cmuClock_DCDC, true);
+#if defined(_DCDC_EN_EN_MASK)
+  DCDC->EN_SET = DCDC_EN_EN;
+#endif
   // The buck DC-DC is available in all energy modes except for EM4.
   // The DC-DC converter must first be turned off and switched over to bypass mode.
 #if (defined(EMU_SERIES2_DCDC_BUCK_PRESENT) \
@@ -158,12 +193,27 @@ __NO_RETURN void sl_power_manager_enter_em4(void)
   #if defined(_SILICON_LABS_32B_SERIES_2_CONFIG_2) && (SL_POWER_MANAGER_RAMP_DVDD_EN == 1)
   ramp_dvdd_and_switch_to_dcdc_bypass_mode();
   #else
-  EMU_DCDCModeSet(emuDcdcMode_Bypass);
+  if (EMU_DCDCModeSet(emuDcdcMode_Bypass) != SL_STATUS_OK) {
+    SL_LOG_DEBUG_ASSERT(false);
+    while (true) {
+      // DC-DC failed to enter bypass
+    }
+  }
   #endif
+
+#if defined(_DCDC_STATUS_RUNNING_MASK)
+  if ((DCDC->STATUS & _DCDC_STATUS_RUNNING_MASK) != 0U) {
+    SL_LOG_DEBUG_ASSERT(false);
+    while ((DCDC->STATUS & _DCDC_STATUS_RUNNING_MASK) != 0U) {
+      // DC-DC failed to enter bypass
+    }
+  }
+#endif
 #endif
 #endif
 
   sl_power_manager_em4_presleep_hook();
+  sli_power_manager_em4_presleep_operations();
 
   for (uint8_t i = 0; i < 4; i++) {
     EMU->EM4CTRL = em4seq2;
@@ -177,6 +227,7 @@ __NO_RETURN void sl_power_manager_enter_em4(void)
   for (;; ) {
     // __NO_RETURN
   }
+#endif // DEVICE_SUPPORTS_EM4
 }
 
 /***************************************************************************//**
@@ -194,6 +245,7 @@ void sl_power_manager_em4_unlatch_pin_retention(void)
 #endif
 }
 
+#if (DEVICE_SUPPORTS_EM4 == 1)
 /***************************************************************************//**
  * Returns true if em4 entry is blocked by a watchdog peripheral.
  ******************************************************************************/
@@ -213,6 +265,7 @@ static bool is_em4_blocked(void)
 #endif
   return false;
 }
+#endif // DEVICE_SUPPORTS_EM4
 
 #if defined(_SILICON_LABS_32B_SERIES_2_CONFIG_2) && (SL_POWER_MANAGER_RAMP_DVDD_EN == 1)
 
@@ -291,7 +344,7 @@ static void ramp_dvdd_and_switch_to_dcdc_bypass_mode(void)
     // bypass anyways.
     if (iter >= 500) {
       DCDC->CTRL_CLR = DCDC_CTRL_MODE;
-      EFM_ASSERT(false);
+      SL_LOG_DEBUG_ASSERT(false);
       return;
     }
 

@@ -7,7 +7,7 @@ This Python example implements the functionality of an Access Point as specified
 - Transfer images to Tags via Object Transfer Service (OTS)
 - Sending commands to Tags either via Periodic Advertisements with Responses or to the ESL Control Point
 
-Please refer to our [Application Note 1419](https://www.silabs.com/documents/public/application-notes/an1419-ble-electronic-shelf-label.pdf) for full details of setting up and using the ESL network, including detailed usage examples and demo.
+Please refer to our [Application Note 1419](https://docs.silabs.com/bluetooth/latest/bluetooth-electronic-shelf-label/) for full details of setting up and using the ESL network, including detailed usage examples and demo.
 
 Table of content:
 - [ESL Access Point](#esl-access-point)
@@ -65,7 +65,7 @@ Table of content:
 - Full support of ESL Profile and Service specification v1.1
 - Built-in auto conversion for Silabs ESL example devices with image storage and display for any size.
 - Multiple connections in parallel up to the limits of the Bluetooth stack on the attached ESL Network Co-Processor embedded target.
-- Encrypted communication between the AP script and the embedded target, which can be optionally disabled or completely removed. For more information on building prerequisites of the secure components for the NCP, see chapter 4.2 of the SiLabs application note [AN-1259](https://www.silabs.com/documents/public/application-notes/an1259-bt-ncp-mode-sdk-v3x.pdf).
+- Encrypted communication between the AP script and the embedded target, which can be optionally disabled or completely removed. For more information on building prerequisites of the secure components for the NCP, see chapter 4.2 of the SiLabs application note [AN-1259](https://docs.silabs.com/bluetooth/latest/bluetooth-network-coprocessor-mode/).
 - Leverage the Filter Accept List and Initiator Filter Policy Core features for improved ESL network initialization performance compared to traditional connection initiation method.
 - Simple chaining in CLI using `;` (semicolon) as separator between consecutive commands
 - Simple [scripting](#script) capability
@@ -180,7 +180,6 @@ To build the required shared libraries for the Python ESL Access Point, please f
    - Once you selected the proper target, press the _Next_ button.
 
    ![](images/05_Prepare_host_AP_workspace.png)
-
 
 3. **Finalize workspace generation.**
    - On the last page, it is recommended to leave the fields unchanged and keep the default values.
@@ -415,7 +414,6 @@ Examples:
 
   Disconnect from all connected ESLs that are in group 0.
 
-
 #### display\_image
     Display desired image on target ESL.
 
@@ -641,7 +639,6 @@ Examples:
 - `help list`
 
   Display help message of a specific (in this case `list`) command
-
 
 ![](images/terminal_help.png)
 
@@ -1002,3 +999,17 @@ _Notes:_
     Terminate AP application.
 
 Usage: `exit`
+
+## Resources
+
+[Developing with Silicon Labs Bluetooth Low Energy (LE)](https://docs.silabs.com/bluetooth/latest/)
+
+[Bluetooth Developer Journey](https://www.silabs.com/wireless/bluetooth/bluetooth-developer-journey/)
+
+For Simplicity Studio 6 development, check the [Simplicity Studio 6 Overview](https://docs.silabs.com/ssv6ug/latest/ssv6ug-overview/) and the [Simplicity Studio Extension for VS Code](https://docs.silabs.com/ss-vscode/latest/ss-vscode-start/).
+
+To learn the Bluetooth technology basics, see [Bluetooth LE Fundamentals](https://docs.silabs.com/bluetooth/latest/bluetooth-le-fundamentals/).
+
+## Report Bugs & Get Support
+
+You are always encouraged and welcome to report any issues you found to us via [Silicon Labs Community](https://www.silabs.com/community).

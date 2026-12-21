@@ -35,9 +35,14 @@
 #include "sl_clock_manager_tree_config.h"
 #include "sl_clock_manager_oscillator_config.h"
 #include "em_device.h"
+#include "sl_common.h"
 
-#if defined(CLOCK_MANAGER_INIT_HAL_INTERNAL_PRESENT)
-#include "sli_clock_manager_init_hal_internal.h"
+#if defined(FREQPLAN_PRESENT)
+#include "sli_clock_manager_init_hal_freqplan.h"
+#endif
+
+#if defined(SOCPLL_PRESENT)
+#include "sli_clock_manager_socpll.h"
 #endif
 
 #ifdef __cplusplus
@@ -49,7 +54,14 @@ extern "C" {
  ******************************************************************************/
 
 #if (SL_CLOCK_MANAGER_DEFAULT_HF_CLOCK_SOURCE == SL_CLOCK_MANAGER_DEFAULT_HF_CLOCK_SOURCE_HFRCODPLL)
+#if defined(_CMU_SYSCLKCTRL_CLKSEL_HFRCODPLL0)
+#define SL_CLOCK_MANAGER_DEFAULT_HF_CLOCK_SOURCE_CONCATENATION      _HFRCODPLL0
+#else
 #define SL_CLOCK_MANAGER_DEFAULT_HF_CLOCK_SOURCE_CONCATENATION      _HFRCODPLL
+#endif
+#elif defined(SL_CLOCK_MANAGER_DEFAULT_HF_CLOCK_SOURCE_HFRCODPLL1) \
+  && (SL_CLOCK_MANAGER_DEFAULT_HF_CLOCK_SOURCE == SL_CLOCK_MANAGER_DEFAULT_HF_CLOCK_SOURCE_HFRCODPLL1)
+#define SL_CLOCK_MANAGER_DEFAULT_HF_CLOCK_SOURCE_CONCATENATION      _HFRCODPLL1
 #elif (SL_CLOCK_MANAGER_DEFAULT_HF_CLOCK_SOURCE == SL_CLOCK_MANAGER_DEFAULT_HF_CLOCK_SOURCE_HFXO)
 #define SL_CLOCK_MANAGER_DEFAULT_HF_CLOCK_SOURCE_CONCATENATION      _HFXO
 #elif (SL_CLOCK_MANAGER_DEFAULT_HF_CLOCK_SOURCE == SL_CLOCK_MANAGER_DEFAULT_HF_CLOCK_SOURCE_FSRCO)
@@ -79,9 +91,14 @@ extern "C" {
 
 #define SLI_CLOCK_MANAGER_FSRCO_DEFAULT_FREQ  20000000UL
 
+#if !defined(SL_CLOCK_MANAGER_HFXO_ENXIDCBIASANA)
+#define SL_CLOCK_MANAGER_HFXO_ENXIDCBIASANA _HFXO_CFG_ENXIDCBIASANA_DEFAULT
+#endif
+
 #if !defined(SLI_CLOCK_MANAGER_RUNTIME_CONFIGURATION)
 #define SLI_CLOCK_MANAGER_HFXO_MODE SL_CLOCK_MANAGER_HFXO_MODE
 #define SLI_CLOCK_MANAGER_HFXO_FREQ SL_CLOCK_MANAGER_HFXO_FREQ
+#define SLI_CLOCK_MANAGER_HFXO_ENXIDCBIASANA SL_CLOCK_MANAGER_HFXO_ENXIDCBIASANA
 
 #define SLI_CLOCK_MANAGER_HFRCO_BAND      SL_CLOCK_MANAGER_HFRCO_BAND
 #define SLI_CLOCK_MANAGER_HFRCO_DPLL_EN   SL_CLOCK_MANAGER_HFRCO_DPLL_EN
@@ -89,55 +106,14 @@ extern "C" {
 #define SLI_CLOCK_MANAGER_DPLL_N          SL_CLOCK_MANAGER_DPLL_N
 #define SLI_CLOCK_MANAGER_DPLL_M          SL_CLOCK_MANAGER_DPLL_M
 
-#if defined(SL_CLOCK_MANAGER_SOCPLL_EN) && (SL_CLOCK_MANAGER_SOCPLL_EN == 1)
-#if defined(SL_CLOCK_MANAGER_SOCPLL_ADVANCED_SETTINGS) && (SL_CLOCK_MANAGER_SOCPLL_ADVANCED_SETTINGS == 0)
-#if defined(SL_CATALOG_RAIL_LIB_PRESENT) || (defined(SL_CLOCK_MANAGER_HFXO_EN) && (SL_CLOCK_MANAGER_HFXO_EN == 1))
-#define SL_CLOCK_MANAGER_SOCPLL_REFCLK        SOCPLL_CTRL_REFCLKSEL_REF_HFXO
-#else
-#define SL_CLOCK_MANAGER_SOCPLL_REFCLK        SOCPLL_CTRL_REFCLKSEL_REF_HFRCO
+#if defined(SL_CLOCK_MANAGER_HFRCO1_BAND)
+#define SLI_CLOCK_MANAGER_HFRCO1_BAND      SL_CLOCK_MANAGER_HFRCO1_BAND
+#define SLI_CLOCK_MANAGER_HFRCO_DPLL1_EN   SL_CLOCK_MANAGER_HFRCO_DPLL1_EN
+#define SLI_CLOCK_MANAGER_DPLL1_FREQ       SL_CLOCK_MANAGER_DPLL1_FREQ
+#define SLI_CLOCK_MANAGER_DPLL1_N          SL_CLOCK_MANAGER_DPLL1_N
+#define SLI_CLOCK_MANAGER_DPLL1_M          SL_CLOCK_MANAGER_DPLL1_M
 #endif
-#endif // SL_CLOCK_MANAGER_SOCPLL_ADVANCED_SETTINGS
-#endif // SL_CLOCK_MANAGER_SOCPLL_EN
 #endif // !defined(SLI_CLOCK_MANAGER_RUNTIME_CONFIGURATION)
-
-#if defined(SL_CLOCK_MANAGER_SOCPLL_EN) \
-  && ((SL_CLOCK_MANAGER_SOCPLL_EN == 1) || defined(SLI_CLOCK_MANAGER_RUNTIME_CONFIGURATION))
-#if (SL_CLOCK_MANAGER_SOCPLL_REFCLK == SOCPLL_CTRL_REFCLKSEL_REF_HFXO)
-#define SL_CLOCK_MANAGER_SOCPLL_REFCLK_FREQ   SL_CLOCK_MANAGER_HFXO_FREQ
-#elif (SL_CLOCK_MANAGER_SOCPLL_REFCLK == SOCPLL_CTRL_REFCLKSEL_REF_HFRCO)
-#define SL_CLOCK_MANAGER_SOCPLL_REFCLK_FREQ   SL_CLOCK_MANAGER_HFRCO_BAND
-#elif (SL_CLOCK_MANAGER_SOCPLL_REFCLK == SOCPLL_CTRL_REFCLKSEL_REF_EXTCLK)
-#error External Clock is not supported as SOCPLL reference clock
-#endif
-
-#if (SL_CLOCK_MANAGER_SOCPLL_REFCLK_FREQ < 34000000) || (SL_CLOCK_MANAGER_SOCPLL_REFCLK_FREQ > 44000000)
-#error SOCPLL reference clock frequency must be between 34MHz and 44MHz
-#endif
-
-#ifndef SL_CLOCK_MANAGER_SOCPLL_FRACTIONAL_EN
-#define SL_CLOCK_MANAGER_SOCPLL_FRACTIONAL_EN 1
-#endif
-
-// SOCPLL Formula: SOCPLL_FREQ = REFCLK_FREQ * (DIVN+2 + DIVF/1024) / 6
-// SL_CLOCK_MANAGER_SOCPLL_DIVN is rounded down and SL_CLOCK_MANAGER_SOCPLL_DIVF is rounded to the closest integer.
-#ifndef SL_CLOCK_MANAGER_SOCPLL_DIVN
-#define SL_CLOCK_MANAGER_SOCPLL_DIVN          (6ULL * SL_CLOCK_MANAGER_SOCPLL_FREQ / SL_CLOCK_MANAGER_SOCPLL_REFCLK_FREQ - 2ULL)
-#endif
-#ifndef SL_CLOCK_MANAGER_SOCPLL_DIVF
-#define SL_CLOCK_MANAGER_SOCPLL_DIVF          ((6ULL * 1024ULL * SL_CLOCK_MANAGER_SOCPLL_FREQ + SL_CLOCK_MANAGER_SOCPLL_REFCLK_FREQ / 2ULL) / SL_CLOCK_MANAGER_SOCPLL_REFCLK_FREQ - 1024ULL * (SL_CLOCK_MANAGER_SOCPLL_DIVN + 2ULL))
-#endif
-#endif // SL_CLOCK_MANAGER_SOCPLL_EN
-
-#if !defined(SLI_CLOCK_MANAGER_RUNTIME_CONFIGURATION) \
-  && (defined(SL_CLOCK_MANAGER_SOCPLL_EN) && (SL_CLOCK_MANAGER_SOCPLL_EN == 1))
-#define SLI_CLOCK_MANAGER_SOCPLL_EN            SL_CLOCK_MANAGER_SOCPLL_EN
-#define SLI_CLOCK_MANAGER_SOCPLL_FREQ          SL_CLOCK_MANAGER_SOCPLL_FREQ
-#define SLI_CLOCK_MANAGER_SOCPLL_REFCLK        SL_CLOCK_MANAGER_SOCPLL_REFCLK
-#define SLI_CLOCK_MANAGER_SOCPLL_REFCLK_FREQ   SL_CLOCK_MANAGER_SOCPLL_REFCLK_FREQ
-#define SLI_CLOCK_MANAGER_SOCPLL_FRACTIONAL_EN SL_CLOCK_MANAGER_SOCPLL_FRACTIONAL_EN
-#define SLI_CLOCK_MANAGER_SOCPLL_DIVN          SL_CLOCK_MANAGER_SOCPLL_DIVN
-#define SLI_CLOCK_MANAGER_SOCPLL_DIVF          SL_CLOCK_MANAGER_SOCPLL_DIVF
-#endif
 
 /*******************************************************************************
  ****************************  PCLK AUTO DIVIDER  ****************************
@@ -192,11 +168,20 @@ extern "C" {
 // Calculate SYSCLK frequency based on configured source.
 #if !defined(SLI_CLOCK_MANAGER_SYSCLK_FREQ_HZ)
 #if (SL_CLOCK_MANAGER_SYSCLK_SOURCE == SL_CLOCK_MANAGER_DEFAULT_HF_CLOCK_SOURCE_HFRCODPLL) \
-  || (SL_CLOCK_MANAGER_SYSCLK_SOURCE == CMU_SYSCLKCTRL_CLKSEL_HFRCODPLL)
+  || (defined(CMU_SYSCLKCTRL_CLKSEL_HFRCODPLL) && (SL_CLOCK_MANAGER_SYSCLK_SOURCE == CMU_SYSCLKCTRL_CLKSEL_HFRCODPLL)) \
+  || (defined(CMU_SYSCLKCTRL_CLKSEL_HFRCODPLL0) && (SL_CLOCK_MANAGER_SYSCLK_SOURCE == CMU_SYSCLKCTRL_CLKSEL_HFRCODPLL0))
   #if (SL_CLOCK_MANAGER_HFRCO_DPLL_EN == 1)
     #define SLI_CLOCK_MANAGER_SYSCLK_FREQ_HZ    SL_CLOCK_MANAGER_DPLL_FREQ
   #else
     #define SLI_CLOCK_MANAGER_SYSCLK_FREQ_HZ    SLI_HFRCO_BAND_FREQ(SL_CLOCK_MANAGER_HFRCO_BAND)
+  #endif
+#elif (defined(SL_CLOCK_MANAGER_DEFAULT_HF_CLOCK_SOURCE_HFRCODPLL1) \
+  && (SL_CLOCK_MANAGER_SYSCLK_SOURCE == SL_CLOCK_MANAGER_DEFAULT_HF_CLOCK_SOURCE_HFRCODPLL1)) \
+  || (defined(CMU_SYSCLKCTRL_CLKSEL_HFRCODPLL1) && (SL_CLOCK_MANAGER_SYSCLK_SOURCE == CMU_SYSCLKCTRL_CLKSEL_HFRCODPLL1))
+  #if defined(SL_CLOCK_MANAGER_HFRCO_DPLL1_EN) && (SL_CLOCK_MANAGER_HFRCO_DPLL1_EN == 1)
+    #define SLI_CLOCK_MANAGER_SYSCLK_FREQ_HZ    SL_CLOCK_MANAGER_DPLL1_FREQ
+  #else
+    #define SLI_CLOCK_MANAGER_SYSCLK_FREQ_HZ    SL_CLOCK_MANAGER_HFRCO1_BAND
   #endif
 #elif (SL_CLOCK_MANAGER_SYSCLK_SOURCE == SL_CLOCK_MANAGER_DEFAULT_HF_CLOCK_SOURCE_HFXO) \
   || (SL_CLOCK_MANAGER_SYSCLK_SOURCE == CMU_SYSCLKCTRL_CLKSEL_HFXO)
@@ -206,10 +191,17 @@ extern "C" {
   #define SLI_CLOCK_MANAGER_SYSCLK_FREQ_HZ      SLI_CLOCK_MANAGER_FSRCO_DEFAULT_FREQ
 #elif (SL_CLOCK_MANAGER_SYSCLK_SOURCE == CMU_SYSCLKCTRL_CLKSEL_CLKIN0)
   #define SLI_CLOCK_MANAGER_SYSCLK_FREQ_HZ      SL_CLOCK_MANAGER_CLKIN0_FREQ
-#elif defined(CMU_SYSCLKCTRL_CLKSEL_SOCPLL) && (SL_CLOCK_MANAGER_SYSCLK_SOURCE == CMU_SYSCLKCTRL_CLKSEL_SOCPLL)
-  #define SLI_CLOCK_MANAGER_SYSCLK_FREQ_HZ    SL_CLOCK_MANAGER_SOCPLL_FREQ
+#elif ((defined(CMU_SYSCLKCTRL_CLKSEL_SOCPLL) && (SL_CLOCK_MANAGER_SYSCLK_SOURCE == CMU_SYSCLKCTRL_CLKSEL_SOCPLL)) \
+  || (defined(CMU_SYSCLKCTRL_CLKSEL_SOCPLL0SOCCLK1) && (SL_CLOCK_MANAGER_SYSCLK_SOURCE == CMU_SYSCLKCTRL_CLKSEL_SOCPLL0SOCCLK1)))
+  #if defined(_SOCPLL_SOCCLK0_MASK)
+    #define SLI_CLOCK_MANAGER_SYSCLK_FREQ_HZ    SL_CLOCK_MANAGER_SOCPLL0_FREQ1
+  #else
+    #define SLI_CLOCK_MANAGER_SYSCLK_FREQ_HZ    SL_CLOCK_MANAGER_SOCPLL_FREQ
+  #endif
+#elif defined(CMU_SYSCLKCTRL_CLKSEL_SOCPLL1SOCCLK1) && (SL_CLOCK_MANAGER_SYSCLK_SOURCE == CMU_SYSCLKCTRL_CLKSEL_SOCPLL1SOCCLK1)
+  #define SLI_CLOCK_MANAGER_SYSCLK_FREQ_HZ      SL_CLOCK_MANAGER_SOCPLL1_FREQ1
 #elif (SL_CLOCK_MANAGER_SYSCLK_SOURCE == CMU_SYSCLKCTRL_CLKSEL_RFFPLL0SYS)
-  #define SLI_CLOCK_MANAGER_SYSCLK_FREQ_HZ    SL_CLOCK_MANAGER_RFFPLL_FREQ
+  #define SLI_CLOCK_MANAGER_SYSCLK_FREQ_HZ      SL_CLOCK_MANAGER_RFFPLL_FREQ
 #else
 #error "SL_CLOCK_MANAGER_SYSCLK_SOURCE configuration value is invalid or unsupported for this device."
 #endif
@@ -220,20 +212,21 @@ extern "C" {
 
 // Calculate optimal PCLK divider to keep the PCLK frequency inside the operating conditions.
 #if !defined(SLI_CLOCK_MANAGER_PCLK_MAX_FREQ_HZ)
-#if defined(_SILICON_LABS_32B_SERIES_2_CONFIG_3)  \
+#if defined(_SILICON_LABS_32B_SERIES_2_CONFIG_3)   \
   || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_13) \
-  || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_4) \
-  || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_6) \
-  || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_7) \
-  || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_8) \
-  || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_9) \
-  || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_11)  \
+  || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_4)  \
+  || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_6)  \
+  || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_7)  \
+  || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_8)  \
+  || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_9)  \
+  || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_11) \
   || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_13) \
   || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_14)
 #define SLI_CLOCK_MANAGER_PCLK_MAX_FREQ_HZ      40000000UL
 #elif defined(_SILICON_LABS_32B_SERIES_2_CONFIG_1) \
   || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_2)  \
-  || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_5)
+  || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_5)  \
+  || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_10)
 // The maximum PCLK frequency for EFX32XG25 is actually 48.75MHz,
 // but 50MHz is used to account for the fact that the HFRCO Band
 // said to be 100MHz would actually be around 97.5MHz. 50MHz is
@@ -242,7 +235,17 @@ extern "C" {
 #elif defined(_SILICON_LABS_32B_SERIES_2)
 #warning "No maximum PCLK frequency defined for this device."
 #elif defined(_SILICON_LABS_32B_SERIES_3)
+#if defined(_SILICON_LABS_32B_SERIES_3_CONFIG_381)
+#define SLI_CLOCK_MANAGER_PCLK_MAX_FREQ_HZ      120000000UL
+#elif defined(_SILICON_LABS_32B_SERIES_3_CONFIG_353)
+#define SLI_CLOCK_MANAGER_PCLK_MAX_FREQ_HZ      90000000UL
+#elif defined(_SILICON_LABS_32B_SERIES_3_CONFIG_302)
+#define SLI_CLOCK_MANAGER_PCLK_MAX_FREQ_HZ      80000000UL
+#elif defined(_SILICON_LABS_32B_SERIES_3_CONFIG_301)
 #define SLI_CLOCK_MANAGER_PCLK_MAX_FREQ_HZ      75000000UL
+#else
+#define SLI_CLOCK_MANAGER_PCLK_MAX_FREQ_HZ      75000000UL
+#endif
 #endif
 #endif
 
@@ -263,6 +266,7 @@ extern "C" {
 #define SL_CLOCK_MANAGER_DEFAULT_EUSART0_LF_CLOCK_SOURCE SL_CLOCK_MANAGER_DEFAULT_LF_CLOCK_SOURCE
 #endif
 #endif
+
 /*******************************************************************************
  ******************************  PROTOTYPES   **********************************
  ******************************************************************************/
@@ -271,6 +275,28 @@ extern "C" {
  * Initializes Oscillators and Clock branches.
  ******************************************************************************/
 sl_status_t sli_clock_manager_hal_init(void);
+
+#if defined(SL_CATALOG_CLOCK_MANAGER_INIT_HAL_INTERNAL_PRESENT)
+/***************************************************************************//**
+ * Pre-initializes internal oscillators.
+ * This is called in sli_clock_manager_hal_init() before other oscillators
+ * are initialized.
+ ******************************************************************************/
+SL_WEAK void sli_clock_manager_hal_preinit_oscillators_internal(void);
+
+/***************************************************************************//**
+ * Initializes internal oscillators.
+ * This is called in sli_clock_manager_hal_init() after other oscillators
+ * are initialized.
+ ******************************************************************************/
+void sli_clock_manager_hal_init_oscillators_internal(void);
+
+/***************************************************************************//**
+ * Initializes internal Clock branches.
+ * This is called at the end of sli_clock_manager_hal_init_clock_branches().
+ ******************************************************************************/
+void sli_clock_manager_hal_init_clock_branches_internal(void);
+#endif
 
 #ifdef __cplusplus
 }

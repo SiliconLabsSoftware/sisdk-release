@@ -9,6 +9,9 @@ metadata:
     id: rail_util_ble_cs
     name: RAIL Utility, BLE Channel Sounding (RAIL 2.x)
     license: MSLA
+documentation:
+  docset: rail
+  document: rail-api/rail-util-ble-cs
 provides:
 - name: rail2_util_ble_cs
 requires:

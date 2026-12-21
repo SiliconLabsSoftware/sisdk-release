@@ -6,6 +6,10 @@ description: >
   application. The component makes sure that both Series 1 and Series 2 devices have the right
   USART pin configuration. Interrupt and deep sleep functionalities are also handled for the
   SerialAPI application.
+documentation:
+  docset: z-wave
+  document: z-wave-serial-api-host-app-programming-guide
+
 package: zwave
 quality: production
 metadata:
@@ -24,6 +28,17 @@ include:
   - path: "SerialAPI_hw.h"
 provides:
 - name: zw_appshw_serialapi
+template_contribution:
+- name: component_catalog
+  value: zw_appshw_serialapi
 requires:
 - name: zw_appshw
+- name: dma_manager
+- name: dma_manager_init
+- name: dma_manager_hal_ldma
+
+define:
+  # BRD4204A routes VCOM USART0 to PD02/PD03 (other Z-Wave boards use PA08/PA09).
+- name: ZW_BOARD_BRD4204A
+  condition: [brd4204a]
 root_path: zwave

@@ -7,6 +7,11 @@ description: >
   the ZAF_VERSION_* version numbers according to their needs. This can be done in this component.
   Application version, which is generated during release of SDK,
   the application developer can freely alter the version numbers according to his needs.
+documentation:
+  docset: z-wave
+  document:
+  - page: zwave-api/zaf-version
+  - page: zwave-api/product-infos
 package: zwave
 quality: production
 metadata:
@@ -19,25 +24,27 @@ define:
 - name: ZAF_VERSION_MAJOR
   value: 11
 - name: ZAF_VERSION_MINOR
-  value: 1
-- name: ZAF_VERSION_PATCH
   value: 2
-- name: ZAF_BUILD_NO
-  value: 0xABCD
+- name: ZAF_VERSION_PATCH
+  value: 0
 # SDK
 - name: SDK_VERSION_MAJOR
   value: 8
 - name: SDK_VERSION_MINOR
-  value: 1
-- name: SDK_VERSION_PATCH
   value: 2
+- name: SDK_VERSION_PATCH
+  value: 0
 
 include:
 - path: "ZAF/ApplicationUtilities/"
   file_list:
   - path: "ZAF_version.h"
+- path: "ZWave/API"
+  file_list:
+  - path: "ZW_product_infos.h"
 source:
 - path: "ZAF/ApplicationUtilities/ZAF_version.c"
+- path: "ZAF/ApplicationUtilities/ZW_version.c"
 config_file:
 - path: sample_apps/config/version/zw_version_config.h
   file_id: version_config

@@ -27,21 +27,23 @@
 #include "sl_rail_mux_rename.h"
 #include "sl_rail_mux.h"
 #endif
+#include "mac-mux-aux.h"
+#include "sl_zigbee_mac_mux_aux.h"
 
 #if defined(SL_CATALOG_CLI_PRESENT)
 
-/** Persistent: print every aux RX PSDU while @c aux-rx-callback-on is active. */
-static volatile uint8_t sli_rail_mux_aux_cli_rx_print_enabled;
-/** One-shot: print next TX completion from @c tx-fixed-psdu. */
 static volatile uint8_t sli_rail_mux_aux_cli_observe_tx;
-/** One-shot after local @c tx-fixed-psdu: skip one loopback of the fixed sample. */
-static volatile uint8_t sli_rail_mux_aux_cli_suppress_local_fixed_psdu_echo;
+static volatile uint8_t sli_rail_mux_aux_cli_observe_rx;
 
-static void sli_rail_mux_aux_cli_clear_observers(void)
+static void sli_rail_mux_aux_cli_deferred_cancel(void)
 {
-  sli_rail_mux_aux_cli_rx_print_enabled = 0U;
   sli_rail_mux_aux_cli_observe_tx = 0U;
-  sli_rail_mux_aux_cli_suppress_local_fixed_psdu_echo = 0U;
+  sli_rail_mux_aux_cli_observe_rx = 0U;
+}
+
+static void sli_rail_mux_aux_cli_disarm_tx_rx_observers(void)
+{
+  sli_rail_mux_aux_cli_deferred_cancel();
 }
 
 static void sli_rail_mux_aux_cli_print_rx_psdu(const uint8_t *psdu, uint16_t psdu_length)
@@ -61,30 +63,24 @@ static void sli_rail_mux_aux_cli_print_rx_psdu(const uint8_t *psdu, uint16_t psd
   sl_zigbee_af_cli_println("");
 }
 
-void sl_zigbee_cli_rail_mux_aux_try_register(sl_cli_command_arg_t *arguments)
+void sl_zigbee_cli_rail_mux_aux_register(sl_cli_command_arg_t *arguments)
 {
-  uint16_t aux_pan = sl_cli_get_argument_uint16(arguments, 0);
-  uint8_t channel = sl_cli_get_argument_uint8(arguments, 1);
+  uint8_t channel = sl_cli_get_argument_uint8(arguments, 0);
   sl_rail_handle_t out_handle;
   sl_rail_status_t st;
 
-  sli_rail_mux_aux_cli_clear_observers();
+  sli_rail_mux_aux_cli_deferred_cancel();
 
-  st = sl_zigbee_rail_mux_aux_try_register_and_start_rx(aux_pan, channel);
+  st = sl_zigbee_rail_mux_aux_register_and_start_rx(channel);
   sl_zigbee_af_cli_println("mux_reg:0x%04X", (unsigned int)st);
   if (st != SL_RAIL_STATUS_NO_ERROR) {
-    if (aux_pan == sl_zigbee_get_pan_id()) {
-      sl_zigbee_af_cli_println("mux_aux_pan:error_same_as_stack");
-    } else {
-      sl_zigbee_af_cli_println("mux_aux_pan:skipped");
-    }
     sl_zigbee_af_cli_println("aux_rx_listen:skipped");
     return;
   }
 
   out_handle = sl_zigbee_rail_mux_aux_get_default_rail_handle();
   sl_zigbee_af_cli_println("mux_handle:%08lX", (unsigned long)(uintptr_t)out_handle);
-  sl_zigbee_af_cli_println("mux_aux_pan:0x%04X", aux_pan);
+  sl_zigbee_af_cli_println("mux_aux_pan:0x%04X", sl_zigbee_get_pan_id());
   sl_zigbee_af_cli_println("aux_rx_listen:ok");
 }
 
@@ -93,13 +89,20 @@ void sl_zigbee_cli_rail_mux_aux_unregister_aux(sl_cli_command_arg_t *arguments)
   (void)arguments;
   sl_rail_status_t st = sl_zigbee_rail_mux_aux_unregister_protocol();
   if (st == SL_RAIL_STATUS_NO_ERROR) {
-    sli_rail_mux_aux_cli_clear_observers();
+    sli_rail_mux_aux_cli_deferred_cancel();
   }
   sl_zigbee_af_cli_println("mux_aux_tear:0x%04X", (unsigned int)st);
 }
 
+void sl_zigbee_cli_rail_mux_aux_set_interpan_enabled(sl_cli_command_arg_t *arguments)
+{
+  bool enable = sl_cli_get_argument_uint8(arguments, 0);
+  sl_zigbee_mac_mux_aux_set_interpan_enabled(enable);
+  sl_zigbee_af_cli_println("interpan_aux on aux channel %s", enable ? "enabled" : "disabled");
+}
+
 // Zigbee stack MAC counter (sl_zigbee_read_counters), not mux/RAIL RX delivered to the
-// try-register handle. For that path use rail-mux-aux auxcount (packets copied+released for aux handle).
+// register handle. For that path use rail-mux-aux auxcount (packets copied+released for aux handle).
 void sl_zigbee_cli_rail_mux_aux_mac_rx_unicast(sl_cli_command_arg_t *arguments)
 {
   (void)arguments;
@@ -118,19 +121,9 @@ void sl_zigbee_cli_rail_mux_aux_rx_count(sl_cli_command_arg_t *arguments)
 }
 
 /** Fixed PSDU for rail-mux-aux tx-fixed-psdu (802.15.4-style bytes; CRC added by RAIL). */
-// static const uint8_t rail_mux_aux_cli_tx_fixed_psdu_sample[] = {
-//   0x0F, 0x0A, 0x03, 0x08, 0x20, 0xFF, 0xFF, 0xFF, 0xFF,
-//   0x07, 0x58, 0xAC, 0xFD, 0x0D, 0x05, 0x01
-// };
-
-// Beacon request (802.15.4 command; RAIL appends CRC on TX).
 static const uint8_t rail_mux_aux_cli_tx_fixed_psdu_sample[] = {
-  0x0A,                         // PHR: length = 10 (8 MAC + 2 CRC)
-  0x03, 0x08,                   // FCF: command, dest short, no source
-  0x01,                         // Sequence number
-  0xFF, 0xFF,                   // Dest PAN broadcast
-  0xFF, 0xFF,                   // Dest short broadcast
-  0x07                          // Command ID: Beacon Request
+  0xFC, 0x0A, 0x03, 0x08, 0x20, 0xFF, 0xFF, 0xFF, 0xFF,
+  0x07, 0x58, 0xAC, 0xFD, 0x0D, 0x05, 0x01
 };
 
 #define RAIL_MUX_AUX_CLI_TX_FIXED_PSDU_LEN ((uint16_t)sizeof(rail_mux_aux_cli_tx_fixed_psdu_sample))
@@ -143,10 +136,10 @@ static bool sli_rail_mux_aux_cli_is_tx_fixed_psdu_echo(const uint8_t *psdu, uint
 }
 
 /* Observers for rail-mux-aux tx-fixed-psdu only. */
-#define RAIL_MUX_AUX_CLI_TX_COMPLETE_EVENTS (SL_RAIL_EVENT_TX_PACKET_SENT       \
-                                             | SL_RAIL_EVENT_TX_ABORTED          \
-                                             | SL_RAIL_EVENT_TX_UNDERFLOW        \
-                                             | SL_RAIL_EVENT_TX_CHANNEL_BUSY     \
+#define RAIL_MUX_AUX_CLI_TX_COMPLETE_EVENTS (SL_RAIL_EVENT_TX_PACKET_SENT    \
+                                             | SL_RAIL_EVENT_TX_ABORTED      \
+                                             | SL_RAIL_EVENT_TX_UNDERFLOW    \
+                                             | SL_RAIL_EVENT_TX_CHANNEL_BUSY \
                                              | SL_RAIL_EVENT_TX_BLOCKED)
 
 void sl_zigbee_rail_mux_aux_event_callback(sl_rail_handle_t rail_handle,
@@ -168,15 +161,13 @@ void sl_zigbee_rail_mux_aux_event_callback(sl_rail_handle_t rail_handle,
     sl_zigbee_af_cli_println("aux_tx_complete:0x%08lX", (unsigned long)(uintptr_t)tx_events);
     sli_rail_mux_aux_cli_observe_tx = 0U;
   }
-
   if (((events & SL_RAIL_EVENT_RX_PACKET_RECEIVED) != 0U)
-      && (sli_rail_mux_aux_cli_rx_print_enabled != 0U)
-      && (psdu != NULL)) {
-    if ((sli_rail_mux_aux_cli_suppress_local_fixed_psdu_echo != 0U)
-        && sli_rail_mux_aux_cli_is_tx_fixed_psdu_echo(psdu, psdu_length)) {
-      sli_rail_mux_aux_cli_suppress_local_fixed_psdu_echo = 0U;
-    } else {
+      && (sli_rail_mux_aux_cli_observe_rx != 0U)) {
+    // Ignore exact echo of the fixed TX PSDU so one-shot RX dump can capture peer/on-air traffic.
+    if (!sli_rail_mux_aux_cli_is_tx_fixed_psdu_echo(psdu, psdu_length)
+        && psdu != NULL) {
       sli_rail_mux_aux_cli_print_rx_psdu(psdu, psdu_length);
+      sli_rail_mux_aux_cli_observe_rx = 0U;
     }
   }
 }
@@ -184,8 +175,12 @@ void sl_zigbee_rail_mux_aux_event_callback(sl_rail_handle_t rail_handle,
 /**
  * CLI/task context only.
  *
- * Arms a one-shot TX-complete print, then writes the fixed PSDU and starts TX/CSMA.
- * Does not enable RX printing — use @c aux-rx-callback-on for that.
+ * Two logical pieces (code order must keep hooks before @c start_tx so async RAIL events see them):
+ *   1) **HW-test hooks** — optional raw-RX PSDU dump + TX-complete print
+ *      not required to perform a TX; see @ref sli_rail_mux_aux_rail_events_cb for RX vs TX fan-out).
+ *   2) **Minimal aux TX** — write fixed PSDU to mux TX FIFO then @c start_tx / CSMA.
+ *
+ * Failures after return can still surface in RAIL/mux callbacks (time-critical context).
  */
 void sl_zigbee_cli_rail_mux_aux_tx_fixed_psdu(sl_cli_command_arg_t *arguments)
 {
@@ -197,7 +192,7 @@ void sl_zigbee_cli_rail_mux_aux_tx_fixed_psdu(sl_cli_command_arg_t *arguments)
   sl_rail_csma_config_t csma = SL_RAIL_CSMA_CONFIG_802_15_4_2003_2P4_GHZ_OQPSK_CSMA;
 
   if (h == NULL) {
-    sl_zigbee_af_cli_println("aux_tx:need_try_register");
+    sl_zigbee_af_cli_println("aux_tx:need_register");
     return;
   }
 
@@ -205,11 +200,15 @@ void sl_zigbee_cli_rail_mux_aux_tx_fixed_psdu(sl_cli_command_arg_t *arguments)
     channel = sl_zigbee_get_radio_channel();
   }
 
-  // Arm before start_tx so async TX-complete is observed.
+  // ----- HW-test observers (optional; not required to transmit) -----------------
+  // Register before start_tx: RAIL will deliver RX_PACKET_RECEIVED / TX-complete asynchronously.
+  // Raw RX hook is unrelated to TX logic; this CLI bundles observe-next-RX + TX-done for mux CI.
   sli_rail_mux_aux_cli_observe_tx = 1U;
-  if (sli_rail_mux_aux_cli_rx_print_enabled != 0U) {
-    sli_rail_mux_aux_cli_suppress_local_fixed_psdu_echo = 1U;
-  }
+  sli_rail_mux_aux_cli_observe_rx = 1U;
+
+  sl_zigbee_af_cli_println("before aux_tx:fifo_written_fixed_psdu:%u", RAIL_MUX_AUX_CLI_TX_FIXED_PSDU_LEN);
+
+  // ----- Minimal aux TX: fixed PSDU → FIFO → start_tx / CSMA --------------------
 
   written = sl_zigbee_rail_mux_aux_write_tx_fifo(h,
                                                  rail_mux_aux_cli_tx_fixed_psdu_sample,
@@ -217,8 +216,8 @@ void sl_zigbee_cli_rail_mux_aux_tx_fixed_psdu(sl_cli_command_arg_t *arguments)
                                                  true);
   sl_zigbee_af_cli_println("aux_tx:fifo_written:%u_of_%u", written, RAIL_MUX_AUX_CLI_TX_FIXED_PSDU_LEN);
   if (written != RAIL_MUX_AUX_CLI_TX_FIXED_PSDU_LEN) {
-    sli_rail_mux_aux_cli_observe_tx = 0U;
-    sli_rail_mux_aux_cli_suppress_local_fixed_psdu_echo = 0U;
+    // Tear down observers on failure (same as successful path would leave armed until aux-rx-callback-off).
+    sli_rail_mux_aux_cli_disarm_tx_rx_observers();
     sl_zigbee_af_cli_println("aux_tx:abort");
     return;
   }
@@ -231,33 +230,24 @@ void sl_zigbee_cli_rail_mux_aux_tx_fixed_psdu(sl_cli_command_arg_t *arguments)
                                                   NULL);
   } else {
     st = sl_zigbee_rail_mux_aux_start_tx(h,
-                                        channel,
-                                        SL_RAIL_TX_OPTIONS_DEFAULT,
-                                        NULL);
+                                         channel,
+                                         SL_RAIL_TX_OPTIONS_DEFAULT,
+                                         NULL);
   }
   sl_zigbee_af_cli_println("aux_tx:tx_st:0x%04X ch:%u csma:%u", (unsigned int)st, channel, use_csma);
   if (st != SL_RAIL_STATUS_NO_ERROR) {
-    sli_rail_mux_aux_cli_observe_tx = 0U;
-    sli_rail_mux_aux_cli_suppress_local_fixed_psdu_echo = 0U;
+    sli_rail_mux_aux_cli_disarm_tx_rx_observers();
   } else {
+    sl_zigbee_af_cli_println("aux_raw_rx:dump_armed_next_packet");
     sl_zigbee_af_cli_println("aux_tx:tx_complete_cb_armed");
   }
-}
-
-void sl_zigbee_cli_rail_mux_aux_raw_rx_on(sl_cli_command_arg_t *arguments)
-{
-  (void)arguments;
-  sli_rail_mux_aux_cli_rx_print_enabled = 1U;
-  sli_rail_mux_aux_cli_suppress_local_fixed_psdu_echo = 0U;
-  sl_zigbee_af_cli_println("aux_raw_rx_cb:on");
 }
 
 void sl_zigbee_cli_rail_mux_aux_raw_rx_off(sl_cli_command_arg_t *arguments)
 {
   (void)arguments;
-  sli_rail_mux_aux_cli_rx_print_enabled = 0U;
-  sli_rail_mux_aux_cli_suppress_local_fixed_psdu_echo = 0U;
-  sl_zigbee_af_cli_println("aux_raw_rx_cb:off");
+  sli_rail_mux_aux_cli_disarm_tx_rx_observers();
+  sl_zigbee_af_cli_println("aux_raw_rx_cb:off aux_tx_complete_cb:off");
 }
 
 void sl_zigbee_cli_rail_mux_aux_rxdc_phy_select_get(sl_cli_command_arg_t *arguments)

@@ -21,7 +21,7 @@
 // Bootloader Version
 //
 #define BOOTLOADER_VERSION_MAIN_MAJOR             3
-#define BOOTLOADER_VERSION_MAIN_MINOR             2
+#define BOOTLOADER_VERSION_MAIN_MINOR             4
 
 #include "core/btl_util.h"
 MISRAC_DISABLE
@@ -176,6 +176,10 @@ MISRAC_ENABLE
 #define MINIMUM_REQUIRED_UPGRADE_SIZE (0x00018000UL)
 
 #elif defined(_SILICON_LABS_32B_SERIES_2_CONFIG_11)
+// The upgrade location needs to fit upgrades of up to 96k
+#define MINIMUM_REQUIRED_UPGRADE_SIZE (0x00018000UL)
+
+#elif defined(_SILICON_LABS_32B_SERIES_2_CONFIG_14)
 // The upgrade location needs to fit upgrades of up to 96k
 #define MINIMUM_REQUIRED_UPGRADE_SIZE (0x00018000UL)
 

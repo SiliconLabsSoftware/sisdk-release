@@ -9,6 +9,9 @@ metadata:
     id: sl_rail_util_coex
     name: RAIL Utility, Coexistence (RAIL 3)
     license: MSLA
+documentation:
+  docset: rail
+  document: rail-api/rail-util-coex
 provides:
 - name: sl_rail_util_coex
 requires:

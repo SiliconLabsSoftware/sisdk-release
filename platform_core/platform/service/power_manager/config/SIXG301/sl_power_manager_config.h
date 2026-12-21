@@ -35,14 +35,6 @@
 
 // <h>Power Manager Configuration
 
-// <q SL_POWER_MANAGER_CUSTOM_HF_OSCILLATOR_IRQ_HANDLER> Enable custom IRQ handler for external HF oscillator.
-// <i> Enable if CMU_IRQHandler/HFXO0_IRQHandler is needed from your application.
-// <i> The function sl_power_manager_irq_handler() will have to be called from you custom handler if this is enabled.
-// <i> Default: 0
-#ifndef SL_POWER_MANAGER_CUSTOM_HF_OSCILLATOR_IRQ_HANDLER
-#define SL_POWER_MANAGER_CUSTOM_HF_OSCILLATOR_IRQ_HANDLER  0
-#endif
-
 // <q SL_POWER_MANAGER_CONFIG_VOLTAGE_SCALING_FAST_WAKEUP> Enable fast wakeup (disable voltage scaling in EM2/3 mode)
 // <i> Enable or disable voltage scaling in EM2/3 modes (when available). This decreases wakeup time by about 30 us.
 // <i> Deprecated. It is replaced by the function sl_power_manager_em23_voltage_scaling_enable_fast_wakeup()
@@ -65,16 +57,6 @@
 #endif
 // </e>
 
-// <o SL_POWER_MANAGER_INIT_EMU_EM4_PIN_RETENTION_MODE> Pin retention mode
-// <i>
-// <EMU_EM4CTRL_EM4IORETMODE_DISABLE=> No retention
-// <EMU_EM4CTRL_EM4IORETMODE_EM4EXIT=> Retention through EM4
-// <EMU_EM4CTRL_EM4IORETMODE_SWUNLATCH=> Retention through EM4 and wakeup
-// <d> power_manager_pin_retention_disable
-#ifndef SL_POWER_MANAGER_INIT_EMU_EM4_PIN_RETENTION_MODE
-#define SL_POWER_MANAGER_INIT_EMU_EM4_PIN_RETENTION_MODE EMU_EM4CTRL_EM4IORETMODE_DISABLE
-#endif
-
 // <e SL_POWER_MANAGER_EXECUTION_MODES_FEATURE_EN> Enable Execution Modes feature
 // <i> This will override the SL_CLOCK_MANAGER_SYSCLK_SOURCE config in Clock Manager.
 // <i> The SYSCLK source will be hardcoded to HFRCODPLL in standard execution mode and will be changed to SOCPLL when switching to performance mode.
@@ -94,6 +76,19 @@
 #endif
 // </e>
 // </h>
+
+// <o SL_POWER_MANAGER_LOG_LEVEL_COMPILE_TIME> Power Manager Log Level
+// <SL_LOG_CONFIG_LEVEL_NONE  => NONE  (all Power Manager logs compiled out)
+// <SL_LOG_CONFIG_LEVEL_ERROR => ERROR
+// <SL_LOG_CONFIG_LEVEL_WARN  => WARN
+// <SL_LOG_CONFIG_LEVEL_INFO  => INFO
+// <SL_LOG_CONFIG_LEVEL_DEBUG => DEBUG (most verbose)
+// <i> Requires the Debug Logger. The global compile-time level may restrict
+// <i> this setting further; the global runtime level also filters emission.
+// <i> Default: SL_LOG_CONFIG_LEVEL_NONE
+#ifndef SL_POWER_MANAGER_LOG_LEVEL_COMPILE_TIME
+#define SL_POWER_MANAGER_LOG_LEVEL_COMPILE_TIME  SL_LOG_CONFIG_LEVEL_NONE
+#endif
 
 #endif /* SL_POWER_MANAGER_CONFIG_H */
 

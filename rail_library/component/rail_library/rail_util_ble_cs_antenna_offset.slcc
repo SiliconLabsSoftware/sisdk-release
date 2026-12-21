@@ -9,6 +9,9 @@ metadata:
     id: rail_util_cs_antenna_offset
     name: RAIL Utility, CS Antenna Offset (RAIL 2.x)
     license: Zlib
+documentation:
+  docset: rail
+  document: rail-api/rail-util-ble-cs-antenna-offset
 provides:
 - name: rail2_util_ble_cs_antenna_offset
 requires:

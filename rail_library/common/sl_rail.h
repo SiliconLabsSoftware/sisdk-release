@@ -581,9 +581,9 @@ sl_rail_status_t sl_rail_get_rf_path(sl_rail_handle_t rail_handle,
  *   mapping (\ref sl_rail_rf_switch_config_t::antenna_gpio_pattern) and the
  *   optional VDD power-gating on top. Once called, the switch is applied for
  *   any radio activity, not only Channel Sounding: VDD is routed first and
- *   follows PA/LNA or TX/RX, and the control pins follow the same signal for the
- *   default antenna, resting low while the radio is inactive. When CS is also
- *   used, configure the switch before calling sl_rail_ble_enable_cs()
+ *   follows PA/LNA or TX/RX. Each control pin that is high for antenna 1
+ *   follows that signal and rests low while the radio is inactive. When CS is
+ *   also used, configure the switch before calling sl_rail_ble_enable_cs()
  *   (documented in sl_rail_ble.h).
  *
  * @note While configured, the switch reserves asynchronous PRS channels: two
@@ -705,7 +705,7 @@ uint16_t sl_rail_set_fixed_length(sl_rail_handle_t rail_handle, uint16_t bytes);
  *   configuration change occurs. May be NULL if do not need a callback.
  * @return Status code indicating success of the function call.
  *
- * @note Unlike RAIL 2.x \ref RAIL_ConfigChannels(), this function only caches
+ * @note Unlike RAIL 2.x RAIL_ConfigChannels(), this function only caches
  *   the configuration and does not prepare any channel in the configuration.
  *   That action is deferred to the next call to a RAIL API where channel is
  *   passed as a parameter, namely
@@ -2095,7 +2095,7 @@ uint16_t sl_rail_write_tx_fifo(sl_rail_handle_t rail_handle,
  * suitable for \ref sl_rail_data_method_t::SL_RAIL_DATA_METHOD_PACKET_MODE
  * only.
  *
- * @note This is different than RAIL 2.x \ref RAIL_SetTxFifo() which
+ * @note This is different than RAIL 2.x RAIL_SetTxFifo() which
  *   disallowed transmit FIFOs smaller than \ref SL_RAIL_MINIMUM_FIFO_BYTES
  *   and would round down a non-power-of-2 size to the next-smaller power-of-2.
  *
@@ -3603,7 +3603,7 @@ sl_rail_status_t sl_rail_start_rx(sl_rail_handle_t rail_handle,
  * In multiprotocol, ensure that you properly yield the radio after this
  * call. See \ref rail_radio_scheduler_yield for more details.
  *
- * @note Unlike RAIL 2.x \ref RAIL_ScheduleRx(), in RAIL 3 the
+ * @note Unlike RAIL 2.x RAIL_ScheduleRx(), in RAIL 3 the
  *   \ref SL_RAIL_EVENT_RX_SCHEDULED_RX_END occurs
  *   regardless of \ref sl_rail_scheduled_rx_config_t::rx_transition_end_schedule
  *   setting. See that event for details.
@@ -3843,6 +3843,8 @@ sl_rail_status_t sl_rail_get_rx_packet_details(sl_rail_handle_t rail_handle,
  *   for this packet started on air.
  * @return \ref SL_RAIL_STATUS_NO_ERROR if the packet time was successfully
  *   calculated, or an appropriate error code otherwise.
+ * @note For SUN OFDM, SUN OQPSK, and PROP OQPSK, total_packet_bytes is ignored
+ *   and the adjustment always uses packet_duration_us.
  */
 sl_rail_status_t sl_rail_get_rx_time_preamble_start(sl_rail_handle_t rail_handle,
                                                     sl_rail_rx_packet_details_t *p_packet_details);
@@ -3864,6 +3866,8 @@ sl_rail_status_t sl_rail_get_rx_time_preamble_start(sl_rail_handle_t rail_handle
  *   word for this packet finished on air.
  * @return \ref SL_RAIL_STATUS_NO_ERROR if the packet time was successfully
  *   calculated, or an appropriate error code otherwise.
+ * @note For SUN OFDM, SUN OQPSK, and PROP OQPSK, total_packet_bytes is ignored
+ *   and the adjustment always uses packet_duration_us.
  */
 sl_rail_status_t sl_rail_get_rx_time_sync_word_end(sl_rail_handle_t rail_handle,
                                                    sl_rail_rx_packet_details_t *p_packet_details);
@@ -4151,7 +4155,7 @@ int8_t sl_rail_get_rssi_offset(sl_rail_handle_t rail_handle);
  * @note: If the radio is idled or this function is called with rssi_threshold_dbm as
  *   \ref SL_RAIL_RSSI_INVALID_DBM while RSSI detect is still in effect, a
  *   \ref SL_RAIL_EVENT_DETECT_RSSI_THRESHOLD may not occur and the detection is disabled.
- *   If the RSSI is already above threshold when this function is called then
+ *   If the RSSI is already above or equal to the threshold when this function is called then
  *   \ref SL_RAIL_EVENT_DETECT_RSSI_THRESHOLD will occur.
  *   Once the RSSI goes over the configured threshold and
  *   \ref SL_RAIL_EVENT_DETECT_RSSI_THRESHOLD occurs, this function needs to be
@@ -4161,6 +4165,36 @@ int8_t sl_rail_get_rssi_offset(sl_rail_handle_t rail_handle);
  */
 sl_rail_status_t sl_rail_set_rssi_detect_threshold(sl_rail_handle_t rail_handle,
                                                    int8_t rssi_threshold_dbm);
+
+/**
+ * Set the RSSI detection low threshold in dBm to trigger
+ * \ref SL_RAIL_EVENT_DETECT_RSSI_BELOW_THRESHOLD.
+ *
+ * @param[in] rail_handle A real RAIL instance handle.
+ * @param[in] rssi_threshold_dbm desired RSSI low threshold in dBm below which the event
+ *   \ref SL_RAIL_EVENT_DETECT_RSSI_BELOW_THRESHOLD is triggered.
+ * @return Status code indicating result of the function call.
+ *   Returns \ref SL_RAIL_STATUS_INVALID_STATE in multiprotocol,
+ *   if the requested rail_handle is not active.
+ *   Returns \ref SL_RAIL_STATUS_INVALID_CALL if called on parts on which this function
+ *   is not supported.
+ *
+ * When in receive, RSSI is sampled and if it is below the threshold,
+ * \ref SL_RAIL_EVENT_DETECT_RSSI_BELOW_THRESHOLD is triggered.
+ *
+ * @note: If the radio is idled or this function is called with rssi_threshold_dbm as
+ *   \ref SL_RAIL_RSSI_INVALID_DBM while RSSI detect is still in effect, a
+ *   \ref SL_RAIL_EVENT_DETECT_RSSI_BELOW_THRESHOLD may not occur and the detection is disabled.
+ *   If the RSSI is already below or equal to the threshold when this function is called then
+ *   \ref SL_RAIL_EVENT_DETECT_RSSI_BELOW_THRESHOLD will occur.
+ *   Once the RSSI goes below the configured threshold and
+ *   \ref SL_RAIL_EVENT_DETECT_RSSI_BELOW_THRESHOLD occurs, this function needs to be
+ *   called again to reactivate the RSSI threshold detection.
+ *
+ * This function is only available on EFR32 Series 2 Sub-GHz parts EFR32xG23 and EFR32xG25.
+ */
+sl_rail_status_t sl_rail_set_rssi_detect_below_threshold(sl_rail_handle_t rail_handle,
+                                                         int8_t rssi_threshold_dbm);
 
 /**
  * Get the RSSI detection threshold in dBm.
@@ -4176,6 +4210,21 @@ sl_rail_status_t sl_rail_set_rssi_detect_threshold(sl_rail_handle_t rail_handle,
  * This function is only available on EFR32 Series 2 Sub-GHz parts EFR32xG23 and EFR32xG25.
  */
 int8_t sl_rail_get_rssi_detect_threshold(sl_rail_handle_t rail_handle);
+
+/**
+ * Get the RSSI detection low threshold in dBm.
+ *
+ * @param[in] rail_handle A real RAIL instance handle.
+ * @return The RSSI low threshold in dBm corresponding to the rail_handle.
+ *
+ * @note: The function returns \ref SL_RAIL_RSSI_INVALID_DBM when
+ *   \ref sl_rail_set_rssi_detect_below_threshold() is not supported or disabled.
+ *   In multiprotocol, the function returns \ref SL_RAIL_RSSI_INVALID_DBM if rail_handle
+ *   is not active.
+ *
+ * This function is only available on EFR32 Series 2 Sub-GHz parts EFR32xG23 and EFR32xG25.
+ */
+int8_t sl_rail_get_rssi_detect_below_threshold(sl_rail_handle_t rail_handle);
 
 /**
  * Return the RSSI associated with the incoming packet.
@@ -5570,14 +5619,10 @@ sl_rail_status_t sl_rail_get_scheduler_status(sl_rail_handle_t rail_handle,
  * @param[in] task_type Type of task whose priority should be updated
  * @return Status code indicating success of the function call.
  *
- * While the application can use this function however it likes, a major use
- * case is being able to increase an infinite receive priority while receiving
- * a packet. In other words, a given \ref sl_rail_handle_t can maintain a very low
- * priority background receive, but upon getting a
- * \ref SL_RAIL_EVENT_RX_SYNC_0_DETECT_SHIFT or
- * \ref SL_RAIL_EVENT_RX_SYNC_1_DETECT_SHIFT event, the app can call this function
- * to increase the background RX priority to lower the risk another protocol
- * might preempt during packet reception.
+ * \ref SL_RAIL_TASK_TYPE_START_RX / \ref SL_RAIL_TASK_TYPE_OTHER update
+ * scheduler priority. \ref SL_RAIL_TASK_TYPE_RX / \ref SL_RAIL_TASK_TYPE_TX
+ * also update a matching scheduled RX/TX. \ref SL_RAIL_TASK_TYPE_ACK /
+ * \ref SL_RAIL_TASK_TYPE_RX_FRAME set PITA priority only.
  */
 sl_rail_status_t sl_rail_set_task_priority(sl_rail_handle_t rail_handle,
                                            uint8_t priority,
@@ -6047,8 +6092,9 @@ sl_rail_status_t sl_rail_get_thermal_protection(sl_rail_handle_t radio_handle,
  *
  * Values that are not populated yet or incorrect are set to 0.
  *
- * If \ref SL_RAIL_SUPPORTS_HFXO_COMPENSATION
- * temp_buffer[3] is the HFXO temperature
+ * If \ref SL_RAIL_SUPPORTS_HFXO_COMPENSATION, temp_buffer[3] is the last HFXO
+ * thermistor compensation temperature. It is updated only after an HFXO
+ * thermistor compensation measurement has completed.
  */
 sl_rail_status_t sl_rail_get_temperature(sl_rail_handle_t radio_handle,
                                          int16_t temp_buffer[SL_RAIL_TEMP_MEASURE_COUNT],
@@ -6266,6 +6312,20 @@ sl_rail_status_t sl_rail_get_thermistor_impedance(sl_rail_handle_t rail_handle,
                                                   uint32_t *p_thermistor_impedance_ohms);
 
 /**
+ * Configure a signed adjustment applied to thermistor impedance measurements.
+ *
+ * @param[in] rail_handle A radio-generic or real RAIL instance handle.
+ * @param[in] thermistor_impedance_adjustment_ohms Signed adjustment, in Ohms,
+ *   added to the measured thermistor impedance. Defaults to 0.
+ * @return Status code indicating success of the function call.
+ *
+ * @note This API is available if supported by the chip.
+ */
+sl_rail_status_t sl_rail_config_thermistor_impedance_adjustment(
+  sl_rail_handle_t rail_handle,
+  int32_t thermistor_impedance_adjustment_ohms);
+
+/**
  * Callback to convert the thermistor impedance into temperature, in Celsius.
  *
  * @param[in] rail_handle A radio-generic or real RAIL instance handle.
@@ -6348,6 +6408,12 @@ sl_rail_status_t sl_rail_config_hfxo_thermistor(sl_rail_handle_t rail_handle,
  *
  * @note Set delta_nominal_celsius and delta_critical_celsius to 0 to perform
  *   compensation after each transmit.
+ * @note Set zone_temperature_celsius,
+ *   delta_nominal_celsius, and/or delta_critical_celsius to
+ *   \ref SL_RAIL_HFXO_COMP_ZONE_TEMPERATURE_C_DEFAULT,
+ *   \ref SL_RAIL_HFXO_COMP_DELTA_NOMINAL_C_DEFAULT, and/or
+ *   \ref SL_RAIL_HFXO_COMP_DELTA_CRITICAL_C_DEFAULT to request platform
+ *   defaults where supported.
  */
 sl_rail_status_t sl_rail_config_hfxo_compensation(sl_rail_handle_t rail_handle,
                                                   const sl_rail_hfxo_compensation_config_t *p_hfxo_compensation_config);
@@ -6362,6 +6428,66 @@ sl_rail_status_t sl_rail_config_hfxo_compensation(sl_rail_handle_t rail_handle,
  */
 sl_rail_status_t sl_rail_get_hfxo_compensation_config(sl_rail_handle_t rail_handle,
                                                       sl_rail_hfxo_compensation_config_t *p_hfxo_compensation_config);
+
+/**
+ * Configure how HFXO compensation temperature thresholds are selected.
+ *
+ * @param[in] rail_handle A real RAIL instance handle.
+ * @param[in] p_hfxo_compensation_threshold_config A non-NULL pointer to the
+ *   threshold selection configuration.
+ * @return Status code indicating the result of the function call.
+ *
+ * In static mode, thresholds are selected from
+ * \ref sl_rail_hfxo_compensation_config_t. In adaptive mode, the platform uses
+ * asymmetric thresholds derived from the effective HFXO compensation curve.
+ *
+ * @note This API is available if supported by the chip.
+ */
+sl_rail_status_t sl_rail_config_hfxo_compensation_thresholds(
+  sl_rail_handle_t rail_handle,
+  const sl_rail_hfxo_compensation_threshold_config_t *p_hfxo_compensation_threshold_config);
+
+/**
+ * Get how HFXO compensation temperature thresholds are selected.
+ *
+ * @param[in] rail_handle A real RAIL instance handle.
+ * @param[out] p_hfxo_compensation_threshold_config A non-NULL pointer filled
+ *   with the threshold selection configuration.
+ * @return Status code indicating the result of the function call.
+ *
+ * @note This API is available if supported by the chip.
+ */
+sl_rail_status_t sl_rail_get_hfxo_compensation_thresholds(
+  sl_rail_handle_t rail_handle,
+  sl_rail_hfxo_compensation_threshold_config_t *p_hfxo_compensation_threshold_config);
+
+/**
+ * Configure HFXO temperature compensation polynomial coefficients.
+ *
+ * @param[in] rail_handle A real RAIL instance handle.
+ * @param[in] p_hfxo_temp_compensation_coefficients A non-NULL pointer to
+ *   HFXO temperature compensation polynomial coefficients.
+ * @return Status code indicating the result of the function call.
+ *
+ * @note This API is available if supported by the chip.
+ */
+sl_rail_status_t sl_rail_config_hfxo_temp_compensation_coefficients(
+  sl_rail_handle_t rail_handle,
+  const sl_rail_hfxo_temp_compensation_coefficients_t *p_hfxo_temp_compensation_coefficients);
+
+/**
+ * Get the effective HFXO temperature compensation polynomial coefficients.
+ *
+ * @param[in] rail_handle A real RAIL instance handle.
+ * @param[out] p_hfxo_temp_compensation_coefficients A non-NULL pointer filled
+ *   with the effective HFXO temperature compensation polynomial coefficients.
+ * @return Status code indicating the result of the function call.
+ *
+ * @note This API is available if supported by the chip.
+ */
+sl_rail_status_t sl_rail_get_hfxo_temp_compensation_coefficients(
+  sl_rail_handle_t rail_handle,
+  sl_rail_hfxo_temp_compensation_coefficients_t *p_hfxo_temp_compensation_coefficients);
 
 /**
  * Compute a frequency offset and compensate HFXO accordingly.
@@ -7072,6 +7198,16 @@ bool sl_rail_ble_supports_signal_identifier(sl_rail_handle_t rail_handle);
  * Runtime refinement of compile-time \ref SL_RAIL_BLE_SUPPORTS_SIMULSCAN_PHY.
  */
 bool sl_rail_ble_supports_simulscan_phy(sl_rail_handle_t rail_handle);
+
+/**
+ * Indicate whether this chip supports BLE HDT operation.
+ *
+ * @param[in] rail_handle A radio-generic or real RAIL instance handle.
+ * @return true if BLE HDT PHY is supported; false otherwise.
+ *
+ * Runtime refinement of compile-time -ref SL_RAIL_BLE_SUPPORTS_PROTOCOL_HDT.
+ */
+bool sl_rail_ble_supports_hdt_phy(sl_rail_handle_t rail_handle);
 
 /**
  * Indicate whether this chip supports the IEEE 802.15.4 protocol.

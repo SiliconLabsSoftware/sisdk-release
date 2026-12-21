@@ -5,17 +5,20 @@ description: >-
   This component enables the Mbed TLS multi-precision integer (MPI) library.
 category: Platform|Security|Mbed TLS|Utilities
 quality: production
+ui_hints:
+  visibility: never
 provides:
 - name: mbedtls_mpi
-requires:
-- name: mbedtls_core
 template_contribution:
-- name: mbedtls_config
+- name: psa_crypto_builtin_config
   value: MBEDTLS_BIGNUM_C
   # Default to support 256 bit MPI numbers. This can be increased by
   # other components when needed.
 - name: mbedtls_mpi_max
   value: 32
+documentation:
+  # Builtin multi-precision integers (mbedtls/private/bignum.h)
+  url: https://github.com/Mbed-TLS/TF-PSA-Crypto/blob/v1.1.1/drivers/builtin/include/mbedtls/private/bignum.h
 metadata:
   sbom:
     reference: mbedtls_sbom

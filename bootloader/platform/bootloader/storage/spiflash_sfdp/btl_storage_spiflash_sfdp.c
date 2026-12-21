@@ -438,8 +438,10 @@ BootloaderStorageImplementationInformation_t getDeviceInfo(void)
                                 | BOOTLOADER_STORAGE_IMPL_CAPABILITY_PAGE_ERASE_REQUIRED);
   flashInfo.pageEraseMs = SFDP_4KMaxEraseTime();
   flashInfo.partEraseMs = SFDP_maxEraseChipTime();
-  flashInfo.pageSize = SFDP_getPageSize();
-  //Check if 4K sector erase is supported by the device
+  // Erase unit consumed by storage_eraseRaw(). Program page size stays in
+  // SFDP_getPageSize() for storage_writeRaw().
+  flashInfo.pageSize = SFDP_getSectorSize();
+  // Parts without 4 KiB erase use the largest supported erase size.
   if (!SFDP_sectorErase()) {
     flashInfo.pageSize = SFDP_eraseSize();
   }

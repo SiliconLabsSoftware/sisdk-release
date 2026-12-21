@@ -4,14 +4,14 @@ description: >
   Creates WAN and PAN network interfaces to route IPv6 messages
   between the Wi-SUN network and Internet.
 package: wisun
-category: Wi-SUN|Application|Wi-SUN BR CLI
+category: Wi-SUN|Application|Wi-SUN Border Router CLI
 quality: evaluation
 
 
 requires:
-- name: netstack_silabs_lwip_core
-- name: netstack_silabs_lwip_api
-- name: netstack_silabs_lwip_netif_ethernet
+- name: silabs_lwip_core
+- name: silabs_lwip_api
+- name: silabs_lwip_netif_ethernet
 
 provides:
 - name: wisun_br_lwip
@@ -33,6 +33,10 @@ define:
 template_contribution:
 - name: component_catalog
   value: wisun_br_lwip
+
+documentation:
+  docset: wisun
+  document: wisun-stack-api/sl-wisun-br-wifi
 
 metadata:
   sbom:

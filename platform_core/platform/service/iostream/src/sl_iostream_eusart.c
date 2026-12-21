@@ -43,6 +43,7 @@
 #include "em_device.h"
 #include "sl_common.h"
 #include "sl_core.h"
+#include "sl_log_helper.h"
 
 #if (_SILICON_LABS_32B_SERIES < 3)
 #include "em_eusart.h"
@@ -57,6 +58,11 @@
 
 #if (defined(SL_CATALOG_POWER_MANAGER_PRESENT))
 #include "sl_power_manager.h"
+#include "sli_iostream_dmadrv.h"
+#endif
+
+#if defined(SL_CATALOG_GPIO_PERIPHERAL_PIN_LATCHING_PRESENT)
+#include "sl_gpio_peripheral_pin_latching.h"
 #endif
 
 #include <string.h>
@@ -113,15 +119,30 @@
 #define EUSART_HWFC_CTS_RTS     SL_HAL_EUSART_HW_FLOW_CONTROL_CTS_RTS
 #endif
 
+#if defined(SL_CATALOG_POWER_MANAGER_PRESENT)
+#if defined(EUART_COUNT) && (EUART_COUNT > 0)
+#define EUSART_ROUTEEN(ctx)     (GPIO->EUARTROUTE->ROUTEEN)
+#define EUSART_ROUTEEN_SET(ctx) (GPIO->EUARTROUTE_SET->ROUTEEN)
+#else
+#define EUSART_ROUTEEN(ctx)     (GPIO->EUSARTROUTE[(ctx)->port_index].ROUTEEN)
+#define EUSART_ROUTEEN_SET(ctx) (GPIO->EUSARTROUTE_SET[(ctx)->port_index].ROUTEEN)
+#endif
+#endif
+
 /*******************************************************************************
  **************************   LOCAL VARIABLES   ********************************
  ******************************************************************************/
 
 #if (defined(SL_CATALOG_POWER_MANAGER_PRESENT))
 static sl_power_manager_em_transition_event_handle_t on_power_manager_event_handle;
+static sl_power_manager_sleep_hook_handle_t eusart_sleep_hook_handle;
 
 static void on_power_manager_event(sl_power_manager_em_t from,
                                    sl_power_manager_em_t to);
+
+static void eusart_sleep_entry_hook(void);
+
+static void eusart_sleep_exit_hook(void);
 
 static sl_power_manager_em_transition_event_info_t on_power_manager_event_info =
 {
@@ -140,11 +161,19 @@ static sl_status_t eusart_tx(void *context, char c);
 
 static sl_status_t eusart_rx(void *context, char *c);
 
-#if defined(SL_CATALOG_POWER_MANAGER_PRESENT) && !defined(SL_IOSTREAM_UART_FLUSH_TX_BUFFER)
+static sl_status_t eusart_deinit(void *context);
+
+#if defined(SL_CATALOG_POWER_MANAGER_PRESENT)
+#if !defined(SL_IOSTREAM_UART_FLUSH_TX_BUFFER)
 static void eusart_tx_completed(void *context, bool enable);
 #endif
 
-static sl_status_t eusart_deinit(void *context);
+static sl_status_t eusart_suspend(const void *context);
+
+static sl_status_t eusart_resume(const void *context);
+
+static void eusart_unlatch_pins(const void *context);
+#endif
 
 #if defined(_SILICON_LABS_32B_SERIES_3)
 static inline sl_hal_eusart_parity_t iostream_to_hal_parity(sl_iostream_eusart_uart_parity_t parity)
@@ -158,7 +187,7 @@ static inline sl_hal_eusart_parity_t iostream_to_hal_parity(sl_iostream_eusart_u
       return SL_HAL_EUSART_NO_PARITY;
     default:
       // Unknown parity type
-      EFM_ASSERT(false);
+      SL_LOG_DEBUG_ASSERT(false);
       return SL_HAL_EUSART_NO_PARITY;
   }
 }
@@ -176,7 +205,7 @@ static inline sl_hal_eusart_stop_bits_t iostream_to_hal_stop(sl_iostream_eusart_
       return SL_HAL_EUSART_STOP_BITS_2;
     default:
       // Unknown stop bit type
-      EFM_ASSERT(false);
+      SL_LOG_DEBUG_ASSERT(false);
       return SL_HAL_EUSART_STOP_BITS_1;
   }
 }
@@ -184,7 +213,7 @@ static inline sl_hal_eusart_stop_bits_t iostream_to_hal_stop(sl_iostream_eusart_
 static inline sl_hal_eusart_hw_flow_control_t iostream_to_hal_flow_control(sl_iostream_eusart_uart_flow_control_t fc)
 {
   switch (fc) {
-    case SL_IOSTREAM_EUSART_UART_FLOW_CTRL_SOFT:
+    case SLI_IOSTREAM_EUSART_UART_FLOW_CTRL_SOFT:
     case SL_IOSTREAM_EUSART_UART_FLOW_CTRL_NONE:
       return SL_HAL_EUSART_HW_FLOW_CONTROL_NONE;
     case SL_IOSTREAM_EUSART_UART_FLOW_CTRL_CTS:
@@ -195,7 +224,7 @@ static inline sl_hal_eusart_hw_flow_control_t iostream_to_hal_flow_control(sl_io
       return SL_HAL_EUSART_HW_FLOW_CONTROL_CTS_RTS;
     default:
       // Unknown flow control type
-      EFM_ASSERT(false);
+      SL_LOG_DEBUG_ASSERT(false);
       return SL_HAL_EUSART_HW_FLOW_CONTROL_NONE;
   }
 }
@@ -212,7 +241,7 @@ static inline EUSART_Parity_TypeDef iostream_to_hal_parity(sl_iostream_eusart_ua
       return eusartOddParity;
     default:
       // Unknown parity type
-      EFM_ASSERT(false);
+      SL_LOG_DEBUG_ASSERT(false);
       return eusartNoParity;
   }
 }
@@ -230,7 +259,7 @@ static inline EUSART_Stopbits_TypeDef iostream_to_hal_stop(sl_iostream_eusart_ua
       return eusartStopbits2;
     default:
       // Unknown stop bit type
-      EFM_ASSERT(false);
+      SL_LOG_DEBUG_ASSERT(false);
       return eusartStopbits1;
   }
 }
@@ -238,7 +267,7 @@ static inline EUSART_Stopbits_TypeDef iostream_to_hal_stop(sl_iostream_eusart_ua
 static inline EUSART_HwFlowControl_TypeDef iostream_to_hal_flow_control(sl_iostream_eusart_uart_flow_control_t fc)
 {
   switch (fc) {
-    case SL_IOSTREAM_EUSART_UART_FLOW_CTRL_SOFT:
+    case SLI_IOSTREAM_EUSART_UART_FLOW_CTRL_SOFT:
     case SL_IOSTREAM_EUSART_UART_FLOW_CTRL_NONE:
       return eusartHwFlowControlNone;
     case SL_IOSTREAM_EUSART_UART_FLOW_CTRL_CTS:
@@ -249,7 +278,7 @@ static inline EUSART_HwFlowControl_TypeDef iostream_to_hal_flow_control(sl_iostr
       return eusartHwFlowControlCtsAndRts;
     default:
       // Unknown flow control type
-      EFM_ASSERT(false);
+      SL_LOG_DEBUG_ASSERT(false);
       return eusartHwFlowControlNone;
   }
 }
@@ -286,7 +315,7 @@ static inline CMU_Clock_TypeDef get_cmu_clock(uint8_t eusart_nbr)
     #endif // > 1
     default:
       // Invalid EUSART peripheral number
-      EFM_ASSERT(false);
+      SL_LOG_DEBUG_ASSERT(false);
       return SL_IOSTREAM_EUSART_CLOCK_REF(0);
   }
 }
@@ -298,7 +327,7 @@ static inline void init_hf_clocks(sl_iostream_eusart_config_t *eusart_config)
   // Use high frequency clock branch
   #if defined(_SILICON_LABS_32B_SERIES_2_CONFIG_2) \
   || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_7)  \
-  || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_9) \
+  || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_9)  \
   || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_11) \
   || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_14)
     #if defined(EUART_PRESENT)
@@ -325,7 +354,7 @@ static inline void init_lf_clocks(sl_iostream_eusart_config_t *eusart_config)
   // Use low frequency clock branch
   #if defined(_SILICON_LABS_32B_SERIES_2_CONFIG_2) \
   || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_7)  \
-  || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_9) \
+  || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_9)  \
   || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_11) \
   || defined(_SILICON_LABS_32B_SERIES_2_CONFIG_14)
   #if defined(EUART_PRESENT)
@@ -374,7 +403,8 @@ sl_status_t sl_iostream_eusart_init(sl_iostream_uart_t *iostream_uart,
   uint32_t freq;
   sl_clock_branch_t clock_branch = sl_device_peripheral_get_clock_branch(eusart_config->eusart);
   status = sl_clock_manager_get_clock_branch_frequency(clock_branch, &freq);
-  EFM_ASSERT(status == SL_STATUS_OK);
+  SL_LOG_DEBUG_ASSERT(status == SL_STATUS_OK);
+  (void)status;
 
   eusart_init.clock_div = sl_hal_eusart_uart_calculate_clock_div(freq,
                                                                  eusart_config->baudrate,
@@ -421,6 +451,11 @@ sl_status_t sl_iostream_eusart_init(sl_iostream_uart_t *iostream_uart,
 
 #endif
   uart_config->uart_periph->deinit = eusart_deinit;
+#if defined(SL_CATALOG_POWER_MANAGER_PRESENT)
+  uart_config->uart_periph->suspend = eusart_suspend;
+  uart_config->uart_periph->resume = eusart_resume;
+  uart_config->uart_periph->unlatch_pins = eusart_unlatch_pins;
+#endif
 
   status = sli_iostream_uart_context_init(iostream_uart,
                                           &eusart_context->context,
@@ -439,6 +474,9 @@ sl_status_t sl_iostream_eusart_init(sl_iostream_uart_t *iostream_uart,
   eusart_context->rts_pin = eusart_config->rts_pin;
   eusart_context->rts_port = eusart_config->rts_port;
   eusart_context->eusart = eusart_config->eusart;
+#if defined(EUSART_COUNT)
+  eusart_context->port_index = eusart_config->port_index;
+#endif
 
   // Configure GPIO pins
   sl_clock_manager_enable_bus_clock(SL_BUS_CLOCK_GPIO);
@@ -543,6 +581,9 @@ sl_status_t sl_iostream_eusart_init(sl_iostream_uart_t *iostream_uart,
   // Subscribe to notification to re-enable eusart after deepsleep.
   if (eusart_stream_list == NULL) {
     sl_power_manager_subscribe_em_transition_event(&on_power_manager_event_handle, &on_power_manager_event_info);
+    sl_power_manager_subscribe_sleep_hook(&eusart_sleep_hook_handle,
+                                          eusart_sleep_entry_hook,
+                                          eusart_sleep_exit_hook);
   }
   sl_slist_push(&eusart_stream_list, &eusart_context->node);
 #endif
@@ -577,7 +618,7 @@ void sl_iostream_eusart_irq_handler(sl_iostream_uart_t *iostream_uart)
   #endif
 
   // Unhandled IRQ Flag. Please check what bit is set in IF and open a bug report.
-  EFM_ASSERT(false);
+  SL_LOG_DEBUG_ASSERT(false);
 }
 
 /*******************************************************************************
@@ -666,6 +707,16 @@ static sl_status_t eusart_deinit(void *context)
   }
   #endif
 
+#if defined(EUART_COUNT) && (EUART_COUNT > 0)
+  GPIO->EUARTROUTE->ROUTEEN = _GPIO_EUART_ROUTEEN_RESETVALUE;
+  GPIO->EUARTROUTE->TXROUTE = _GPIO_EUART_TXROUTE_RESETVALUE;
+  GPIO->EUARTROUTE->RXROUTE = _GPIO_EUART_RXROUTE_RESETVALUE;
+#elif defined(EUSART_COUNT)
+  GPIO->EUSARTROUTE[eusart_context->port_index].ROUTEEN = _GPIO_EUSART_ROUTEEN_RESETVALUE;
+  GPIO->EUSARTROUTE[eusart_context->port_index].TXROUTE = _GPIO_EUSART_TXROUTE_RESETVALUE;
+  GPIO->EUSARTROUTE[eusart_context->port_index].RXROUTE = _GPIO_EUSART_RXROUTE_RESETVALUE;
+#endif
+
   // Disable EUSART IRQ
   #if defined(SL_CATALOG_POWER_MANAGER_PRESENT) && !defined(SL_IOSTREAM_UART_FLUSH_TX_BUFFER)
   EUSART_INT_DISABLE(eusart_periph, EUSART_IF_TXC);
@@ -678,18 +729,137 @@ static sl_status_t eusart_deinit(void *context)
   // Disable EUSART Clock
   sl_clock_manager_disable_bus_clock(eusart_context->bus_clock);
 
-  #if defined(SL_CATALOG_POWER_MANAGER_PRESENT)
-  // Subscribe to notification to re-enable eusart after deepsleep.
+#if defined(SL_CATALOG_POWER_MANAGER_PRESENT)
+  // Unsubscribe from  notifications and hooks.
   sl_slist_remove(&eusart_stream_list, &eusart_context->node);
   if (eusart_stream_list == NULL) {
     sl_power_manager_unsubscribe_em_transition_event(&on_power_manager_event_handle);
+    sl_power_manager_unsubscribe_sleep_hook(&eusart_sleep_hook_handle);
   }
 #endif
 
   return SL_STATUS_OK;
 }
 
-#if (defined(SL_CATALOG_POWER_MANAGER_PRESENT))
+#if defined(SL_CATALOG_POWER_MANAGER_PRESENT)
+/***************************************************************************//**
+ * Suspend EUSART hardware before EM2.
+ ******************************************************************************/
+static sl_status_t eusart_suspend(const void *context)
+{
+  const sl_iostream_uart_context_t *uart_ctx = (const sl_iostream_uart_context_t *)context;
+  const sl_iostream_eusart_context_t *eusart_context = (const sl_iostream_eusart_context_t *)uart_ctx;
+  EUSART_TypeDef *eusart_periph = sl_device_peripheral_eusart_get_base_addr(eusart_context->eusart);
+  sl_status_t status;
+
+  status = sli_iostream_dmadrv_pause_transfer(uart_ctx->rx_dma.channel);
+  if (status != SL_STATUS_OK) {
+    return status;
+  }
+
+  NVIC_DisableIRQ(uart_ctx->uart_periph->rx_irq_number);
+  EUSART_INT_DISABLE(eusart_periph, EUSART_IF_RXFL);
+
+#if defined(SL_CATALOG_GPIO_PERIPHERAL_PIN_LATCHING_PRESENT)
+  (void)sl_gpio_latch_peripheral_pins(eusart_context->eusart);
+#endif
+
+  // Once the route is removed, each pad follows its GPIO state.
+  EUSART_ROUTEEN(eusart_context) = 0U;
+  EUSART_DISABLE(eusart_periph);
+
+  return SL_STATUS_OK;
+}
+
+/***************************************************************************//**
+ * Resume EUSART hardware after sleep (sleep-exit hook).
+ ******************************************************************************/
+static sl_status_t eusart_resume(const void *context)
+{
+  const sl_iostream_uart_context_t *uart_ctx = (const sl_iostream_uart_context_t *)context;
+  const sl_iostream_eusart_context_t *eusart_context = (const sl_iostream_eusart_context_t *)uart_ctx;
+  EUSART_TypeDef *eusart_periph = sl_device_peripheral_eusart_get_base_addr(eusart_context->eusart);
+  sl_status_t status;
+
+  sl_clock_manager_enable_bus_clock(eusart_context->bus_clock);
+  EUSART_ENABLE(eusart_periph);
+
+  // Replicate the route enables set by eusart_init(), which only changes at init. The RTS
+  // route bit follows the CTS flag there, so it does here too to keep the same state.
+  // TX and RTS routes return while the peripheral is enabled and TX is idle (high).
+  bool rts_route = (eusart_context->flags & SLI_IOSTREAM_UART_FLAG_CTS) != 0U;
+#if defined(EUART_COUNT) && (EUART_COUNT > 0)
+  uint32_t route_enable = GPIO_EUART_ROUTEEN_TXPEN | (rts_route ? GPIO_EUART_ROUTEEN_RTSPEN : 0U);
+#else
+  uint32_t route_enable = GPIO_EUSART_ROUTEEN_TXPEN | GPIO_EUSART_ROUTEEN_RXPEN
+                          | (rts_route ? GPIO_EUSART_ROUTEEN_RTSPEN : 0U);
+#endif
+  EUSART_ROUTEEN_SET(eusart_context) = route_enable;
+
+  status = sli_iostream_dmadrv_resume_transfer(uart_ctx->rx_dma.channel);
+  if (status != SL_STATUS_OK) {
+    return status;
+  }
+
+  NVIC_ClearPendingIRQ(uart_ctx->uart_periph->rx_irq_number);
+  NVIC_EnableIRQ(uart_ctx->uart_periph->rx_irq_number);
+
+  return SL_STATUS_OK;
+}
+
+/***************************************************************************//**
+ * Unlatch EUSART GPIO pins after EM0 restore.
+ ******************************************************************************/
+static void eusart_unlatch_pins(const void *context)
+{
+#if defined(SL_CATALOG_GPIO_PERIPHERAL_PIN_LATCHING_PRESENT)
+  const sl_iostream_uart_context_t *uart_ctx = (const sl_iostream_uart_context_t *)context;
+  const sl_iostream_eusart_context_t *eusart_context = (const sl_iostream_eusart_context_t *)uart_ctx;
+
+  (void)sl_gpio_unlatch_peripheral_pins(eusart_context->eusart);
+#else
+  (void)context;
+#endif
+}
+
+/***************************************************************************//**
+ * Sleep-entry hook: suspend EUSART instances that do not listen while sleeping.
+ ******************************************************************************/
+static void eusart_sleep_entry_hook(void)
+{
+  sl_iostream_eusart_context_t *eusart_context;
+
+  SL_SLIST_FOR_EACH_ENTRY(eusart_stream_list, eusart_context, sl_iostream_eusart_context_t, node) {
+    sli_iostream_uart_suspend_context(&eusart_context->context);
+  }
+}
+
+/***************************************************************************//**
+ * Sleep-exit hook: restore EUSART instances suspended on entry.
+ ******************************************************************************/
+static void eusart_sleep_exit_hook(void)
+{
+  const sl_iostream_eusart_context_t *eusart_context;
+
+  SL_SLIST_FOR_EACH_ENTRY(eusart_stream_list, eusart_context, sl_iostream_eusart_context_t, node) {
+    sli_iostream_uart_resume_context(&eusart_context->context);
+  }
+}
+
+/***************************************************************************//**
+ * Unlatch after the last EM0 enable, then clear the suspend flag.
+ ******************************************************************************/
+static void eusart_finish_em0_wake(sl_iostream_eusart_context_t *eusart_context)
+{
+  sl_iostream_uart_context_t *uart_ctx = &eusart_context->context;
+
+  if (uart_ctx->uart_sleep_suspended
+      && uart_ctx->uart_periph->unlatch_pins != NULL) {
+    uart_ctx->uart_periph->unlatch_pins(uart_ctx);
+    uart_ctx->uart_sleep_suspended = false;
+  }
+}
+
 /***************************************************************************//**
  * Power Manager callback notification for EUSART.
  * It is used to re-enabled EUSART module after deepsleeping.
@@ -704,16 +874,28 @@ static void on_power_manager_event(sl_power_manager_em_t from,
     case SL_POWER_MANAGER_EM0:
     case SL_POWER_MANAGER_EM1:
       SL_SLIST_FOR_EACH_ENTRY(eusart_stream_list, eusart_context, sl_iostream_eusart_context_t, node) {
+        // EM1 notifications also fire inside one sl_power_manager_sleep() call, before
+        // the sleep-exit hook, while the HFXO is restored. Leave a suspended UART
+        // disabled until that hook resumes it.
+        if ((to == SL_POWER_MANAGER_EM1)
+            && eusart_context->context.uart_sleep_suspended) {
+          continue;
+        }
         sl_clock_manager_enable_bus_clock(eusart_context->bus_clock);
         // Re-enable EUSART for non EM2 capable instance
         EUSART_ENABLE(sl_device_peripheral_eusart_get_base_addr(eusart_context->eusart));
+        // EM2 wake: this enable is the last one. EM1 fallback never gets here;
+        // sl_iostream_uart_wakeup() unlatches that path.
+        if (to == SL_POWER_MANAGER_EM0) {
+          eusart_finish_em0_wake(eusart_context);
+        }
       }
       break;
 
     case SL_POWER_MANAGER_EM2:
 
       SL_SLIST_FOR_EACH_ENTRY(eusart_stream_list, eusart_context, sl_iostream_eusart_context_t, node) {
-        if (!eusart_context->context.rx_enable && !eusart_context->context.tx_idle) {
+        if (!eusart_context->context.tx_idle) {
           sl_clock_manager_disable_bus_clock(eusart_context->bus_clock);
         }
       }

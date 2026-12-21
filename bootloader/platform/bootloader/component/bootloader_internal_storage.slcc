@@ -23,6 +23,9 @@ provides:
 requires:
 - name: bootloader_interface_common
 - name: bootloader_crc
+- name: bootloader_delay_driver
+- name: udelay
+- name: btldriver_util
 config_file:
 - path: platform/bootloader/config/btl_internal_storage_cfg.h
   file_id: btl_internal_storage_config
@@ -35,6 +38,8 @@ config_file:
 template_file:
 - path: platform/bootloader/config/internal_storage_slot_cfg/btl_internal_storage_slot_cfg_default.h.jinja
   unless: [btl_storage_slot_cfg_default_override]
+documentation:
+  url: https://docs.silabs.com/mcu-bootloader/latest/bootloader-user-guide-gsdk-4/07-configuring-the-gecko-bootloader
 metadata:
   sbom:
     license: MSLA

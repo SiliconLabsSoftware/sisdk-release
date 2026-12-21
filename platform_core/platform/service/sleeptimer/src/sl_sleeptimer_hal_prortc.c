@@ -33,6 +33,7 @@
 
 #include "sl_sleeptimer.h"
 #include "sli_sleeptimer_hal.h"
+#include "sli_sleeptimer_log.h"
 #include "sl_core.h"
 #include "sl_clock_manager.h"
 #include "sl_interrupt_manager.h"
@@ -41,6 +42,8 @@
 #if defined(SL_COMPONENT_CATALOG_PRESENT)
 #include  <sl_component_catalog.h>
 #endif
+
+#include "sl_log_helper.h"
 
 #if defined(SL_CATALOG_POWER_MANAGER_PRESENT)
 #include "sl_power_manager.h"
@@ -177,6 +180,8 @@ void sleeptimer_hal_init_timer(void)
 
   sl_interrupt_manager_clear_irq_pending(PRORTC_IRQn);
   sl_interrupt_manager_enable_irq(PRORTC_IRQn);
+
+  SLI_SLEEPTIMER_LOG_DEBUG("HAL initialized on PRORTC");
 }
 
 /******************************************************************************
@@ -468,7 +473,7 @@ uint16_t sleeptimer_hal_get_clock_accuracy(void)
 uint32_t sleeptimer_hal_get_capture(void)
 {
   // Invalid for PRORTC peripheral
-  EFM_ASSERT(0);
+  SL_LOG_DEBUG_ASSERT(0);
   return 0;
 }
 
@@ -479,7 +484,7 @@ uint32_t sleeptimer_hal_get_capture(void)
 void sleeptimer_hal_reset_prs_signal(void)
 {
   // Invalid for PRORTC peripheral
-  EFM_ASSERT(0);
+  SL_LOG_DEBUG_ASSERT(0);
 }
 
 /***************************************************************************//**

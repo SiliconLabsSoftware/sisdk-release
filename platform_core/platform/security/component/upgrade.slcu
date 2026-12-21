@@ -21,3 +21,107 @@ upgrade:
           - cryptoacc_library
         add:
           - libcryptosoc
+  - sdk:
+      id: simplicity_sdk
+      version: "2026.12.0"
+    component:
+      # Deleted IDs must be removed declaratively so upgrades are not cancelled
+      # when the target SDK no longer ships these components.
+      - trigger: mbedtls_ecc_secp192r1
+        description: >
+          Removed mbedtls_ecc_secp192r1. secp192r1 is no longer supported in
+          Mbed TLS 4 / TF-PSA-Crypto. Select a supported curve if needed.
+          For detailed information about the migration, refer to: https://docs.silabs.com/gecko-platform/latest/platform-security-mbedtls/mbedtls4_migration_guide
+          Note: Incomplete migration may result in code size increase.
+        status: user_verification
+        remove:
+          - id: mbedtls_ecc_secp192r1
+      - trigger: mbedtls_ecc_secp224r1
+        description: >
+          Removed mbedtls_ecc_secp224r1. secp224r1 is no longer supported as a
+          public ECC component in Mbed TLS 4 / TF-PSA-Crypto. Select a supported
+          curve if needed.
+          For detailed information about the migration, refer to: https://docs.silabs.com/gecko-platform/latest/platform-security-mbedtls/mbedtls4_migration_guide
+          Note: Incomplete migration may result in code size increase.
+        status: user_verification
+        remove:
+          - id: mbedtls_ecc_secp224r1
+      - trigger: psa_crypto_ecc_secp192r1
+        description: >
+          Removed psa_crypto_ecc_secp192r1. secp192r1 is no longer supported in
+          Mbed TLS 4 / TF-PSA-Crypto. Select a supported curve if needed.
+          For detailed information about the migration, refer to: https://docs.silabs.com/gecko-platform/latest/platform-security-mbedtls/mbedtls4_migration_guide
+          Note: Incomplete migration may result in code size increase.
+        status: user_verification
+        remove:
+          - id: psa_crypto_ecc_secp192r1
+      - trigger: psa_crypto_ecc_secp224r1
+        description: >
+          Removed psa_crypto_ecc_secp224r1. secp224r1 is no longer supported as a
+          public PSA ECC component in Mbed TLS 4 / TF-PSA-Crypto. Select a
+          supported curve if needed.
+          For detailed information about the migration, refer to: https://docs.silabs.com/gecko-platform/latest/platform-security-mbedtls/mbedtls4_migration_guide
+          Note: Incomplete migration may result in code size increase.
+        status: user_verification
+        remove:
+          - id: psa_crypto_ecc_secp224r1
+      - trigger: mbedtls_slcrypto
+        description: >
+          Removed obsolete mbedtls_slcrypto. Silicon Labs Mbed TLS support is
+          provided through current mbedtls_* / psa_crypto_* components.
+          For detailed information about the migration, refer to: https://docs.silabs.com/gecko-platform/latest/platform-security-mbedtls/mbedtls4_migration_guide
+          Note: Incomplete migration may result in code size increase.
+        status: automatic
+        remove:
+          - id: mbedtls_slcrypto
+      - trigger: mbedtls_oid
+        description: >
+          Removed mbedtls_oid. OID tables are internal to X.509 in Mbed TLS 4.
+          Numeric OID conversion remains via mbedtls/oid.h when
+          mbedtls_x509_use or mbedtls_x509_create is selected.
+          For detailed information about the migration, refer to: https://docs.silabs.com/gecko-platform/latest/platform-security-mbedtls/mbedtls4_migration_guide
+          Note: Incomplete migration may result in code size increase.
+        status: automatic
+        remove:
+          - id: mbedtls_oid
+      - trigger: mbedtls_pkcs12
+        description: >
+          Removed mbedtls_pkcs12. DES and PKCS#12 PBE are no longer supported
+          in Mbed TLS 4 / TF-PSA-Crypto.
+          For detailed information about the migration, refer to: https://docs.silabs.com/gecko-platform/latest/platform-security-mbedtls/mbedtls4_migration_guide
+          Note: Incomplete migration may result in code size increase.
+        status: automatic
+        remove:
+          - id: mbedtls_pkcs12
+      - trigger: mbedtls_hkdf
+        description: >
+          Replaced deleted mbedtls_hkdf with psa_crypto_hkdf. Port classic
+          mbedtls_hkdf_* API calls to PSA key derivation if still used.
+          For detailed information about the migration, refer to: https://docs.silabs.com/gecko-platform/latest/platform-security-mbedtls/mbedtls4_migration_guide
+          Note: Incomplete migration may result in code size increase.
+        status: automatic
+        remove:
+          - id: mbedtls_hkdf
+        add:
+          - id: psa_crypto_hkdf
+      # ECDHE + TLS/DTLS/server share one script so ECDHE selection is captured
+      # before mbedtls_tls is removed (ecdhe requires tls).
+      - script: platform_core/platform/security/component/scripts/upgrade_mbedtls4_ecdhe.lua
+        description: >
+          Replace deprecated ECDHE and TLS/DTLS/server components. ECDHE is
+          migrated from the source selection state before TLS removal. ECDHE-RSA
+          auto-migration is deferred.
+      - script: platform_core/platform/security/component/scripts/upgrade_mbedtls4_crypto.lua
+        description: >
+          Replace explicitly selected legacy Mbed TLS crypto components
+          (AES/CCM/GCM/ciphers/hashes/ECDH/ECDSA/ECC/RSA and related) with PSA
+          Crypto equivalents. Does not enable mbedtls_declare_private_identifiers;
+          applications that still call classic mbedtls_* crypto APIs must select
+          that component explicitly. The dependency resolver may retain some
+          mbedtls_* components as software backends.
+      # No mbedtls_jpake -> psa_crypto_jpake rule: declarative triggers and
+      # slc.is_selected both include autoselected components (SLC 6.0.25), so a
+      # swap wrongly adds explicit psa_crypto_jpake (e.g. tz_psa_crypto_x509_s).
+      # Explicit mbedtls_jpake already requires psa_crypto_jpake when psa_crypto
+      # is present; leave selection to the resolver until user-vs-auto selection
+      # is available to upgrade scripts.

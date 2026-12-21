@@ -16,16 +16,18 @@ provides:
 requires:
 - name: device_series_3
 template_contribution:
-- name: mbedtls_config
+- name: psa_crypto_builtin_config
   value: MBEDTLS_ENTROPY_NV_SEED
-- name: mbedtls_config
+- name: psa_crypto_builtin_config
   value: MBEDTLS_PLATFORM_C
-- name: mbedtls_config
+- name: psa_crypto_builtin_config
   value: MBEDTLS_PLATFORM_NV_SEED_ALT
-- name: mbedtls_config
+- name: psa_crypto_builtin_config
   value: MBEDTLS_PLATFORM_STD_NV_SEED_READ sli_nv_seed_read
-- name: mbedtls_config
+- name: psa_crypto_builtin_config
   value: MBEDTLS_PLATFORM_STD_NV_SEED_WRITE sli_nv_seed_write
+documentation:
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.MBEDTLS_ENTROPY_NV_SEED
 metadata:
   sbom:
     license: Zlib

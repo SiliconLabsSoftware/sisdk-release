@@ -40,6 +40,8 @@ provides:
 config_file:
 - path: platform/bootloader/config/btl_apploader_config.h
   file_id: btl_apploader_config
+documentation:
+  url: https://docs.silabs.com/mcu-bootloader/latest/using-gecko-bootloader-with-bluetooth-apps/03-bluetooth-ota-upgrade
 metadata:
   sbom:
     license: MSLA

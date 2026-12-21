@@ -45,15 +45,85 @@ ACTION_USING_REG_ADDR = [
 ARG_OFFSET_POS = 0
 ARG_OPCODE_POS = 28
 
-class Sequences(object):
-    def __init__(self, chip, regBaseYml, dataYml, isInternal=False):
-        self.regBaseYml = regBaseYml
-        self.dataYml = dataYml
-        self.isInternal = isInternal
-        self.fileName = dataYml['Name'] + '_internal' if self.isInternal else dataYml['Name']
-        self.fileInclude = dataYml.get('FileIncludes')
+# Runtime / reserved SEQACC BASE[] slots. Indices come from RuntimeBases in
+# seqacc_regbases.yml. Families opt in per alias with "<alias>: runtime".
+# DYNAMIC is always reserved; other entries (e.g. REPAINT_MEM) only reserve
+# their index on families that opted in.
+RUNTIME_ALIAS_VALUE = 'runtime'
+REQUIRED_RUNTIME_BASES = ('REPAINT_MEM', 'DYNAMIC')
+ALWAYS_ACTIVE_RUNTIME_BASES = ('DYNAMIC',)
+
+
+def loadRuntimeBases(regBaseYml):
+    """Load and validate the top-level RuntimeBases map from seqacc_regbases.yml."""
+    runtimeBases = regBaseYml.get('RuntimeBases')
+    if not isinstance(runtimeBases, dict) or not runtimeBases:
+        raise Exception('seqacc_regbases.yml must define a top-level RuntimeBases map '
+                        '(e.g. REPAINT_MEM: 14, DYNAMIC: 15).')
+
+    loaded = {}
+    for name, index in runtimeBases.items():
+        if isinstance(index, bool) or not isinstance(index, int):
+            raise Exception('RuntimeBases.{} must be an integer BASE index, not {}.'.format(name, index))
+        loaded[str(name)] = index
+
+    for required in REQUIRED_RUNTIME_BASES:
+        if required not in loaded:
+            raise Exception('RuntimeBases is missing required entry {}.'.format(required))
+
+    if len(set(loaded.values())) != len(loaded):
+        raise Exception('RuntimeBases indices must be unique.')
+
+    return loaded
+
+
+def runtimeBaseMacroName(alias):
+    """C macro for a runtime base. REPAINT_MEM -> SEQACC_REGBASES_REPAINT_BASE_ENTRY."""
+    stem = alias[:-4] if alias.endswith('_MEM') else alias
+    return 'SEQACC_REGBASES_{}_BASE_ENTRY'.format(stem)
+
+
+def isRuntimeBaseActive(name, aliases, runtimeBases):
+    """True if this RuntimeBases entry is reserved for the current family."""
+    if name not in runtimeBases:
+        return False
+    if name in ALWAYS_ACTIVE_RUNTIME_BASES:
+        return True
+    return (aliases or {}).get(name) == RUNTIME_ALIAS_VALUE
+
+
+def isRuntimeDest(dest, alias, runtimeBases, seqName):
+    """True if dest is a RuntimeBases alias. Raises if the family did not opt in."""
+    if dest not in runtimeBases:
+        return False
+    target = (alias or {}).get(dest)
+    if target == RUNTIME_ALIAS_VALUE:
+        return True
+    if dest in (alias or {}):
+        raise KeyError('{} used in sequence {} but Alias {} is {}, not "{}". '
+                       'Runtime bases are not addresses; see RuntimeBases in seqacc_regbases.yml.'.format(
+                           dest, seqName, dest, target, RUNTIME_ALIAS_VALUE))
+    raise KeyError('{} used in sequence {} but this part did not opt in. '
+                   'Add "{}: {}" under Alias in seqacc_regbases.yml.'.format(
+                       dest, seqName, dest, RUNTIME_ALIAS_VALUE))
+
+
+def runtimeNameForIndex(runtimeBases, index, aliases=None):
+    """Return the active RuntimeBases alias for a reserved index, or None."""
+    for name, reservedIndex in runtimeBases.items():
+        if reservedIndex == index and isRuntimeBaseActive(name, aliases, runtimeBases):
+            return name
+    return None
+
+
+class CompilerContext(object):
+    def __init__(self, chip, reg_base_yml, sequences_yml):
+        self.sequences_yml = sequences_yml
+        self.fileName = sequences_yml['Name']
+        self.fileInclude = sequences_yml.get('FileIncludes')
         self.sequences = {}
         self.regBases = {}
+        self.runtimeBases = loadRuntimeBases(reg_base_yml)
 
         self.chip = chip.upper()
         self.part = self.chip
@@ -62,14 +132,20 @@ class Sequences(object):
         except KeyError:
             for code_name in factory.RM_S3_PART_FAMILY_NAMES:
                 try:
-                    if factory.get_mod_name(code_name).upper() == self.chip:
+                    if factory.get_mod_name(code_name).upper() == self.chip or code_name in self.chip:
                         self.part = code_name
                         break
                 except KeyError:
                     pass
 
-        rm_factory = RM_Factory(self.part)
+        self.chip_base_addr = reg_base_yml.get(chip)
+        if self.chip_base_addr is None:
+            self.chip_base_addr = reg_base_yml.get(self.part)
+            if self.chip_base_addr is None:
+                raise Exception("{} part is not defined in seqacc_regbases.yml."
+                                "\nCheck if base addresses are defined for this part.".format(chip))
 
+        rm_factory = RM_Factory(self.part)
         self.rm = rm_factory()
 
         rail_scripts_path = os.path.split(os.path.dirname(os.path.abspath(__file__)))[0]
@@ -81,49 +157,61 @@ class Sequences(object):
             self.get_git_dir_branch_and_commit(rm_path)
 
     def handler(self):
-        for sequenceName, sequenceValue in self.dataYml['Sequences'].items():
+        for sequenceName, sequenceValue in self.sequences_yml['Sequences'].items():
             print("\n")
-            sequence = Sequence(self.chip, self.regBaseYml, self.dataYml, sequenceName, sequenceValue, isInternal=self.isInternal)
+            sequence = Sequence(self.chip, self.part, self.rm, self.chip_base_addr,
+                                sequenceName, sequenceValue, self.runtimeBases)
+            sequence.validateRuntimeBases()
             sequence.sequenceHandler()
             self.sequences[sequenceName] = sequence
 
-            if sequence.baseAddrConfigName not in self.regBases:
-                self.regBases[sequence.baseAddrConfigName] = {}
-                self.regBases[sequence.baseAddrConfigName]['BaseAddr'] = sequence.baseAddrConfig['BaseAddr']
-                self.regBases[sequence.baseAddrConfigName]['Define'] = sequence.baseAddrConfig.get('Define', 'SEQACC_BASE_ADDR_CFG_DFLT_ARRAY_SZ')
+            base_addr_config_name = sequence.getBaseAddrConfigName()
+            if base_addr_config_name not in self.regBases:
+                self.regBases[base_addr_config_name] = {}
+                self.regBases[base_addr_config_name]['BaseAddr'] = sequence.baseAddrConfig['BaseAddr']
+                self.regBases[base_addr_config_name]['Define'] = sequence.baseAddrConfig.get('Define', 'SEQACC_BASE_ADDR_CFG_DFLT_ARRAY_SZ')
 
                 # Get the positions of the fields in the SEQACC argument
-                self.regBases[sequence.baseAddrConfigName]['OpcodePos'] = ARG_OPCODE_POS
-                self.regBases[sequence.baseAddrConfigName]['BasePos'] = sequence.basePos
-                self.regBases[sequence.baseAddrConfigName]['BasePosRegField'] = sequence.basePos << 4
-                self.regBases[sequence.baseAddrConfigName]['ContWrPos'] = sequence.contWrPos
-                self.regBases[sequence.baseAddrConfigName]['OffsetPos'] = ARG_OFFSET_POS
+                self.regBases[base_addr_config_name]['OpcodePos'] = ARG_OPCODE_POS
+                self.regBases[base_addr_config_name]['BasePos'] = sequence.basePos
+                self.regBases[base_addr_config_name]['BasePosRegField'] = sequence.basePos << 4
+                self.regBases[base_addr_config_name]['ContWrPos'] = sequence.contWrPos
+                self.regBases[base_addr_config_name]['OffsetPos'] = ARG_OFFSET_POS
 
                 # Get the masks to each field in the SEQACC argument
-                self.regBases[sequence.baseAddrConfigName]['OpcodeMask'] = ((1 << ARG_OPCODE_POS) - 1) ^ 0xFFFFFFFF
-                self.regBases[sequence.baseAddrConfigName]['BaseMask'] = ((1 << (ARG_OPCODE_POS - sequence.basePos)) - 1) << sequence.basePos
-                self.regBases[sequence.baseAddrConfigName]['OffsetAddrMask'] = (2 ** (sequence.contWrPos) - 1)
-                self.regBases[sequence.baseAddrConfigName]['ContWrMask'] = ((self.regBases[sequence.baseAddrConfigName]['OpcodeMask']
-                                                                             | self.regBases[sequence.baseAddrConfigName]['BaseMask']
-                                                                             | self.regBases[sequence.baseAddrConfigName]['OffsetAddrMask'])
+                self.regBases[base_addr_config_name]['OpcodeMask'] = ((1 << ARG_OPCODE_POS) - 1) ^ 0xFFFFFFFF
+                self.regBases[base_addr_config_name]['BaseMask'] = ((1 << (ARG_OPCODE_POS - sequence.basePos)) - 1) << sequence.basePos
+                self.regBases[base_addr_config_name]['OffsetAddrMask'] = (2 ** (sequence.contWrPos) - 1)
+                self.regBases[base_addr_config_name]['ContWrMask'] = ((self.regBases[base_addr_config_name]['OpcodeMask']
+                                                                             | self.regBases[base_addr_config_name]['BaseMask']
+                                                                             | self.regBases[base_addr_config_name]['OffsetAddrMask'])
                                                                             ^ 0xFFFFFFFF)
                 # Mask to get the base address from a 32-bit address
-                self.regBases[sequence.baseAddrConfigName]['BaseAddrMask'] = self.regBases[sequence.baseAddrConfigName]['OffsetAddrMask'] ^ 0xFFFFFFFF
-                self.regBases[sequence.baseAddrConfigName]['BitOpMask'] = 0
+                self.regBases[base_addr_config_name]['BaseAddrMask'] = self.regBases[base_addr_config_name]['OffsetAddrMask'] ^ 0xFFFFFFFF
+                self.regBases[base_addr_config_name]['BitOpMask'] = 0
                 for i, addr in enumerate(list(sequence.baseAddrConfig['BaseAddr'].keys())[:-1]):
                     if addr != 0xB0000000 and addr != 0xA0000000:
-                        self.regBases[sequence.baseAddrConfigName]['BitOpMask'] |= (1 << i)
-
+                        self.regBases[base_addr_config_name]['BitOpMask'] |= (1 << i)
 
             print("{}: {} bytes".format(sequenceName, sequence.lengthWord * 4))
 
     def getRender(self):
-        return {'RegBases': self.regBases, 'Sequences': self.sequences, 'internal': self.isInternal,
+        aliases = {}
+        if self.sequences:
+            aliases = next(iter(self.sequences.values())).alias or {}
+        runtimeBases = [{'alias': alias,
+                         'index': index,
+                         'macro': runtimeBaseMacroName(alias)}
+                        for alias, index in self.runtimeBases.items()
+                        if isRuntimeBaseActive(alias, aliases, self.runtimeBases)]
+        return {'RegBases': self.regBases, 'Sequences': self.sequences,
                 'FileName': self.fileName, 'FileIncludes': self.fileInclude,
-                'RailScriptsDir' : self.rail_scripts_dir, 'RailScriptsCommit' : self.rail_scripts_commit,
-                'RmDir' : self.rm_dir, 'RmCommit' : self.rm_commit}
+                'RuntimeBases': runtimeBases,
+                'RailScriptsDir': self.rail_scripts_dir, 'RailScriptsCommit': self.rail_scripts_commit,
+                'RmDir': self.rm_dir, 'RmCommit': self.rm_commit}
 
-    def get_git_dir_branch_and_commit(self, path):
+    @staticmethod
+    def get_git_dir_branch_and_commit(path):
         if 'rail_scripts' in path:
             root_dir = 'rail_scripts'
         elif 'host_py_rm_studio_internal' in path:
@@ -150,49 +238,58 @@ class Sequences(object):
 
         return git_dir, git_branch, git_commit
 
-class Sequence(Sequences):
-    def __init__(self, chip, regBaseYml, dataYml, name, seqData, isInternal=False):
-        super().__init__(chip, regBaseYml, dataYml, isInternal=False)
+
+class Sequence(object):
+    def __init__(self, chip, part, rm, chip_base_addr, name, data, runtimeBases):
+        self.chip = chip
+        self.part = part
+        self.rm = rm
+        self.chip_base_addr = chip_base_addr
         self.name = name
-        self.regBaseYml = regBaseYml
-        self.data = seqData
-        self.isInternal = isInternal
-        self.baseAddrConfigName = self.data.get('BaseAddrCfg', {}).get('Name', 'BaseAddrCfgDefault')
-        self.baseAddrAccess = self.data.get('BaseAddrCfg', {}).get('Access', self.baseAddrConfigName)
+        self.data = data
+        self.runtimeBases = runtimeBases
 
-        self.baseAddrConfig = self.getConfig(regBaseYml, chip, self.baseAddrConfigName)
-        if self.baseAddrConfig is None:
-            # Try with the part name
-            self.baseAddrConfig = self.getConfig(regBaseYml, self.part, self.baseAddrConfigName)
-            if self.baseAddrConfig is None:
-                    raise Exception("{} part is not defined in seqacc_regbases.yml."
-                                    "\nCheck if base addresses are defined for this part.".format(chip, self.baseAddrConfigName))
+        base_addr_config_name = self.getBaseAddrConfigName()
+        self.baseAddrConfig = self.chip_base_addr[base_addr_config_name]
 
-        self.basePos = self.getConfig(regBaseYml, chip, self.baseAddrConfigName, 'BasePos')
+        self.basePos = self.baseAddrConfig.get('BasePos')
         if self.basePos is None:
-            # Try with the part name
-            self.basePos = self.getConfig(regBaseYml, self.part, self.baseAddrConfigName, 'BasePos')
-            if self.basePos is None:
-                raise Exception("BasePos field not found in {}".format(self.baseAddrConfigName))
+            raise Exception("BasePos field not found in {}".format(base_addr_config_name))
         self.basePos &= 0x1F
 
-        self.alias = self.getConfig(regBaseYml, chip, self.baseAddrConfigName, 'Alias')
-        if self.alias is None:
-            # Try with the part name
-            self.alias = self.getConfig(regBaseYml, self.part, self.baseAddrConfigName, 'Alias', default={})
+        self.alias = self.baseAddrConfig.get('Alias')
 
-        self.contWrPos = self.getConfig(regBaseYml, chip, self.baseAddrConfigName, 'ContWrPos')
+        self.contWrPos = self.baseAddrConfig.get('ContWrPos')
         if self.contWrPos is None:
-            # Try with the part name
-            self.contWrPos = self.getConfig(regBaseYml, self.part, self.baseAddrConfigName, 'ContWrPos')
-            if self.contWrPos is None:
-                raise Exception("ContWrPos field not found in {}".format(self.baseAddrConfigName))
+            raise Exception("ContWrPos field not found in {}".format(base_addr_config_name))
 
         self.sequenceCfg = self._encodeCfg()
         self.value = []
         self.lengthWord = 0
-        self.condition = seqData.get('Condition')  # used in template
+        self.condition = data.get('Condition')  # used in template
         self.defineProhibited = False  # Used to prevent using DEFINE once ifdef is called
+
+    def validateRuntimeBases(self):
+        """Reject reserved indices in BaseAddr and invalid runtime Alias entries."""
+        reserved = {idx for name, idx in self.runtimeBases.items()
+                    if isRuntimeBaseActive(name, self.alias, self.runtimeBases)}
+        for addr, idx in self.baseAddrConfig['BaseAddr'].items():
+            if addr == 0xFFFFFFFF:
+                continue
+            if idx in reserved:
+                raise Exception('BaseAddr {} is assigned reserved RuntimeBases index {}. '
+                                'Do not put runtime sentinels in BaseAddr; opt in with '
+                                '"<alias>: {}" under Alias.'.format(hex(addr), idx, RUNTIME_ALIAS_VALUE))
+
+        for name, target in (self.alias or {}).items():
+            if name in self.runtimeBases:
+                if target != RUNTIME_ALIAS_VALUE:
+                    raise Exception('Alias {} must be set to "{}", not {}. Runtime bases are not '
+                                    'addresses and must not appear in BaseAddr.'.format(
+                                        name, RUNTIME_ALIAS_VALUE, target))
+            elif target == RUNTIME_ALIAS_VALUE:
+                raise Exception('Alias {} is marked {} but is not a known RuntimeBases entry '
+                                '({}).'.format(name, RUNTIME_ALIAS_VALUE, ', '.join(self.runtimeBases)))
 
     @staticmethod
     def getConfig(baseDict, *argv, default=None):
@@ -203,6 +300,12 @@ class Sequence(Sequences):
             except KeyError:
                 return default
         return returnDict
+
+    def getBaseAddrConfigName(self):
+        return self.data.get('BaseAddrCfg', {}).get('Name', 'BaseAddrCfgDefault')
+
+    def getBaseAddrConfigAccess(self):
+        return self.data.get('BaseAddrCfg', {}).get('Access', 'BaseAddrCfgDefault')
 
     def conditionLength(self, conditionValue):
         # Need to know how much bytes to jump over, then compute the length of the condition, in bytes
@@ -233,6 +336,9 @@ class Sequence(Sequences):
                         optimized_write_cnt = 0 # in words
                         for instr in value:
                             for block_register in instr.keys():
+                                if isRuntimeDest(block_register, self.alias, self.runtimeBases, self.name):
+                                    # Runtime dests are not packed into continuous writes.
+                                    continue
                                 # Check if an alias is used
                                 alias = self.alias.get(block_register, block_register)
                                 # Store addr
@@ -362,29 +468,6 @@ class Sequence(Sequences):
                 instIdx += 1
             actionIdx += 1
 
-    def commandCheck(self, action, value):
-        try:
-            value = value.get('VALUE')
-        except AttributeError:
-            pass
-
-        # opcode without arg check
-        if action in ['NOP', 'ENDSEQ']:
-            assert value is None, "OpCode {} in {} is a single word instruction and shall not have " \
-                                  "any value".format(action, self.name)
-        # OpCode supporting arg of type int check
-        elif action in ['DELAYABS', 'JUMP']:
-            assert type(value) is int, "OpCode {} in {} is a 2 words instruction and must have a unique value" \
-                                       " of type int".format(action, self.name)
-        # OpCode supporting arg of type int and str check
-        elif action in ['JUMPABS']:
-            assert type(value) is str or type(value) is int, "OpCode {} in {} is a 2 words instruction and must have " \
-                                                             "a unique value either of type str or int".format(action, self.name)
-        # OpCode supporting arg of type dictionaries...
-        else:
-            assert value is not None, "OpCode {} in {} is a 2 words instruction and must have a list of at least " \
-                                      "one value".format(action, self.name)
-
     def sequenceHandler(self):
         seqBaseIdxCount = 0  # Holds the count of the sequences traversed
         self.branch(self.data['Sequence'])
@@ -403,7 +486,7 @@ class Sequence(Sequences):
 
                     # Store action into instruction list
                     self.value.append(Action(self.rm, action, value, self.name, self.baseAddrConfig, self.contWrPos,
-                                             self.alias, isNotArg=isNotArg, isInternal=self.isInternal))
+                                             self.alias, self.runtimeBases, isNotArg=isNotArg))
 
                     # Manage defines and indexes
                     self.getInstructionIndex(seqBaseIdxCount)
@@ -419,7 +502,7 @@ class Sequence(Sequences):
 
 
 class Action(object):
-    def __init__(self, rm, actionName, arg, seqName, baseAddrConfig, contWrPos, alias, isNotArg=False, isInternal=False):
+    def __init__(self, rm, actionName, arg, seqName, baseAddrConfig, contWrPos, alias, runtimeBases, isNotArg=False):
         """
         :opCode: The action ID
         :data: A dictionary containing the offset and the value to write for each baseAddrId.
@@ -438,13 +521,13 @@ class Action(object):
         self.basePos = baseAddrConfig['BasePos']
         self.contWrPos = contWrPos
         self.alias = alias
+        self.runtimeBases = runtimeBases
         # isContWrReserved indicates whether an opcode uses LENGTH field as an indicator for a special action
         # that is not compliant with continuous writes (such as DELAY, SKIPCOND, etc.)
         self._opCode, self.isContWrReserved = self.getOpCode()
         self.data = {}
         self.inst = {}
         self.isNotArg = isNotArg
-        self.isInternal = isInternal
         self.isSimpleArg = False
         self.addOffset = None
         self.wordOffset = 0
@@ -505,9 +588,11 @@ class Action(object):
 
         # Actions that do use continuous write field for such purpose and not as an action indicator (like difference
         # between DELAY and DELAYABS).
-        actionContWrFree = ['WRITE', 'AND', 'XOR', 'OR', 'MOV', 'MOVNOINC', 'WRITENOINC', 'MOVBLOCK']
+        if self.name in ['WRITE', 'AND', 'XOR', 'OR', 'MOV', 'MOVNOINC', 'WRITENOINC', 'MOVBLOCK']:
+            isContWrReserved = False
+        else:
+            isContWrReserved = True
 
-        isContWrReserved = True if self.name not in actionContWrFree else False
         return eval(self.name), isContWrReserved
 
     @staticmethod
@@ -523,11 +608,16 @@ class Action(object):
         # compute target addr, first get the base address from the index
 
         for addr, data in self.inst.items():
+            runtimeName = None
             if addr == 0xFFFFFFFF:
                 baseAddr = 0
             else:
                 baseAddrIdx = (addr & ((2**(28-self.basePos) - 1) << self.basePos)) >> self.basePos
-                baseAddr = list(self.baseAddrDict.keys())[baseAddrIdx] if baseAddrIdx != 0xFFFFFFFF else 0
+                runtimeName = runtimeNameForIndex(self.runtimeBases, baseAddrIdx, self.alias)
+                if runtimeName is not None:
+                    baseAddr = 0
+                else:
+                    baseAddr = list(self.baseAddrDict.keys())[baseAddrIdx] if baseAddrIdx != 0xFFFFFFFF else 0
 
             if self.isSimpleArg:
                 # This case handles a one line instruction, like JUMP, NOP, ENDSEQ etc.
@@ -536,14 +626,17 @@ class Action(object):
                 numData = 1 if data[0][1] is not None else 0
             else:
                 numData = len(data)
-
-                firstAddr = baseAddr + data[0][0] # base address + offset
-                try:
-                    # Retrieve the register name by its address and filter the _S and _NS in name
-                    register = self.rm.zz_reg_addr_to_name[firstAddr].replace('.', '_')
-                except KeyError:
-                    # Otherwise just get the raw address
-                    register = firstAddr
+                if runtimeName is not None:
+                    register = runtimeName
+                else:
+                    firstAddr = baseAddr + data[0][0] # base address + offset
+                    try:
+                        # Retrieve the register name by its address and filter the _S and _NS in name
+                        register = self.rm.addressToNames(firstAddr)[0].replace('.', '_')
+                    except Exception as e:
+                        if type(e).__name__ == 'RegMapAddressError':
+                            # Otherwise just get the raw address
+                            register = firstAddr
 
             # Print the start of the string except values that are dynamic
             traceStr += "{},{}.c,{},{},{},{},{}".format(seqName, fileName, lineNumber, wordOffset, opCode,
@@ -575,82 +668,6 @@ class Action(object):
 
     def getLineNumber(self):
         return self.lineNumber
-
-    def computeVal(self, rm):
-        """
-        Used internally for Design team since they don't have mask and shift values.
-        """
-        for baseAddr, dictData in self.data.items():
-            for offset, value in dictData.items():
-                valueToCompute = value
-                if type(value) is dict:
-                    valueToCompute = value['VALUE']
-
-                if type(valueToCompute) is str:
-                    computeRegAddr = False
-                    if self.name in ACTION_USING_REG_ADDR:
-                        computeRegAddr = True
-
-                    compute = 0
-                    if '->' in valueToCompute:
-                        valueToCompute = valueToCompute.replace('(uint32_t) &', '')
-                        regList = re.split('->', valueToCompute)
-                        try:
-                            block = re.findall("[A-Z]+[0-9]*", regList[0])[0]
-                            reg = re.findall("[A-Z]+[0-9]*", regList[1])[0]
-                        except IndexError as e:
-                            print(e)
-                            return
-                        try:
-                            compute = eval('rm.' + block + '.' + reg + '.address')
-                        except AttributeError as e:
-                            print(e)
-                            print("Check if register {}.{} is defined in host_py_rm_studio_internal.".format(block, reg))
-                            return
-                    else:
-                        maskList = list(filter(None, re.split("[|]+", valueToCompute)))
-
-                        for element in maskList:
-                            try:
-                                if '<<' in element:
-                                    block, reg = self.parser(re.split("<<", element)[-1])
-                                else:
-                                    block, reg = self.parser(element)
-                                mask = list(filter(None, re.split("[(_ )]+", element)))
-
-                                try:
-                                    if computeRegAddr is False:
-                                        regIndex = mask.index(reg)
-                                        try:
-                                            field = mask[regIndex + 1] if mask[regIndex + 1] != 'MASK' else ''
-                                        except IndexError:
-                                            # No field is used here, only block_reg
-                                            field = ''
-
-                                        if 'SHIFT' in mask:
-                                            valToShift = int(mask[mask.index('<<') - 1].replace('U', ''))
-                                            bitOffset = eval('rm.' + block + '.' + reg + '.' + field + '.bitOffset')
-                                            bitMask = eval('rm.' + block + '.' + reg + '.' + field + '.mask')
-                                            compute |= (valToShift << bitOffset) & bitMask
-                                        elif field == '':
-                                            compute |= eval('rm.' + block + '.' + reg + '.resetMask')
-                                        else:
-                                            compute |= eval('rm.' + block + '.' + reg + '.' + field + '.mask')
-                                    else:
-                                        compute |= eval('rm.' + block + '.' + reg + '.address')
-                                except AttributeError:
-                                    print('Unable to compute value from {}'.format(element))
-                                    compute = element
-                            except IndexError:
-                                print('Unable to perse value from {}'.format(element))
-                                compute = element
-
-                    if type(value) is dict:
-                        value['VALUE'] = compute
-                    else:
-                        value = compute
-                    # Replace value in data
-                    self.data[baseAddr][offset] = value
 
     def getLength(self):
         """ Return the number of words contained in the action """
@@ -710,11 +727,14 @@ class Action(object):
         alias = self.alias.get(dest, dest)
         if alias != dest:
             # Alias found
-            offset = val.get('OFFSET')
-            assert offset is not None, 'Alias used: no OFFSET keyword defined, please define one.' \
-                                       'See example in rail_scripts/tests/seqacc_tests/reference_files/<chip>/seqacc_test.yml'
+            try:
+                offset = val.get('OFFSET')
+                if offset is not None:
+                    self.addOffset = '(' + str(offset) + ') & 0x{0:04X}'.format((2 ** self.contWrPos) - 1)
+            except AttributeError:
+                # No offset keyword found, let's assume it is wanted
+                pass
 
-            self.addOffset = '(' + str(offset) + ') & 0x{0:04X}'.format((2 ** self.contWrPos) - 1)
         return alias
 
     def store(self, baseAddrId, offset, value):
@@ -723,24 +743,33 @@ class Action(object):
                 self.data.setdefault(baseAddrId, {})[offset + i * 4] = el
         else:
             if offset in self.data.setdefault(baseAddrId, {}):
-                if type(self.data[baseAddrId][offset]) is dict:
-                    regValue = self.data[baseAddrId][offset]['VALUE']
-                else:
-                    regValue = self.data[baseAddrId][offset]
+                if self.name not in ['MOV', 'MOVBLOCK']:
+                    if type(self.data[baseAddrId][offset]) is dict:
+                        regValue = self.data[baseAddrId][offset]['VALUE']
+                    else:
+                        regValue = self.data[baseAddrId][offset]
 
-                if type(value) is dict:
-                    value = value['VALUE']
+                    if type(value) is dict:
+                        value = value['VALUE']
 
-                if type(value) is str:
-                    regValue += ' | ' + value
-                else:
-                    regValue |= value
+                    if type(value) is str:
+                        regValue += ' | ' + value
+                    else:
+                        regValue |= value
 
-                # store result
-                if type(self.data[baseAddrId][offset]) is dict:
-                    self.data[baseAddrId][offset]['VALUE'] = regValue
+                    # store result
+                    if type(self.data[baseAddrId][offset]) is dict:
+                        self.data[baseAddrId][offset]['VALUE'] = regValue
+                    else:
+                        self.data[baseAddrId][offset] = regValue
                 else:
-                    self.data[baseAddrId][offset] = regValue
+                    if self.name == 'MOV':
+                        self.data[baseAddrId][offset + 4 * len(self.data[baseAddrId])] = value
+                    elif self.name == 'MOVBLOCK':
+                        previous_offset = list(self.data[baseAddrId])[-1]
+                        self.data[baseAddrId][previous_offset + 4 * self.data[baseAddrId][previous_offset]['LENGTH']] = value
+                    else:
+                        raise (AttributeError, "Undefined parameter {}".format(self.name))
             else:
                 self.data[baseAddrId][offset] = value
 
@@ -753,6 +782,18 @@ class Action(object):
             for regInstr in arg:
                 if type(regInstr) is dict:
                     for block_register, val in regInstr.items():
+                        if isRuntimeDest(block_register, self.alias, self.runtimeBases, self.seqName):
+                            offset = 0
+                            if isinstance(val, dict) and val.get('OFFSET') is not None:
+                                try:
+                                    offset = int(val['OFFSET']) & ((1 << self.contWrPos) - 1)
+                                except (TypeError, ValueError):
+                                    # Non-integer OFFSET is applied at print time, matching other aliases.
+                                    self.findAlias(block_register, val)
+                                    offset = 0
+                            self.store(self.runtimeBases[block_register], offset, val)
+                            continue
+
                         # Get the destination address: it can either be a register or a direct address
                         block_register = self.findAlias(block_register, val)
 
@@ -790,8 +831,6 @@ class Action(object):
             self.isSimpleArg = True  # Mostly used for correct printing
             self.data.setdefault(0xFFFFFFFF, {})[0] = arg
 
-        if self.isInternal:
-            self.computeVal(self.rm)
         if self.isNotArg is True:
             self.reverseMask()
 
@@ -821,17 +860,25 @@ class Action(object):
                 offsetContinuous = value[continuousIndex][0]
                 # Break the chain of action into subchains if either address are not continuous
                 # or the limit of continuous writes has been reached
-                if ((element[0] - prevOffset) > 4 and prevOffset != 0xFFFFFFFF) or (i - continuousIndex) == maxContinuousWr:
-                    instruction = self._opCode | (baseAddrId << self.basePos) | ((i - continuousIndex) << self.contWrPos) \
-                                  | offsetContinuous
+                offset = element[0]
+                if ((offset - prevOffset) > 4 and prevOffset != 0xFFFFFFFF) or (i - continuousIndex) == maxContinuousWr:
+                    try:
+                        continuousWrField = value[continuousIndex][1]['LENGTH']
+                    except (TypeError, KeyError):
+                        continuousWrField = i - continuousIndex
+
+                    instruction = (self._opCode
+                                   | (baseAddrId << self.basePos)
+                                   | (continuousWrField << self.contWrPos)
+                                   | offsetContinuous)
                     self.inst[instruction] = [el for el in value[continuousIndex:i]]
                     continuousIndex = i
-                prevOffset = element[0]
+                prevOffset = offset
 
-            if self.isContWrReserved is False:
+            if not self.isContWrReserved:
                 try:
-                    length = value[0][1]['LENGTH']
-                except:
+                    length = value[continuousIndex][1]['LENGTH']
+                except (TypeError, KeyError):
                     length = len(value) - continuousIndex
 
                 continuousWrField = length
@@ -863,6 +910,7 @@ class SequenceGenerator(object):
         self.env.filters['printStatement'] = self.printStatement
         self.env.filters['printHeader'] = self.printHeader
         self.env.filters['printBaseAddr'] = self.printBaseAddr
+        self.env.filters['getAccess'] = self.getAccess
 
         self.regBaseSource = open(os.path.join(regbaseOutputDir, 'seqacc_regbases.c'), "w+", newline='\n')
         self.regBaseHeader = open(os.path.join(regbaseOutputDir, 'seqacc_regbases.h'), "w+", newline='\n')
@@ -971,12 +1019,19 @@ class SequenceGenerator(object):
         elif action.addOffset != None:
             return " /* {} at {}, regBaseIdx: {} */".format(action.name, value['OFFSET'], baseAddrId)
         else:
+            runtimeName = runtimeNameForIndex(action.runtimeBases, baseAddrId, action.alias)
+            if runtimeName is not None:
+                return " /* {} at {}, regBaseIdx: {} */".format(action.name, runtimeName, baseAddrId)
             baseAddr = [addr for addr, Id in action.baseAddrDict.items() if Id == baseAddrId][0]
             regAddr = baseAddr + offset
             for regType, regOffset in self.REG_TYPE_OFFSETS.items():
                 baseRegAddr = regAddr & ~regOffset
-                if baseRegAddr in self.rm.zz_reg_addr_to_name:
-                    register = self.rm.zz_reg_addr_to_name[baseRegAddr] + regType
+                try:
+                    register = self.rm.addressToNames(baseRegAddr)[0] + regType
+                except Exception as e:
+                    if type(e).__name__ == 'RegMapAddressError':
+                        pass
+                else:
                     strPattern = " /* {} at {}, regBaseIdx: {} */".format(action.name, register, baseAddrId)
                     break
             else:
@@ -1019,6 +1074,9 @@ class SequenceGenerator(object):
     def printBaseAddr(baseAddr):
         return '0x{0:04X}U'.format(baseAddr >> 16)
 
+    @staticmethod
+    def getAccess(sequence_obj):
+        return sequence_obj.getBaseAddrConfigAccess()
 
 def main(argv=None):
     """
@@ -1051,9 +1109,6 @@ def main(argv=None):
                         help='Override default template file',
                         type=str,
                         required=False)
-    parser.add_argument('--internal',
-                        help='Compute the register addresses and other defines',
-                        action='store_true')
     parser.add_argument('--trace',
                         help='Output the Trace file',
                         action='store_true')
@@ -1090,8 +1145,14 @@ def main(argv=None):
         print('YAML sequence source path: {}'.format(os.path.join(os.path.dirname(args.source), source)))
         ymlData = yaml.safe_load(open(os.path.join(os.path.dirname(args.source), source)))
 
-        sequences = Sequences(args.part, ymlRegBase, ymlData, isInternal=args.internal)
-        sequences.handler()
+        sequences = CompilerContext(args.part, ymlRegBase, ymlData)
+        try:
+            sequences.handler()
+        except KeyError as ex:
+            if os.path.isdir(args.source) and 'did not opt in' in str(ex):
+                print('Skipping {}: {}'.format(source, ex))
+                continue
+            raise
 
         # Generate C files
         generator = SequenceGenerator(destination, regbaseOutput, sequences.fileName, sequences.rm)
@@ -1101,7 +1162,7 @@ def main(argv=None):
             # Generate Trace file
             try:
                 generator.generateTrace(sequences, destination, traceFile)
-            except Exception  as e:
+            except Exception as e:
                 traceFile.close()
                 os.remove(traceFileName)
                 args.trace = False

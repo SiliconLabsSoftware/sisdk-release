@@ -17,6 +17,7 @@ include:
 provides:
 - name: emlib_dbg
 requires:
+- name: log_none
 - name: device
 - name: emlib_common
 - name: emlib_cmu
@@ -25,4 +26,25 @@ requires:
 - name: emlib_msc
 conflicts:
 - name: device_series_3
+documentation:
+  docset: gecko-platform
+  document:
+  - page: platform-emlib-efr32xg21/dbg
+    condition: [device_sdid_200]
+  - page: platform-emlib-efr32xg22/dbg
+    condition: [device_sdid_205]
+  - page: platform-emlib-efr32xg23/dbg
+    condition: [device_sdid_210]
+  - page: platform-emlib-efr32xg24/dbg
+    condition: [device_sdid_215]
+  - page: platform-emlib-efr32xg25/dbg
+    condition: [device_sdid_220]
+  - page: platform-emlib-efr32xg26/dbg
+    condition: [device_sdid_225]
+  - page: platform-emlib-efr32xg27/dbg
+    condition: [device_sdid_230]
+  - page: platform-emlib-efr32xg28/dbg
+    condition: [device_sdid_235]
+  - page: platform-emlib-efr32xg29/dbg
+    condition: [device_sdid_240]
 root_path: platform_core/platform/emlib

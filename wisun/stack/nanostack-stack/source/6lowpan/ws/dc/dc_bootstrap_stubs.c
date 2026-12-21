@@ -29,7 +29,6 @@
 #include <stdint.h>
 
 #include "sl_status.h"
-#include "sl_wisun_connection_params_api.h" /* public: defines sl_wisun_connection_params_t */
 
 /*
  * Opaque forward declarations.
@@ -42,12 +41,6 @@ struct mcps_data_ie_list;
 
 void ws_dc_config_init(void)
 {
-}
-
-int ws_dc_config_store(const sl_wisun_connection_params_t *params)
-{
-    (void)params;
-    return -1;
 }
 
 int ws_dc_config_apply(struct protocol_interface_info_entry *cur)

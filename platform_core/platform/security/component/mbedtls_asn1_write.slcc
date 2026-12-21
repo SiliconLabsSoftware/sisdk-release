@@ -9,10 +9,12 @@ provides:
 - name: mbedtls_asn1_write
 requires:
 - name: mbedtls_asn1_parse
-- name: mbedtls_core
 template_contribution:
-- name: mbedtls_config
+- name: psa_crypto_config
   value: MBEDTLS_ASN1_WRITE_C
+documentation:
+  # MBEDTLS_ASN1_WRITE_C
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.MBEDTLS_ASN1_WRITE_C
 metadata:
   sbom:
     reference: mbedtls_sbom

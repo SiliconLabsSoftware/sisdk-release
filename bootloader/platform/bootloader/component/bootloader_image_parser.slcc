@@ -27,10 +27,13 @@ requires:
 - name: bootloader_interface_common
   condition: [trustzone_nonsecure]
 - name: btl_util_header
+- name: se_manager_mailbox
 - name: bootloader_crc
 - name: bootloader_aes_sha_ecdsa
 - name: bootloader_token_management
 - name: bootloader_include_parser
+documentation:
+  url: https://docs.silabs.com/mcu-bootloader/latest/gecko-bootloader-api/gbl-parser
 metadata:
   sbom:
     license: MSLA

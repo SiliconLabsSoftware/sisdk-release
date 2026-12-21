@@ -44,3 +44,8 @@ readme:
   - path: readme.md
 ui_hints:
   highlight: readme.md
+tag:
+  - hwfilter:board:brd2601b|brd2608a|brd2608b
+  - toolchain:gcc
+  - toolchain:iar
+  - toolchain:llvm

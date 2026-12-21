@@ -13,12 +13,18 @@ include:
 - path: platform/bootloader
   file_list:
   - path: driver/btl_driver_delay.h
+- path: platform/bootloader/series3/driver
+  condition: [device_series_3]
+  file_list:
+  - path: btl_driver_cmu.h
 requires:
 - name: udelay
 provides:
 - name: bootloader_delay_driver
 - name: bootloader_nonsecure_incompatible
   condition: [bootloader_core_nonsecure]
+documentation:
+  url: https://docs.silabs.com/mcu-bootloader/latest/gecko-bootloader-api/delay
 metadata:
   sbom:
     license: MSLA

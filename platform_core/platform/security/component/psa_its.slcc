@@ -63,6 +63,15 @@ include:
   condition: [trustzone_unaware]
   file_list:
   - path: psa/internal_trusted_storage.h
+  # Unaware ITS needs a psa/error.h because TF-PSA-Crypto includes it, and
+  # those builds have no TF-M. The Silabs file is an empty stub (error codes
+  # already come from crypto_values.h). Keep it out of sl_psa_driver/inc.
+  # This component still puts that directory on the TrustZone include path,
+  # so the stub would be found before TF-M's interface/include/psa/error.h
+  # and psa/client.h would noy compile.
+- path: sl_component/sl_psa_driver/inc_unaware
+  condition: [trustzone_unaware]
+  file_list:
   - path: psa/error.h
 - path: sl_component/sl_psa_driver/inc
   condition: [trustzone_nonsecure]
@@ -74,13 +83,20 @@ source:
   unless: [trustzone_nonsecure]
 
 template_contribution:
-- name: mbedtls_config
+- name: psa_crypto_config
   value: MBEDTLS_PSA_CRYPTO_STORAGE_C
 
 - name: psa_its_files
   value:
     name: psa_its_files_minimum
     count: 1
+
+  # Add a component catalog entry to allow build-time detection of PSA ITS presence
+- name: component_catalog
+  value: psa_its
+
+documentation:
+  url: https://docs.silabs.com/gecko-platform/latest/platform-security-psa-crypto/psa-crypto-its
 
 metadata:
   sbom:

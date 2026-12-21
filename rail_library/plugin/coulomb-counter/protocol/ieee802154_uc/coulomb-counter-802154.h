@@ -15,7 +15,9 @@
  *
  ******************************************************************************/
 
-/** @addtogroup micro
+/**
+ * @addtogroup coulomb_counter_802154 Coulomb Counter - 802.15.4
+ * @ingroup Components
  *@{
  */
 
@@ -52,5 +54,5 @@ void coulomb_counter_event_callback(uint16_t ccState);
 
 #endif //COULOMB_COUNTER_802154_H
 
-/**@} END micro group
+/**@} END coulomb_counter_802154 group
  */

@@ -162,8 +162,12 @@ void channelEventHandler(sl_zigbee_af_event_t * event)
                                       GP_CHANNEL_EVENT_TIMEOUT_IN_MSEC);
       return;
     }
-    sl_zigbee_af_green_power_cluster_println("return to chan %d", sl_zigbee_af_get_radio_channel());
-    sl_zigbee_stop_scan();
+    // Only stop the GP channel-delivery scan if we actually left the operational
+    // channel (mirrors start_scan in the GpResponse Channel Configuration path).
+    if (!(commissioningState.channelStatus & GP_CLIENT_TRANSMIT_SAME_AS_OPERATIONAL_CHANNEL_MASK)) {
+      sl_zigbee_af_green_power_cluster_println("return to chan %d", sl_zigbee_af_get_radio_channel());
+      sl_zigbee_stop_scan();
+    }
     commissioningState.channelStatus = 0;
     flushGpTxQueue();
   }
@@ -855,13 +859,35 @@ static UNUSED void gppTunnelingDelay(uint8_t bidirectionalInfo, uint8_t gpdLink)
   }
 }
 
+static void getCommissioningNotificationFillAddress(sl_zigbee_gp_params_t *params,
+                                                    uint32_t *srcId,
+                                                    uint8_t **ieee,
+                                                    uint8_t *endpoint)
+{
+  if (params->gpdCommandId == SL_ZIGBEE_ZCL_GP_GPDF_CHANNEL_REQUEST) {
+    *srcId = 0;
+    *ieee = NULL;
+    *endpoint = 0;
+  } else {
+    *srcId = params->addr.id.sourceId;
+    *ieee = params->addr.id.gpdIeeeAddress;
+    *endpoint = params->addr.endpoint;
+  }
+}
+
 static void sendUnicastCommissioningNotification(sl_zigbee_gp_params_t *params, uint16_t options)
 {
+  uint32_t srcId;
+  uint8_t *ieee;
+  uint8_t endpoint;
+
+  getCommissioningNotificationFillAddress(params, &srcId, &ieee, &endpoint);
+
   if (sl_zigbee_af_fill_command_green_power_cluster_gp_commissioning_notification_smart(
         options,
-        params->addr.id.sourceId,
-        params->addr.id.gpdIeeeAddress,
-        params->addr.endpoint,
+        srcId,
+        ieee,
+        endpoint,
         params->sequenceNumber,
         params->gpdfSecurityLevel,
         params->gpdSecurityFrameCounter,
@@ -884,11 +910,17 @@ static void sendUnicastCommissioningNotification(sl_zigbee_gp_params_t *params, 
 
 static void sendBroadcastCommissioningNotification(sl_zigbee_gp_params_t *params, uint16_t options)
 {
+  uint32_t srcId;
+  uint8_t *ieee;
+  uint8_t endpoint;
+
+  getCommissioningNotificationFillAddress(params, &srcId, &ieee, &endpoint);
+
   if (sl_zigbee_af_fill_command_green_power_cluster_gp_commissioning_notification_smart(
         options,
-        params->addr.id.sourceId,
-        params->addr.id.gpdIeeeAddress,
-        params->addr.endpoint,
+        srcId,
+        ieee,
+        endpoint,
         params->sequenceNumber,
         params->gpdfSecurityLevel,
         params->gpdSecurityFrameCounter,
@@ -913,10 +945,18 @@ static void sendBroadcastCommissioningNotification(sl_zigbee_gp_params_t *params
   sli_zigbee_af_set_add_delay(0);
 }
 
+static void sendCommissioningNotification(sl_zigbee_gp_params_t *params, uint16_t options)
+{
+  if (commissioningState.unicastCommunication) {
+    sendUnicastCommissioningNotification(params, options);
+  } else {
+    sendBroadcastCommissioningNotification(params, options);
+  }
+}
+
 static bool autoCommissioningCallback(sl_zigbee_gp_params_t *params)
 {
   uint16_t options = 0;
-  sl_zigbee_aps_frame_t *apsFrame = NULL;
 
   if (!commissioningState.inCommissioningMode) {
     return true;
@@ -958,37 +998,7 @@ static bool autoCommissioningCallback(sl_zigbee_gp_params_t *params)
   options |= params->gpdfSecurityKeyType
              << GP_COMMISSIONING_SECURITY_KEY_TYPE_TO_OPTIONS_SHIFT; //security key type
   options |= SL_ZIGBEE_AF_GP_COMMISSIONING_NOTIFICATION_OPTION_PROXY_INFO_PRESENT;
-  if (sl_zigbee_af_fill_command_green_power_cluster_gp_commissioning_notification_smart(options,
-                                                                                        params->addr.id.sourceId,
-                                                                                        params->addr.id.gpdIeeeAddress,
-                                                                                        params->addr.endpoint,
-                                                                                        params->sequenceNumber,
-                                                                                        params->gpdfSecurityLevel,
-                                                                                        params->gpdSecurityFrameCounter,
-                                                                                        params->gpdCommandId,
-                                                                                        params->gpdCommandPayloadLength,
-                                                                                        params->gpdCommandPayload,
-                                                                                        sl_zigbee_get_node_id(),
-                                                                                        params->gpdLink,
-                                                                                        params->mic) == 0) {
-    return true;
-  }
-
-  apsFrame = sl_zigbee_af_get_command_aps_frame();
-  apsFrame->sourceEndpoint = SL_ZIGBEE_GP_ENDPOINT; //sl_zigbee_af_current_endpoint();
-  apsFrame->destinationEndpoint = SL_ZIGBEE_GP_ENDPOINT; //sl_zigbee_af_current_endpoint();
-  gppTunnelingDelay(params->bidirectionalInfo, params->gpdLink);
-  if (commissioningState.unicastCommunication) {
-    sl_zigbee_af_send_command_unicast(SL_ZIGBEE_OUTGOING_DIRECT,
-                                      commissioningState.commissioningSink);
-  } else {
-    apsFrame->sequence = params->sequenceNumber - SL_ZIGBEE_GP_COMMISSIONING_NOTIFICATION_SEQUENCE_NUMBER_OFFSET;
-    apsFrame->options |= SL_ZIGBEE_APS_OPTION_USE_ALIAS_SEQUENCE_NUMBER;
-    sl_zigbee_af_send_command_broadcast(SL_ZIGBEE_RX_ON_WHEN_IDLE_BROADCAST_ADDRESS,
-                                        sli_zigbee_gpd_alias(&(params->addr)),
-                                        params->sequenceNumber - SL_ZIGBEE_GP_COMMISSIONING_NOTIFICATION_SEQUENCE_NUMBER_OFFSET);
-  }
-  sli_zigbee_af_set_add_delay(0);
+  sendCommissioningNotification(params, options);
   return true;
 }
 
@@ -1070,11 +1080,7 @@ static bool commissioningGpdfCallback(sl_zigbee_gp_params_t *params)
     options |= params->gpdfSecurityLevel
                << GP_COMMISSIONING_SECURITY_LEVEL_TO_OPTIONS_SHIFT;
     options |= SL_ZIGBEE_AF_GP_COMMISSIONING_NOTIFICATION_OPTION_PROXY_INFO_PRESENT;
-    if (commissioningState.unicastCommunication) {
-      sendUnicastCommissioningNotification(params, options);
-    } else {
-      sendBroadcastCommissioningNotification(params, options);
-    }
+    sendCommissioningNotification(params, options);
   }
 
   kickout: return true;
@@ -1095,6 +1101,9 @@ static bool channelRequestGpdfCallback(sl_zigbee_gp_params_t *params)
   } else {
     //TODO: check for a reason not to forward (busy, etc)
 
+    // Align tunneling delay with CN option: Channel Request always treated as RxAfterTx
+    params->bidirectionalInfo |= SL_ZIGBEE_GP_BIDIRECTION_INFO_RX_AFTER_TX_MASK;
+
     uint16_t options = 0; //always uses appID srcID becase srcID is absent was addr.applicationId;
 
     //rxAfter Tx always set for channel request
@@ -1111,61 +1120,7 @@ static bool channelRequestGpdfCallback(sl_zigbee_gp_params_t *params)
     options |= params->gpdfSecurityKeyType
                << GP_COMMISSIONING_SECURITY_KEY_TYPE_TO_OPTIONS_SHIFT;
     options |= SL_ZIGBEE_AF_GP_COMMISSIONING_NOTIFICATION_OPTION_PROXY_INFO_PRESENT;
-
-    sl_zigbee_aps_frame_t *apsFrame;
-
-    if (commissioningState.unicastCommunication) {
-      if (sl_zigbee_af_fill_command_green_power_cluster_gp_commissioning_notification_smart(options,
-                                                                                            0x00000000, //addr.id.sourceId,
-                                                                                            NULL, //addr.id.gpdIeeeAddress,
-                                                                                            0, //addr.endpoint,
-                                                                                            params->sequenceNumber,
-                                                                                            params->gpdfSecurityLevel,
-                                                                                            params->gpdSecurityFrameCounter,
-                                                                                            params->gpdCommandId,
-                                                                                            params->gpdCommandPayloadLength,
-                                                                                            params->gpdCommandPayload,
-                                                                                            sl_zigbee_get_node_id(),
-                                                                                            params->gpdLink,
-                                                                                            params->mic) == 0) {
-        return true;
-      }
-
-      apsFrame = sl_zigbee_af_get_command_aps_frame();
-      apsFrame->sourceEndpoint = SL_ZIGBEE_GP_ENDPOINT;  //sl_zigbee_af_current_endpoint();
-      apsFrame->destinationEndpoint = SL_ZIGBEE_GP_ENDPOINT; //sl_zigbee_af_current_endpoint();
-      gppTunnelingDelay(params->bidirectionalInfo, params->gpdLink);
-      UNUSED sl_status_t retval = sl_zigbee_af_send_command_unicast(SL_ZIGBEE_OUTGOING_DIRECT,
-                                                                    commissioningState.commissioningSink);
-      sli_zigbee_af_set_add_delay(0);
-    } else {
-      if (sl_zigbee_af_fill_command_green_power_cluster_gp_commissioning_notification_smart(options,
-                                                                                            0x00000000, //addr.id.sourceId,
-                                                                                            NULL, //addr.id.gpdIeeeAddress,
-                                                                                            0, //addr.endpoint,
-                                                                                            params->sequenceNumber,
-                                                                                            params->gpdfSecurityLevel,
-                                                                                            params->gpdSecurityFrameCounter,
-                                                                                            params->gpdCommandId,
-                                                                                            params->gpdCommandPayloadLength,
-                                                                                            params->gpdCommandPayload,
-                                                                                            sl_zigbee_get_node_id(),
-                                                                                            params->gpdLink,
-                                                                                            params->mic) == 0) {
-        return true;
-      }
-
-      apsFrame = sl_zigbee_af_get_command_aps_frame();
-      apsFrame->sourceEndpoint = SL_ZIGBEE_GP_ENDPOINT;  //sl_zigbee_af_current_endpoint();
-      apsFrame->destinationEndpoint = SL_ZIGBEE_GP_ENDPOINT; //sl_zigbee_af_current_endpoint();
-      apsFrame->sequence = params->sequenceNumber - SL_ZIGBEE_GP_COMMISSIONING_NOTIFICATION_SEQUENCE_NUMBER_OFFSET;
-      apsFrame->options |= SL_ZIGBEE_APS_OPTION_USE_ALIAS_SEQUENCE_NUMBER;
-      gppTunnelingDelay(params->bidirectionalInfo, params->gpdLink);
-      UNUSED sl_status_t retval = sl_zigbee_af_send_command_broadcast(SL_ZIGBEE_RX_ON_WHEN_IDLE_BROADCAST_ADDRESS,
-                                                                      sli_zigbee_gpd_alias(&(params->addr)),
-                                                                      params->sequenceNumber - SL_ZIGBEE_GP_COMMISSIONING_NOTIFICATION_SEQUENCE_NUMBER_OFFSET);
-      sli_zigbee_af_set_add_delay(0);
-    }
+    sendCommissioningNotification(params, options);
   }
 
   return true;
@@ -1573,9 +1528,13 @@ static void processMessageInNonCommissioningMode(sl_zigbee_gp_params_t *params)
 //GP-DATA.indication
 void sli_zigbee_af_green_power_client_gpep_incoming_message_callback(sl_zigbee_gp_params_t *params)
 {
+  // Drop non-Channel-Request GPDFs only when actually off the operational channel.
+  // When TransmitChannel == operational (SAME_AS_OPERATIONAL), ON_TRANSMIT_CHANNEL is
+  // still set for Channel Config delivery, but Commissioning must not be dropped
+  // (e.g. 4.4.1.7 Item 5 final AC=0 RxAfterTx=1 → queue Commissioning Reply).
   if ((commissioningState.channelStatus & GP_CLIENT_ON_TRANSMIT_CHANNEL_MASK)
+      && !(commissioningState.channelStatus & GP_CLIENT_TRANSMIT_SAME_AS_OPERATIONAL_CHANNEL_MASK)
       && params->gpdCommandId != SL_ZIGBEE_ZCL_GP_GPDF_CHANNEL_REQUEST) {
-    //drop everything but a channel request when we're off on a different channel
     return;
   }
 

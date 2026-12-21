@@ -90,8 +90,7 @@ template_contribution:
   priority: -8000
   unless: [trustzone_nonsecure, omit_bootloader_interface_api_sources]
 documentation:
-  docset: mcu-bootloader
-  document: group-Interface
+  url: https://docs.silabs.com/mcu-bootloader/latest/gecko-bootloader-api/interface
 metadata:
   sbom:
     license: MSLA

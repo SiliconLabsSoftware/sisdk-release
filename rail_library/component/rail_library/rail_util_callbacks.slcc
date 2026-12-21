@@ -9,6 +9,9 @@ metadata:
     id: rail_util_callbacks
     name: RAIL Utility, Callbacks (RAIL 2.x)
     license: Zlib
+documentation:
+  docset: rail
+  document: rail-api/rail-util-callbacks
 provides:
 - name: rail2_util_callbacks
 requires:

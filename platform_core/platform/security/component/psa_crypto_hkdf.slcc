@@ -16,7 +16,8 @@ template_contribution:
 - name: psa_crypto_config
   value: PSA_WANT_ALG_HKDF 1
 documentation:
-  url: https://armmbed.github.io/mbed-crypto/html/api/ops/kdf.html#c.PSA_ALG_HKDF
+  # PSA_WANT_ALG_HKDF
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.PSA_WANT_ALG_HKDF
 metadata:
   sbom:
     reference: mbedtls_sbom

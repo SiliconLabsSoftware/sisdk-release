@@ -15,8 +15,12 @@ provides:
 - name: printf_integration
   allow_multiple: true
 requires:
+- name: log_none
 - name: iostream
 template_contribution:
 - name: component_catalog
   value: retarget_stdio
+documentation:
+  docset: gecko-platform
+  document: platform-service/iostream-stdlib-cfg
 root_path: platform_core

@@ -194,6 +194,14 @@ SLI_RAIL_ENUM(sl_rail_ble_phy_t) {
    */
   SL_RAIL_BLE_PHY_CS_2_MBPS = 8u,
   /**
+   * BLE 2 Mbps 2BT PHY with CS.
+   */
+  SL_RAIL_BLE_PHY_CS_2_MBPS_2_BT = 9u,
+  /**
+   * BLE HDT PHY.
+   */
+  SL_RAIL_BLE_PHY_HDT = 10u,
+  /**
    * BLE PHY undefined.
    */
   SL_RAIL_BLE_PHY_UNDEFINED = 0xFFu,
@@ -210,6 +218,8 @@ SLI_RAIL_ENUM(sl_rail_ble_phy_t) {
 #define SL_RAIL_BLE_PHY_QUUPPA_1_MBPS  ((sl_rail_ble_phy_t) SL_RAIL_BLE_PHY_QUUPPA_1_MBPS)
 #define SL_RAIL_BLE_PHY_CS_1_MBPS      ((sl_rail_ble_phy_t) SL_RAIL_BLE_PHY_CS_1_MBPS)
 #define SL_RAIL_BLE_PHY_CS_2_MBPS      ((sl_rail_ble_phy_t) SL_RAIL_BLE_PHY_CS_2_MBPS)
+#define SL_RAIL_BLE_PHY_CS_2_MBPS_2_BT ((sl_rail_ble_phy_t) SL_RAIL_BLE_PHY_CS_2_MBPS_2_BT)
+#define SL_RAIL_BLE_PHY_HDT            ((sl_rail_ble_phy_t) SL_RAIL_BLE_PHY_HDT)
 #endif //DOXYGEN_SHOULD_SKIP_THIS
 
 ///
@@ -252,6 +262,12 @@ extern const sl_rail_channel_config_t *const sl_rail_ble_phy_1_mbps_cs;
  * be NULL for non 40MHz HFXO frequencies.
  */
 extern const sl_rail_channel_config_t *const sl_rail_ble_phy_2_mbps_cs;
+
+/**
+ * Default PHY to use for BLE 2 Mbps 2BT CS. Will be NULL if
+ * \ref SL_RAIL_BLE_SUPPORTS_CS_HW_BLOCK is 0.
+ */
+extern const sl_rail_channel_config_t *const sl_rail_ble_phy_2_mbps_2bt_cs;
 #endif//DOXYGEN_UNDOCUMENTED
 
 /**
@@ -530,6 +546,20 @@ sl_rail_status_t sl_rail_ble_config_phy_1_mbps_cs(sl_rail_handle_t rail_handle);
  * @note This PHY is only supported when \ref SL_RAIL_BLE_SUPPORTS_CS is not 0.
  */
 sl_rail_status_t sl_rail_ble_config_phy_2_mbps_cs(sl_rail_handle_t rail_handle);
+
+/**
+ * Switch to the 2 Mbps 2BT BLE PHY for CS.
+ *
+ * @param[in] rail_handle A real RAIL instance handle.
+ * @return Status code indicating success of the function call.
+ *
+ * Use this function to switch back to the BLE 2 Mbps 2BT CS PHY from
+ * another configuration. You may only call this
+ * function after initializing BLE and while the radio is idle.
+ *
+ * @note This PHY is only supported when \ref SL_RAIL_BLE_SUPPORTS_CS_HW_BLOCK is not 0.
+ */
+sl_rail_status_t sl_rail_ble_config_phy_2_mbps_2_bt_cs(sl_rail_handle_t rail_handle);
 #endif //DOXYGEN_UNDOCUMENTED
 
 /**
@@ -1065,6 +1095,11 @@ typedef struct sl_rail_ble_cs_config {
    */
   bool force_agc_gain;
   /**
+   * Flag to enable inline PCT measurements. Only valid when
+   * \ref SL_RAIL_BLE_SUPPORTS_CS_HW_BLOCK is true.
+   */
+  bool inline_pct_enable;
+  /**
    * Pointer to an FAE table of size \ref SL_RAIL_BLE_CS_NUM_ALLOWED_CHANNELS
    * that holds the FAE value for each allowed CS channel in units of
    * parts-per-32-million (pp32m). In units of parts-per-million (ppm),
@@ -1073,9 +1108,28 @@ typedef struct sl_rail_ble_cs_config {
    */
   int8_t(*p_fae_table)[SL_RAIL_BLE_CS_NUM_ALLOWED_CHANNELS];
   /**
+   * Debug value to apply a residual frequency offset to the FFO computation,
+   * in units of Hz. If set to zero, the residual frequency offset will not
+   * be applied.
+   */
+  int32_t residual_frequency_offset_hz;
+  /**
    * Equivalent AGC STATUS0 register to force.
    */
   uint32_t forced_agc_status0;
+  /**
+   * Indicates whether to use an EPL threshold for RTT RBS packet validation.
+   */
+  bool use_epl_threshold;
+  /**
+   * EPL threshold in thousandths of a percent for RTT RBS packet validation.
+   */
+  uint32_t epl_threshold_thousandths;
+  /**
+   * Indicates whether to have FW compute the FFO for the RTT step
+   * or if it should be manually applied externally.
+   */
+  bool apply_manual_rtt_ffo;
 } sl_rail_ble_cs_config_t;
 
 /**
@@ -1697,16 +1751,15 @@ typedef struct sl_rail_ble_cs_step_config {
    */
   bool *p_save_iq_data;
   /**
-   * Array containing antenna settings for this step. This field has two uses
-   * the antenna settings for this step.
+   * Antenna used for the CS_SYNC packet on mode 0, mode 1, and mode 3 steps.
+   */
+  sl_rail_ble_cs_antenna_id_t cs_sync_antenna;
+  /**
+   * Array containing antenna settings for the CS tone on mode 2 and mode 3
+   * steps.
    *
-   * On mode 0 and mode 1 steps, only the first element will be used to
-   * indicate the antenna to be utilized during a mode 0 and
-   * mode 1 step.
-   *
-   * On mode 2 steps, as many elements as
-   * \ref SL_RAIL_BLE_CS_MAX_ANTENNA_SLOTS - 1 that were configured for the
-   * CS event will be applied.
+   * \ref sl_rail_ble_cs_config_t::slot_count - 1 antennas will be used for CS
+   * tone slots.
    *
    * @note \ref sl_rail_ble_config_cs_antenna must be called prior to setting
    *   this field in order to set the antenna count as well as configure
@@ -1755,17 +1808,42 @@ typedef struct sl_rail_ble_cs_gd_comp_tables {
 } sl_rail_ble_cs_gd_comp_tables_t;
 
 /**
- * CS group delay compensation tables for 0 dbm PA.
+ * CS group delay compensation tables for 0 dbm PA (BLE 1M PHY).
  */
 extern const sl_rail_ble_cs_gd_comp_tables_t sl_rail_ble_cs_gd_comp_0_dbm_tables;
 /**
- * CS group delay compensation tables for 10 dbm PA.
+ * CS group delay compensation tables for 10 dbm PA (BLE 1M PHY).
  */
 extern const sl_rail_ble_cs_gd_comp_tables_t sl_rail_ble_cs_gd_comp_10_dbm_tables;
 /**
- * CS group delay compensation tables for 20 dbm PA.
+ * CS group delay compensation tables for 20 dbm PA (BLE 1M PHY).
  */
 extern const sl_rail_ble_cs_gd_comp_tables_t sl_rail_ble_cs_gd_comp_20_dbm_tables;
+
+/**
+ * CS group delay compensation tables for 0 dbm PA, BLE 1M PHY.
+ */
+extern const sl_rail_ble_cs_gd_comp_tables_t sl_rail_ble_cs_gd_comp_0_dbm_tables_1m;
+/**
+ * CS group delay compensation tables for 0 dbm PA, BLE 2M PHY.
+ */
+extern const sl_rail_ble_cs_gd_comp_tables_t sl_rail_ble_cs_gd_comp_0_dbm_tables_2m;
+/**
+ * CS group delay compensation tables for 10 dbm PA, BLE 1M PHY.
+ */
+extern const sl_rail_ble_cs_gd_comp_tables_t sl_rail_ble_cs_gd_comp_10_dbm_tables_1m;
+/**
+ * CS group delay compensation tables for 10 dbm PA, BLE 2M PHY.
+ */
+extern const sl_rail_ble_cs_gd_comp_tables_t sl_rail_ble_cs_gd_comp_10_dbm_tables_2m;
+/**
+ * CS group delay compensation tables for 20 dbm PA, BLE 1M PHY.
+ */
+extern const sl_rail_ble_cs_gd_comp_tables_t sl_rail_ble_cs_gd_comp_20_dbm_tables_1m;
+/**
+ * CS group delay compensation tables for 20 dbm PA, BLE 2M PHY.
+ */
+extern const sl_rail_ble_cs_gd_comp_tables_t sl_rail_ble_cs_gd_comp_20_dbm_tables_2m;
 
 /**
  * Configure Channel Sounding (CS) functionality.
@@ -2043,9 +2121,6 @@ typedef struct sl_rail_ble_tx_repeat_config {
    * Repeat option(s) to apply.
    */
   sl_rail_tx_repeat_options_t repeat_options;
-  /**
-   * Per-repeat delay or hopping configuration, depending on repeat_options.
-   */
   union {
     /**
      * When \ref SL_RAIL_TX_REPEAT_OPTION_HOP is not set, this specifies
@@ -2062,7 +2137,7 @@ typedef struct sl_rail_ble_tx_repeat_config {
      * this union's delay_us field.
      */
     sl_rail_ble_tx_channel_hopping_config_t channel_hopping;
-  } delay_or_hop;
+  } delay_or_hop; /**< Per-repeat delay or hopping configuration, depending on repeat_options. */
 } sl_rail_ble_tx_repeat_config_t;
 
 /**
@@ -2153,6 +2228,8 @@ sl_rail_status_t sl_rail_ble_calibrate_ir(sl_rail_handle_t rail_handle,
   ((const sl_rail_channel_config_t *)RAIL_BLE_Phy1MbpsViterbiCs)
 #define sl_rail_ble_phy_2_mbps_cs \
   ((const sl_rail_channel_config_t *)RAIL_BLE_Phy2MbpsViterbiCs)
+#define sl_rail_ble_phy_2_mbps_2bt_cs \
+  ((const sl_rail_channel_config_t *)RAIL_BLE_Phy2Mbps2BtViterbiCs)
 #define sl_rail_ble_phy_2_mbps_aox \
   ((const sl_rail_channel_config_t *)RAIL_BLE_Phy2MbpsAox)
 #define sl_rail_ble_phy_125_kbps \
@@ -2165,6 +2242,24 @@ sl_rail_status_t sl_rail_ble_calibrate_ir(sl_rail_handle_t rail_handle,
   ((const sl_rail_channel_config_t *)RAIL_BLE_PhyQuuppa)
 
 #endif//DOXYGEN_SHOULD_SKIP_THIS
+
+#if SL_RAIL_BLE_SUPPORTS_PROTOCOL_HDT
+/**
+ * Configure the radio for BLE HDT PHY operation.
+ *
+ * Must be called after \ref sl_rail_ble_init().
+ *
+ * @param[in] rail_handle A RAIL instance handle.
+ * @return Status code indicating success of the function call.
+ */
+sl_rail_status_t sl_rail_ble_config_phy_hdt(sl_rail_handle_t rail_handle);
+
+/**
+ * Default PHY to use for BLE HDT. Will be NULL if
+ * \ref SL_RAIL_BLE_SUPPORTS_PROTOCOL_HDT is 0.
+ */
+extern const RAIL_ChannelConfig_t *const RAIL_BLE_PhyHDT;
+#endif // SL_RAIL_BLE_SUPPORTS_PROTOCOL_HDT
 
 #ifdef __cplusplus
 }

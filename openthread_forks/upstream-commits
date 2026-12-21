@@ -1,0 +1,6 @@
+# Upstream base commits for Silicon Labs OpenThread and ot-br-posix forks.
+#
+# These identify the upstream commits from which Silicon Labs' fork diverges.
+
+openthread=e577777c3
+ot-br-posix=c00e8dca5

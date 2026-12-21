@@ -29,21 +29,14 @@
 /*
  * Route Zigbee stack debug prints to the Silicon Labs Debug Logger (sl_log) when
  * the Logger component is present in the component catalog.
- *
  */
 #if defined(SL_COMPONENT_CATALOG_PRESENT) && defined(SL_CATALOG_LOG_COMPONENT_PRESENT)
 #include "sl_log_common_config.h"
 #if (SL_LOG_CONFIG_LEVEL_COMPILE_TIME != SL_LOG_CONFIG_LEVEL_NONE)
 #include "sl_log_helper.h"
-#include <stdio.h>
+#include "sl_log.h"
 #define SLI_ZIGBEE_DEBUG_USE_SL_LOG 1
 #endif
-#endif
-
-
-#ifndef SLI_ZIGBEE_DEBUG_SL_LOG_BUFFER_SIZE
-/** Max formatted length for one Zigbee debug line before sending to sl_log */
-#define SLI_ZIGBEE_DEBUG_SL_LOG_BUFFER_SIZE 256
 #endif
 
 //------------------------------------------------------------------------------
@@ -118,23 +111,18 @@ SL_WEAK void sli_zigbee_debug_print(uint32_t group_type, bool new_line, const ch
 
   va_start(args, format);
 #if defined(SLI_ZIGBEE_DEBUG_USE_SL_LOG)
-  {
-    char buf[SLI_ZIGBEE_DEBUG_SL_LOG_BUFFER_SIZE]; /* Formatted string for sl_log (not va_list). */
-    int n = vsnprintf(buf, sizeof(buf), format, args); /* Format into buf; negative = error. */
-    buf[sizeof(buf) - 1U] = '\0'; /* Guarantee NUL if vsnprintf filled the buffer. */
-    va_end(args); /* Done with args before logging. */
-    if (n < 0) {
-      n = 0;
-    }
-    size_t len = (size_t)n;
-    if (len >= sizeof(buf)) {
-      len = sizeof(buf) - 1U;
-    }
-    (void)new_line;
-    if (len > 0U) {
-      SL_PRINT_STRING_DEBUG("%s", (uint32_t)(uintptr_t)buf);
+#if (SL_LOG_CONFIG_LEVEL_COMPILE_TIME <= SL_LOG_CONFIG_LEVEL_DEBUG)
+  if ((sl_log_level_t)SL_LOG_CONFIG_LEVEL_DEBUG >= sl_log_get_loglevel()) {
+    sl_log_vprint_target_ex(SL_LOG_PRINT_OPT_LOG, format, args);
+    if (new_line) {
+      SL_LOG_PRINT_TARGET_EX(SL_LOG_PRINT_OPT_LOG, "\n");
     }
   }
+#else
+  (void)new_line;
+  (void)format;
+#endif
+  va_end(args);
 #else
   local_vprintf(format, args);
   if (new_line) {

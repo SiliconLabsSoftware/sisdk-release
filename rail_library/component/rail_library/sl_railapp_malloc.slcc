@@ -7,6 +7,9 @@ quality: production
 metadata:
   sbom:
     license: Zlib
+documentation:
+  docset: rail
+  document: rail-api/sl-railapp-malloc
 provides:
 - name: sl_railapp_malloc
 requires:

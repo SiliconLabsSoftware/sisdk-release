@@ -20,9 +20,11 @@ include:
   - path: "sl_bt_stack_init.h"
   - path: "sl_bt_types.h"
   - path: "sli_bt_hci_event_table.h"
+  - path: "sli_bt_core_contexts.h"
 source:
 - path: "src/sl_bt_stack_init.c"
 - path: "src/sli_bt_hci_event_table.c"
+- path: "src/sli_bt_core_contexts.c"
 template_file:
 - path: "src/sl_bluetooth.c.jinja"
 - path: "src/sl_bluetooth.h.jinja"
@@ -100,7 +102,6 @@ requires:
   - "kernel"
 - name: "sl_assert"
 - name: "memory_manager"
-- name: "memory_profiler_api"
 - name: "bluetooth_device_compatibility"
 - name: "bluetooth_agents_host"
 recommends:
@@ -115,6 +116,9 @@ provides:
 - name: "bluetooth_stack"
 - name: "wireless_stack"
   allow_multiple: true
+documentation:
+  docset: bluetooth
+  document: bluetooth-stack-api
 metadata:
   sbom:
     license: Zlib AND MSLA

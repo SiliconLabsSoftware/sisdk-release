@@ -934,19 +934,19 @@ struct_anon_6._fields_ = [
 
 aes_key_128 = struct_anon_6# sl_bgapi.h: 109
 
-psa_key_id_t = uint32_t# crypto_types.h: 287
+psa_key_id_t = uint32_t# sl_bt_ead_core.h: 54
 
-sl_bt_ead_session_key_t = uint8_t * int(16)# sl_bt_ead_core.h: 48
+sl_bt_ead_session_key_t = uint8_t * int(16)# sl_bt_ead_core.h: 60
 
-sl_bt_ead_iv_t = uint8_t * int(8)# sl_bt_ead_core.h: 51
+sl_bt_ead_iv_t = uint8_t * int(8)# sl_bt_ead_core.h: 63
 
-# sl_bt_ead_core.h: 70
+# sl_bt_ead_core.h: 82
 class struct_sl_bt_ead_key_material_s(Structure):
     pass
 
-sl_bt_ead_key_material_p = POINTER(struct_sl_bt_ead_key_material_s)# sl_bt_ead_core.h: 60
+sl_bt_ead_key_material_p = POINTER(struct_sl_bt_ead_key_material_s)# sl_bt_ead_core.h: 72
 
-# sl_bt_ead_core.h: 70
+# sl_bt_ead_core.h: 82
 class union_anon_79(Union):
     pass
 
@@ -971,7 +971,7 @@ struct_sl_bt_ead_key_material_s._fields_ = [
     ('iv', sl_bt_ead_iv_t),
 ]
 
-esl_address_t = uint16_t# esl_tag_core.h: 45
+esl_address_t = uint16_t# esl_tag_core.h: 50
 
 # esl_key_lib.h: 53
 class struct_db_handle_s(Structure):

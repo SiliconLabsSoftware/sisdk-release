@@ -1,3 +1,4 @@
+
 import siliconlabs.slc.board_gen.board.board as Board
 import siliconlabs.slc.board_gen.project_config as Project_Config
 import siliconlabs.slc.board_gen.hardware as Hardware

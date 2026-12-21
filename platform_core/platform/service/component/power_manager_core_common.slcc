@@ -16,11 +16,14 @@ include:
   - path: sl_power_manager.h
   - path: sl_power_manager_debug.h
   - path: sli_power_manager.h
+  - path: sl_power_manager_em4.h
+    condition: [device_has_emu]
   - path: sl_power_manager_execution_modes.h
     condition: [device_series_3]
 - path: src/common
   file_list:
   - path: sli_power_manager_common_private.h
+  - path: sli_power_manager_log.h
   - path: sli_power_manager_execution_modes_private.h
     condition: [device_series_3]
 source:
@@ -30,6 +33,7 @@ source:
 provides:
 - name: power_manager_core_common
 requires:
+- name: log_none
 - name: sl_core
 - name: sl_assert
 - name: status

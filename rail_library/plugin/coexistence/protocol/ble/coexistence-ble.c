@@ -268,9 +268,12 @@ void sl_bt_ll_coex_request(bool request, bool scanPwmActive, uint8_t priority)
   if (request == true
       && scanPwmActive == false
       && (ll_coex.reqState.coexReq & COEX_REQ_ON)
-      && (priority > ll_coex.config.threshold_coex_pri)) {
-    //If requesting immediately and already requested, inherit previous request without updating
-    //If priority is high then allow increasing
+      && (!ll_coex.enablePriority
+          || (priority > ll_coex.config.threshold_coex_pri))) {
+    //If requesting immediately and already requested, inherit previous request without updating.
+    //Only continue past this point when priority signaling is enabled AND the new priority is
+    //high enough to upgrade the existing request - otherwise there is nothing the rest of this
+    //function can change, so skip it.
     return;
   }
 
@@ -543,7 +546,14 @@ sl_rail_events_t sl_bt_ll_coex_get_events(void)
 #if SL_RAIL_UTIL_COEX_BLE_SIGNAL_IDENTIFIER_ENABLED
 static sl_rail_multi_timer_t channelSwitchTimer;
 #define RAIL_UTIL_COEX_BLE_CHANNEL_SWITCH_TIME 30U
-extern void ll_scanHopToNextChannel(uint32_t minTimeToHop);
+
+// BLE LL provides the real hop implementation. Keep a weak stub here (not in
+// coex CLI) so multiprotocol apps with Signal Identifier enabled still link
+// when the LL symbol is absent.
+SL_WEAK void ll_scanHopToNextChannel(uint32_t minTimeToHop)
+{
+  (void)minTimeToHop;
+}
 
 static void channelSwitchTimerCb(sl_rail_multi_timer_t *tmr,
                                  sl_rail_time_t expectedTimeOfEvent,

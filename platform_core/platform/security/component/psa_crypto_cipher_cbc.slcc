@@ -19,7 +19,8 @@ template_contribution:
   value: "MBEDTLS_PSA_BUILTIN_ALG_CBC_NO_PADDING 1"
   condition: [mbedtls_cipher_cbc]
 documentation:
-  url: https://armmbed.github.io/mbed-crypto/html/api/ops/ciphers.html#c.PSA_ALG_CBC_NO_PADDING
+  # PSA_WANT_ALG_CBC_NO_PADDING
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.PSA_WANT_ALG_CBC_NO_PADDING
 metadata:
   sbom:
     reference: mbedtls_sbom

@@ -34,6 +34,7 @@ source:
 provides:
 - name: cli_core
 requires:
+- name: log_none
 - name: component_catalog
 - name: sl_string
 - name: status
@@ -71,3 +72,6 @@ template_contribution:
   priority: 1
 - name: component_catalog
   value: cli
+documentation:
+  docset: gecko-platform
+  document: platform-service-cli-overview

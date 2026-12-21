@@ -36,6 +36,7 @@
 #endif
 #include "sl_iostream.h"
 #include "sl_iostream_uart.h"
+#include "sl_common.h"
 #include "sl_status.h"
 #include "sl_slist.h"
 #include "sl_device_peripheral.h"
@@ -74,13 +75,14 @@ extern "C" {
  *   depending on the frequency mode, until the transmit is really completed. Once the transmit is
  *   completed the requirement is removed and the system can go to a lower energy mode if allowed.
  *
- *   On the receive side, a requirement on EM1 or the clock is kept active,, depending on the
+ *   On the receive side, a requirement on EM1 or the clock is kept active, depending on the
  *   frequency mode, is added if the application can receive data asynchronously. Meaning that
  *   the system can receive data when the MCU is in sleep mode (EM1 or EM2 to allow the reception).
  *   Allowing the reception in sleep mode will obviously increase the power consumption.
- *   Otherwise, If the system doesn't expect to receive anything, no requirement is added and
- *   the system can go to the lowest Energy mode allowed. You can control this behavior using a
- *   configuration per instance, see the following configuration:
+ *   Otherwise, if the system does not expect to receive anything, no requirement is added.
+ *   High-frequency EUSART instances are disabled before EM2 entry and restored after wake;
+ *   low-frequency EUSART instances are EM2-capable and remain enabled. You can control the
+ *   reception behavior using a configuration per instance, see the following configuration:
  *
  *       SL_IOSTREAM_EUSART_<instance_name>_RESTRICT_ENERGY_MODE_TO_ALLOW_RECEPTION
  *
@@ -107,7 +109,12 @@ SL_ENUM(sl_iostream_eusart_uart_flow_control_t) {
   SL_IOSTREAM_EUSART_UART_FLOW_CTRL_CTS,        ///< CTS HWFC
   SL_IOSTREAM_EUSART_UART_FLOW_CTRL_RTS,        ///< RTS HWFC
   SL_IOSTREAM_EUSART_UART_FLOW_CTRL_CTS_RTS,    ///< CTS & RTS HWFC
-  SL_IOSTREAM_EUSART_UART_FLOW_CTRL_SOFT        ///< Software flow control
+  SLI_IOSTREAM_EUSART_UART_FLOW_CTRL_SOFT,      ///< Internal software flow control value
+#if defined(__IAR_SYSTEMS_ICC__)
+  SL_IOSTREAM_EUSART_UART_FLOW_CTRL_SOFT = SLI_IOSTREAM_EUSART_UART_FLOW_CTRL_SOFT ///< Software flow control (DEPRECATED)
+#else
+  SL_IOSTREAM_EUSART_UART_FLOW_CTRL_SOFT SL_DEPRECATED_API_SDK_2026_12 = SLI_IOSTREAM_EUSART_UART_FLOW_CTRL_SOFT ///< Software flow control
+#endif
 };
 
 /// @brief Struct representing an I/O Stream EUSART configuration.
@@ -146,7 +153,10 @@ typedef struct {
   uint8_t rts_port;                             ///< Flow control, RTS port
   uint8_t rts_pin;                              ///< Flow control, RTS pin
   uint8_t flags;                                ///< Configuration flags
-#if (defined(SL_CATALOG_POWER_MANAGER_PRESENT))
+#if defined(EUSART_COUNT)
+  uint8_t port_index;                           ///< Port index for GPIO routing
+#endif
+#if defined(SL_CATALOG_POWER_MANAGER_PRESENT)
   sl_slist_node_t node;
 #endif
 } sl_iostream_eusart_context_t;

@@ -381,8 +381,9 @@ SLI_RAIL_ENUM(sl_rail_packet_time_position_t) {
    * Request the time stamp corresponding to the first preamble bit
    * sent or received.
    * Indicate that time stamp did require using total_packet_bytes or
-   * packet_duration_us if total_packet_bytes was set to \ref
-   * SL_RAIL_RX_STARTED_BYTES.
+   * packet_duration_us (when total_packet_bytes was \ref
+   * SL_RAIL_RX_STARTED_BYTES, or for SUN OFDM / SUN OQPSK / PROP OQPSK
+   * RX which always adjust using packet_duration_us).
    */
   SL_RAIL_PACKET_TIME_AT_PREAMBLE_START_USED_TOTAL = 3u,
   /**
@@ -395,8 +396,9 @@ SLI_RAIL_ENUM(sl_rail_packet_time_position_t) {
    * Request the time stamp corresponding to right after its last
    * SYNC word bit has been sent or received.
    * Indicate that time stamp did require using total_packet_bytes or
-   * packet_duration_us if total_packet_bytes was set to \ref
-   * SL_RAIL_RX_STARTED_BYTES.
+   * packet_duration_us (when total_packet_bytes was \ref
+   * SL_RAIL_RX_STARTED_BYTES, or for SUN OFDM / SUN OQPSK / PROP OQPSK
+   * RX which always adjust using packet_duration_us).
    */
   SL_RAIL_PACKET_TIME_AT_SYNC_END_USED_TOTAL = 5u,
   /**
@@ -455,6 +457,9 @@ typedef struct sl_rail_packet_time_stamp {
    * used when calculating the packetTime requested by the time_position
    * field. This should account for all bytes sent over the air after
    * the Preamble and Sync word(s) including CRC bytes.
+   * @note Ignored for RX of SUN OFDM, SUN OQPSK, and PROP OQPSK; those
+   *   adjustments use \ref sl_rail_packet_time_stamp_t::packet_duration_us
+   *   instead.
    */
   uint16_t total_packet_bytes;
   /**
@@ -949,8 +954,7 @@ SLI_RAIL_ENUM(sl_rail_scheduler_status_t) {
 
 /**
  * @enum sl_rail_task_type_t
- * @brief Multiprotocol radio operation task types, used with
- *   \ref sl_rail_set_task_priority().
+ * @brief Multiprotocol task types, used with \ref sl_rail_set_task_priority().
  */
 SLI_RAIL_ENUM(sl_rail_task_type_t) {
   /**
@@ -961,12 +965,35 @@ SLI_RAIL_ENUM(sl_rail_task_type_t) {
    * Indicate a task started functions other than \ref sl_rail_start_rx().
    */
   SL_RAIL_TASK_TYPE_OTHER = 1u,
+  /**
+   * RX search / listen arbitration priority (PITA platforms only).
+   * Also available as SL_RAIL_TASK_TYPE_RX_SEARCH.
+   */
+  SL_RAIL_TASK_TYPE_RX = 2u,
+  /**
+   * PITA transmit arbitration priority (PITA platforms only).
+   */
+  SL_RAIL_TASK_TYPE_TX = 3u,
+  /**
+   * PITA automatic-ACK arbitration priority (PITA platforms only).
+   */
+  SL_RAIL_TASK_TYPE_ACK = 4u,
+  /**
+   * RX frame (post-sync) arbitration priority (PITA platforms only).
+   * When unset, search priority remains in effect through RXFRAME.
+   */
+  SL_RAIL_TASK_TYPE_RX_FRAME = 5u,
 };
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 // Self-referencing defines minimize compiler complaints when using SLI_RAIL_ENUM
 #define SL_RAIL_TASK_TYPE_START_RX ((sl_rail_task_type_t) SL_RAIL_TASK_TYPE_START_RX)
 #define SL_RAIL_TASK_TYPE_OTHER    ((sl_rail_task_type_t) SL_RAIL_TASK_TYPE_OTHER)
+#define SL_RAIL_TASK_TYPE_RX       ((sl_rail_task_type_t) SL_RAIL_TASK_TYPE_RX)
+#define SL_RAIL_TASK_TYPE_TX       ((sl_rail_task_type_t) SL_RAIL_TASK_TYPE_TX)
+#define SL_RAIL_TASK_TYPE_ACK      ((sl_rail_task_type_t) SL_RAIL_TASK_TYPE_ACK)
+#define SL_RAIL_TASK_TYPE_RX_FRAME ((sl_rail_task_type_t) SL_RAIL_TASK_TYPE_RX_FRAME)
+#define SL_RAIL_TASK_TYPE_RX_SEARCH SL_RAIL_TASK_TYPE_RX
 #endif//DOXYGEN_SHOULD_SKIP_THIS
 
 /** @} */ // end of group Multiprotocol
@@ -1232,6 +1259,10 @@ SLI_RAIL_ENUM_GENERIC(sl_rail_events_t, uint64_t) {
    * Shift position of \ref SL_RAIL_EVENT_RX_BLOCKED bit.
    */
   SL_RAIL_EVENT_RX_BLOCKED_SHIFT = 54,
+  /**
+   * Shift position of \ref SL_RAIL_EVENT_DETECT_RSSI_BELOW_THRESHOLD bit.
+   */
+  SL_RAIL_EVENT_DETECT_RSSI_BELOW_THRESHOLD_SHIFT = 55,
 };
 
 // sl_rail_events_t bitmasks
@@ -1435,8 +1466,8 @@ SLI_RAIL_ENUM_GENERIC(sl_rail_events_t, uint64_t) {
  * transition at the end of the packet.
  *
  * @note This event differs from RAIL 2.x behavior: In RAIL 2.x when
- *   \ref RAIL_ScheduleRxConfig_t::rxTransitionEndSchedule was passed as true,
- *   this event would be suppressed when any of the \ref RAIL_EVENTS_RX_COMPLETION
+ *   RAIL_ScheduleRxConfig_t::rxTransitionEndSchedule was passed as true,
+ *   this event would be suppressed when any of the RAIL_EVENTS_RX_COMPLETION
  *   events occurred and are enabled. In RAIL 3 the
  *   \ref SL_RAIL_EVENT_RX_SCHEDULED_RX_END is never suppressed.
  */
@@ -1949,6 +1980,12 @@ SLI_RAIL_ENUM_GENERIC(sl_rail_events_t, uint64_t) {
  * \ref sl_rail_set_rssi_detect_threshold().
  */
 #define SL_RAIL_EVENT_DETECT_RSSI_THRESHOLD (1ULL << SL_RAIL_EVENT_DETECT_RSSI_THRESHOLD_SHIFT)
+
+/**
+ * Occurs when the sampled RSSI is below the threshold set by
+ * \ref sl_rail_set_rssi_detect_below_threshold().
+ */
+#define SL_RAIL_EVENT_DETECT_RSSI_BELOW_THRESHOLD (1ULL << SL_RAIL_EVENT_DETECT_RSSI_BELOW_THRESHOLD_SHIFT)
 
 /**
  * Occurs when the thermistor has finished its measurement in response to
@@ -3302,6 +3339,28 @@ typedef struct sl_rail_phy_info {
    * TRECS preamble bits in sync word.
    */
   uint32_t trecs_pre_bits_to_sync;
+  /**
+   * Preamble duration in microseconds.
+   * Available when phy info version is 21 or greater.
+   */
+  uint32_t preamble_duration_us;
+  /**
+   * Sync word duration in microseconds.
+   * Available when phy info version is 21 or greater.
+   */
+  uint32_t syncword_duration_us;
+  /**
+   * CS RTT digital delay from the radio configurator, S32.4 (1/16 ns).
+   * Available when phy info version is 22 or greater.
+   */
+  int32_t cs_rtt_dig_delay;
+  /**
+   * CS RTT RBS (random bit sequence) bias from the radio configurator,
+   * S32.4 (1/16 ns). Additional digital-delay term applied only for the
+   * correlator (RBS) RTT method.
+   * Available when phy info version is 23 or greater.
+   */
+  int32_t cs_rtt_rbs_bias;
 } sl_rail_phy_info_t;
 #endif // DOXYGEN_UNDOCUMENTED
 
@@ -4832,9 +4891,6 @@ typedef struct sl_rail_tx_repeat_config {
    * Repeat option(s) to apply.
    */
   sl_rail_tx_repeat_options_t repeat_options;
-  /**
-   * Per-repeat delay or hopping configuration, depending on repeat_options.
-   */
   union {
     /**
      * When \ref SL_RAIL_TX_REPEAT_OPTION_HOP is not set, specifies
@@ -4855,7 +4911,7 @@ typedef struct sl_rail_tx_repeat_config {
      * must be long enough to cover the prior transmit's time.
      */
     sl_rail_tx_channel_hopping_config_t channel_hopping;
-  } delay_or_hop;
+  } delay_or_hop; /**< Per-repeat delay or hopping configuration, depending on repeat_options. */
 } sl_rail_tx_repeat_config_t;
 
 /**
@@ -5279,7 +5335,7 @@ typedef struct sl_rail_scheduled_rx_config {
    * to 1 to transition to normal RX and 0 to stay in the scheduled RX.
    *
    * @note This field's behavior differs from RAIL 2.x behavior: In RAIL 2.x
-   *   when this field is true, it would suppress \ref RAIL_EVENT_RX_SCHEDULED_RX_END
+   *   when this field is true, it would suppress RAIL_EVENT_RX_SCHEDULED_RX_END
    *   when the scheduled Rx window is implicitly ended by a packet receive
    *   (any of the \ref SL_RAIL_EVENTS_RX_COMPLETION events). In RAIL 3 the
    *   \ref SL_RAIL_EVENT_RX_SCHEDULED_RX_END is never suppressed.
@@ -5611,6 +5667,81 @@ typedef struct sl_rail_rx_packet_details {
 } sl_rail_rx_packet_details_t;
 
 /**
+ * @struct sl_rail_rx_packet_details_hdt_t
+ * @brief BLE HDT received packet details.
+ *
+ */
+typedef struct sl_rail_rx_packet_details_hdt {
+  /**
+   * The time stamp of the received packet in the RAIL timebase.
+   *
+   * When not available it will be \ref SL_RAIL_PACKET_TIME_INVALID.
+   */
+  sl_rail_packet_time_stamp_t time_received;
+  /**
+   * Indicates whether the received packet successfully passed HEC-C and HEC-P checks
+   * (payload CRC may still fails).
+   *
+   * It is always available.
+   */
+  bool hec_c_p_passed;
+  /**
+   * Estimated Link Quality SNR of the received packet in integer dB.
+   *
+   * It is always available.
+   */
+  int8_t snr_db;
+  /**
+   * RSSI of the received packet in integer dBm. This RSSI measurement is
+   * started as soon as the sync word is detected. The duration of the
+   * measurement is PHY-specific.
+   *
+   * When not available it will be \ref SL_RAIL_RSSI_INVALID_DBM.
+   */
+  int8_t rssi_dbm;
+  /**
+   * Pad byte reserved for future use and currently ignored.
+   */
+  uint8_t reserved;
+  /**
+   * The channel on which the packet was received.
+   *
+   * It is always available.
+   *
+   * @note It is best to fully process (empty or clear) the receive FIFO
+   *   before changing channel configurations (\ref sl_rail_config_channels()
+   *   or a built-in configuration) as unprocessed packets' channel
+   *   could reflect the wrong configuration.
+   */
+  uint16_t channel;
+  /**
+   * Indicates whether the received packet payload block CRC successfully passed.
+   * Each bit should correspond to a bit in Tx portion's TxBlockMap.
+   *
+   * It is always available for HDT FORMAT1, otherwise undefined.
+   */
+  uint16_t rxBlockCrc[4];
+} sl_rail_rx_packet_details_hdt_t;
+
+/**
+ * @struct sl_rail_seq_rx_packet_details_t
+ * @brief Sequencer received packet details.
+ *
+ */
+typedef struct sl_rail_seq_rx_packet_details {
+  union {
+    /**
+     * BLE HDT FORMAT1 received packet details.
+     */
+    sl_rail_rx_packet_details_hdt_t hdt;
+    /**
+     * non-(BLE HDT FORMAT1) received packet details.
+     */
+    sl_rail_rx_packet_details_t legacy;
+  };
+} sl_rail_seq_rx_packet_details_t;
+
+/**
  * @typedef sl_rail_convert_lqi_callback_t
  * @brief A pointer to a function called before LQI is copied into the
  *   \ref sl_rail_rx_packet_details_t structure.
@@ -5882,13 +6013,12 @@ typedef struct sl_rail_rf_switch_gpio {
  *   sl_rail_ble_config_aox_antenna() (the same mechanism used for AoX/CS antenna
  *   switching); this structure layers the antenna-to-pin mapping and optional
  *   VDD power-gating on top of it. Once configured, the switch is applied for
- *   any radio activity: VDD, if enabled, follows @ref vdd_prs_signal, and the
- *   control pins follow the same radio-activity signal for the default antenna.
- *   The control pins therefore rest low whenever the radio is inactive, from
- *   the moment the switch is configured, so a powered-down switch is never
- *   driven through a control line. The same configuration also drives
- *   intra-event antenna switching during Channel Sounding, where the control
- *   pins are likewise parked low between half steps.
+ *   any radio activity: VDD, if enabled, follows @ref vdd_prs_signal, and each
+ *   control pin that is high for antenna 1 follows that signal. The control
+ *   pins rest low whenever the radio is inactive, from the moment the switch
+ *   is configured. During Channel Sounding the pins are parked low between
+ *   half steps when VDD power-gating is enabled or a custom pattern is in use.
+ *   Otherwise the last antenna stays selected.
  */
 typedef struct sl_rail_rf_switch_config {
   /**
@@ -5903,7 +6033,8 @@ typedef struct sl_rail_rf_switch_config {
    * GPIO configured via \ref sl_rail_ble_config_aox_antenna(), bit 1 the second.
    * Only used when @ref use_antenna_gpio_pattern is true; each entry must be in
    * range <tt>[0, 3]</tt> and may only set bits for control pins that are
-   * actually configured.
+   * configured. sl_rail_ble_enable_cs() checks the used entries when
+   * antenna switching starts for more than one antenna.
    *
    * This associates a particular GPIO drive pattern with a particular antenna
    * id, supporting configurable polarity (standard vs inverted), single-pin (one
@@ -5919,16 +6050,15 @@ typedef struct sl_rail_rf_switch_config {
    * Settle time in microseconds after VDD is asserted before control pins
    * are toggled. Default \ref SL_RAIL_RF_SWITCH_VDD_SETTLE_TIME_US_DEFAULT.
    *
-   * This is applied during Channel Sounding, where the control pins change per
-   * step. During ordinary radio activity the control pins for the default
-   * antenna rise together with VDD, and the switch settles within the PA ramp /
-   * RX warm-up.
+   * Applied during Channel Sounding. A value of 0 selects the default above.
+   * During ordinary radio activity a control pin rises with VDD only when
+   * antenna 1's pattern drives it high.
    */
   uint8_t vdd_settle_time_us;
   /**
-   * Radio-activity signal that the VDD pin and the control pins follow. During
-   * Channel Sounding events VDD always follows PA enable OR LNA enable, so that
-   * @ref vdd_settle_time_us elapses before the first antenna is selected.
+   * Radio-activity signal that VDD follows. During Channel Sounding events VDD
+   * always follows PA enable OR LNA enable, so that @ref vdd_settle_time_us
+   * elapses before the first antenna is selected.
    */
   sl_rail_rf_switch_vdd_prs_signal_t vdd_prs_signal;
 } sl_rail_rf_switch_config_t;
@@ -5951,6 +6081,31 @@ typedef struct sl_rail_rf_switch_config {
  * A sentinel value to indicate an invalid PPM calculation value.
  */
 #define SL_RAIL_INVALID_PPM_VALUE   (-128)
+
+/**
+ * Request the platform default zone temperature when configuring
+ * \ref sl_rail_hfxo_compensation_config_t::zone_temperature_celsius.
+ *
+ * Outside the valid zone range; platforms that support defaults substitute
+ * their own value.
+ */
+#define SL_RAIL_HFXO_COMP_ZONE_TEMPERATURE_C_DEFAULT  ((int8_t) (-128))
+
+/**
+ * Request the platform default nominal delta when configuring
+ * \ref sl_rail_hfxo_compensation_config_t::delta_nominal_celsius.
+ *
+ * Distinct from 0 (which requests compensation after each transmit).
+ */
+#define SL_RAIL_HFXO_COMP_DELTA_NOMINAL_C_DEFAULT     (0xFFU)
+
+/**
+ * Request the platform default critical delta when configuring
+ * \ref sl_rail_hfxo_compensation_config_t::delta_critical_celsius.
+ *
+ * Distinct from 0 (which requests compensation after each transmit).
+ */
+#define SL_RAIL_HFXO_COMP_DELTA_CRITICAL_C_DEFAULT    (0xFFU)
 
 /**
  * @struct sl_rail_hfxo_thermistor_config_t
@@ -5981,19 +6136,113 @@ typedef struct sl_rail_hfxo_compensation_config {
   /**
    * The temperature reference delimiting the nominal zone from the critical one.
    * This field is relevant if enable_compensation is set to true.
+   * Use \ref SL_RAIL_HFXO_COMP_ZONE_TEMPERATURE_C_DEFAULT to request the
+   * platform default.
    */
   int8_t zone_temperature_celsius;
   /**
    * The temperature shift used to start a new compensation, in the nominal zone.
    * This field is relevant if enable_compensation is set to true.
+   * Use \ref SL_RAIL_HFXO_COMP_DELTA_NOMINAL_C_DEFAULT to request the
+   * platform default.
    */
   uint8_t delta_nominal_celsius;
   /**
    * The temperature shift used to start a new compensation, in the critical zone.
    * This field is relevant if enable_compensation is set to true.
+   * Use \ref SL_RAIL_HFXO_COMP_DELTA_CRITICAL_C_DEFAULT to request the
+   * platform default.
    */
   uint8_t delta_critical_celsius;
 } sl_rail_hfxo_compensation_config_t;
+
+/**
+ * @enum sl_rail_hfxo_compensation_threshold_mode_t
+ * @brief HFXO compensation temperature threshold selection mode.
+ */
+SLI_RAIL_ENUM(sl_rail_hfxo_compensation_threshold_mode_t) {
+  /**
+   * Use symmetric static thresholds from
+   * \ref sl_rail_hfxo_compensation_config_t.
+   */
+  SL_RAIL_HFXO_COMP_THRESHOLD_STATIC,
+  /**
+   * Use asymmetric adaptive thresholds derived from the effective HFXO
+   * temperature compensation curve.
+   */
+  SL_RAIL_HFXO_COMP_THRESHOLD_ADAPTIVE,
+};
+
+#ifndef DOXYGEN_SHOULD_SKIP_THIS
+// Self-referencing defines minimize compiler complaints when using SLI_RAIL_ENUM
+#define SL_RAIL_HFXO_COMP_THRESHOLD_STATIC   ((sl_rail_hfxo_compensation_threshold_mode_t) SL_RAIL_HFXO_COMP_THRESHOLD_STATIC)
+#define SL_RAIL_HFXO_COMP_THRESHOLD_ADAPTIVE ((sl_rail_hfxo_compensation_threshold_mode_t) SL_RAIL_HFXO_COMP_THRESHOLD_ADAPTIVE)
+#endif
+
+/**
+ * @struct sl_rail_hfxo_compensation_threshold_config_t
+ * @brief Configure how HFXO compensation temperature thresholds are selected.
+ */
+typedef struct sl_rail_hfxo_compensation_threshold_config {
+  /**
+   * Threshold selection mode.
+   */
+  sl_rail_hfxo_compensation_threshold_mode_t mode;
+  /**
+   * Signed temperature margin, in Celsius degrees, applied by adaptive mode.
+   *
+   * Positive values make adaptive thresholds more conservative; negative
+   * values allow wider thresholds.
+   */
+  int8_t margin_celsius;
+} sl_rail_hfxo_compensation_threshold_config_t;
+
+/**
+ * @struct sl_rail_hfxo_temp_compensation_coefficients_t
+ * @brief HFXO temperature compensation polynomial coefficients.
+ */
+typedef struct sl_rail_hfxo_temp_compensation_coefficients {
+  /**
+   * Force these coefficients instead of using PTE DEVINFO coefficients.
+   */
+  bool force_coefficients;
+  /**
+   * Cubic coefficient A for (T - T0)^3.
+   */
+  float a;
+  /**
+   * DF85G8-scaled quadratic coefficient B.
+   */
+  float b;
+  /**
+   * Quadratic coefficient C for (T - T0)^2.
+   */
+  float c;
+  /**
+   * DF85G8-scaled linear coefficient D.
+   */
+  float d;
+  /**
+   * Linear coefficient E for (T - T0).
+   */
+  float e;
+  /**
+   * Constant coefficient F.
+   */
+  float f;
+  /**
+   * Reference temperature T0, in Celsius.
+   */
+  float t0;
+  /**
+   * PTE DF85G8 tweak term used with coefficients B and D.
+   */
+  float df85g8;
+  /**
+   * PTE F30MG8 frequency offset tweak term.
+   */
+  float f30mg8;
+} sl_rail_hfxo_temp_compensation_coefficients_t;
 
 /** @} */ // end of group External_Thermistor
 
@@ -6046,11 +6295,22 @@ typedef uint32_t sl_rail_cal_mask_t;
 #define SL_RAIL_CAL_COMPENSATE_HFXO  (0x00000004U)
 /**
  * EFR32-specific IR calibration bit.
+ *
+ * Only applications using SubGHz radio configurations should see
+ * \ref SL_RAIL_EVENT_CAL_NEEDED raised with this calibration pending.
+ * RAIL implicitly IR calibrates 2.4GHz radio configurations from
+ * pre-calibrated values stored by manufacturing in DEVINFO.
  */
 #define SL_RAIL_CAL_RX_IR_CAL        (0x00010000U)
 /**
  * EFR32-specific Tx IR calibration bit.
  * (Ignored if platform lacks \ref SL_RAIL_SUPPORTS_OFDM_PA.)
+ *
+ * Applications may not see this pended if RAIL finds the radio
+ * configuration's frequency band has pre-calibrated values stored
+ * by manufacturing in DEVINFO.
+ * In general, Tx IR calibration is performed with Rx IR calibration
+ * so there is no API that just does Tx IR calibration.
  */
 #define SL_RAIL_CAL_OFDM_TX_IR_CAL   (0x00100000U)
 

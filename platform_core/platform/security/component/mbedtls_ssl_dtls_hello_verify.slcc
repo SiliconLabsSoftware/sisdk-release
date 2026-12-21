@@ -13,7 +13,7 @@ template_contribution:
 - name: mbedtls_config
   value: MBEDTLS_SSL_DTLS_HELLO_VERIFY
 documentation:
-  url: https://mbed-tls.readthedocs.io/projects/api/en/development/api/file/mbedtls__config_8h/#c.MBEDTLS_SSL_DTLS_HELLO_VERIFY
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/mbedtls__config_8h/#c.MBEDTLS_SSL_DTLS_HELLO_VERIFY
 metadata:
   sbom:
     reference: mbedtls_sbom

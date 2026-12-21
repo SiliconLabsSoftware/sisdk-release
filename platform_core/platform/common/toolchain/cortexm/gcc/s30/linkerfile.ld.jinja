@@ -42,6 +42,18 @@
   {%- set ram_code_alignment = 4 %}
 {%- endif %}
 
+{#- Sixx301 only: Legacy stack (before BSS) and hardcoded region sizes for Co-Packaged Flash #}
+{%- set family_match = namespace(legacy_stack_placement = false, copackaged_flash_region = false) %}
+{%- for family in device_family | default([]) %}
+  {%- set family_lc = family | string | lower %}
+  {%- if family_lc in ['simg301', 'sibg301', 'sixg301'] %}
+    {%- set family_match.legacy_stack_placement = true %}
+    {%- set family_match.copackaged_flash_region = true %}
+  {%- endif %}
+{%- endfor %}
+{%- set legacy_stack_placement = family_match.legacy_stack_placement %}
+{%- set copackaged_flash_region = family_match.copackaged_flash_region %}
+
 {#- Use Secure aliases #}
 {% if trustzone_secure is defined %}
 {%-  set flash_addr = device_flash_addr_s | first %}
@@ -101,7 +113,7 @@
   {%- set logical_code_region1_size = code_region1_size | first %}
 {%- else %}
 
-  {%- if device_has_ext_mem is defined %}
+  {%- if device_has_ext_mem is defined or not copackaged_flash_region %}
     {#-
       Calculate Code Region 1 size for External Flash parts.
     #}
@@ -290,6 +302,15 @@ __dmem_mspu_region_size__ = 0x{{ '%0x' % device_dmem_mspu_region_size | first }}
  * RW  - TrustZone Secure-to-Nonsecure RAM functions.
 {%- endif %}
  * RW  - Bootloader reset reason (if present)
+{%- if not legacy_stack_placement %}
+ * RW  - BSS (zero-init RAM)
+ * RW  - uninitialised RAM
+ * R X - RAM functions
+ * RW  - Initialised RAM
+ * RW  - Heap (expanded up to the main stack; stack at end of RAM inside heap)
+ * RW  - Main stack
+ * RW  - Stack sealing (Trustzone S only)
+{%- else %}
  * RW  - stack
  * RW  - stack sealing
  * RW  - BSS (zero-init RAM)
@@ -297,6 +318,7 @@ __dmem_mspu_region_size__ = 0x{{ '%0x' % device_dmem_mspu_region_size | first }}
  * R X - RAM functions
  * RW  - Initialised RAM
  * RW  - Heap (automatically expanded to end of RAM)
+{%- endif %}
  * ----- END OF APPLICATION RAM -----
  *
  * ----- START OF DUMMY REGION -----
@@ -339,6 +361,7 @@ ENTRY(Reset_Handler)
 
 SECTIONS
 {
+
 {%- if tz_non_secure_execution is defined %}
   .secure_app :
   {
@@ -462,6 +485,7 @@ SECTIONS
     */{{object}}.*(.rodata*)
 {%- endfor %}
 
+
 {%- if ccv_enable %}
   __ccv_vma_ramfuncs_end__ = .;
   . = . + 0x20;
@@ -479,10 +503,6 @@ SECTIONS
     */{{object}}.*(.text*)
     */{{object}}.*(.rodata*)
 {%- endfor %}
-
-{%- if "freertos_kernel" in component_catalog %}
-    *(text_freertos_kernel_*timecritical*)
-{%- endif %}
 
 {%- if ccv_enable %}
     /* Code Classification Validator Code */
@@ -611,6 +631,7 @@ SECTIONS
   } > RAM :ram_pre_code
 {%- endif %}
 
+{%- if legacy_stack_placement %}
   .stack (NOLOAD):
   {
     . = ALIGN(8);
@@ -633,6 +654,7 @@ SECTIONS
     . = ALIGN(8);
   } > RAM :ram_pre_code
 {%- endif %}
+{%- endif %}
 
   .noinit (NOLOAD):
   {
@@ -650,11 +672,12 @@ SECTIONS
   } > RAM :ram_pre_code
 {%- endif %}
 
-{%- if crash_manager_enable and crash_manager_backend_ram %}
-  /* Crash Manager: dedicated RAM output section; objects use input section .ram_crash_data.noinit */
-  .ram_crash_data (NOLOAD) : ALIGN({{ram_code_alignment}})
+
+{%- if sl_diag_enable %}
+  /* SL Diagnostic: retained RAM output section; objects use input section .sl_diag_retained.noinit */
+  .sl_diag_retained (NOLOAD) : ALIGN({{ram_code_alignment}})
   {
-    KEEP(*(.ram_crash_data.noinit))
+    KEEP(*(.sl_diag_retained.noinit))
   } > RAM :ram_pre_code
 {%- endif %}
 
@@ -729,6 +752,64 @@ SECTIONS
   code_flash_end = .;
 } > FLASH :empty
 
+{%- if not legacy_stack_placement %}
+{%- if trustzone_secure %}
+  {#- Adjust stack sealing to RAM end when TrustZone-S (same sizing as Everest DTCM linkers). #}
+  {%- set stackseal_size = 8 %}
+  {%- set stackseal_align = 8 %}
+  {%- set ram_end_addr = app_ram_start + app_ram_size %}
+  {%- set stackseal_start = (ram_end_addr - stackseal_size) // stackseal_align * stackseal_align %}
+  {%- set stackseal_size = ram_end_addr - stackseal_start %}
+{%- else %}
+  {%- set stackseal_size = 0 %}
+{%- endif %}
+  {%- set stack_alignment = 8 %}
+
+/* Calculate GP heap size, leaving room for the main stack (and stack sealing on TZ-S). */
+heap_limit = ORIGIN(RAM) + LENGTH(RAM);  /* End of RAM */
+heap_size = heap_limit - __HeapBase - SIZEOF(.stack) - {{ stack_alignment }} - {{ stackseal_size }};
+
+{%- if "memory_manager" in component_catalog %}
+  .memory_manager_heap (NOLOAD):
+  {
+    . = ALIGN(8);
+    __HeapBase = .;
+    . += heap_size;
+    KEEP(*(.memory_manager_heap*))
+  } > RAM :ram_post_data
+
+{%- else %}
+  .heap (NOLOAD):
+  {
+    . = ALIGN(8);
+    __HeapBase = .;
+    . += heap_size;
+    KEEP(*(.heap*))
+  } > RAM :ram_post_data
+{%- endif %}
+
+  /* The stack is placed at the end of the heap region */
+  .stack (NOLOAD):
+  {
+    . = ALIGN({{ stack_alignment }});
+    __StackLimit = .;
+    __stack_limit = __StackLimit;
+    KEEP(*(.stack*))
+    __StackTop = .;
+    __stack = __StackTop;
+    __HeapLimit = __StackTop;
+  } > RAM :ram_post_data
+
+{%- if trustzone_secure %}
+  .stackseal :
+  {
+    __StackSeal = .;
+    . = . + 8;
+    . = ALIGN(8);
+  } > RAM :ram_post_data
+{%- endif %}
+
+{%- else %}
 /* Calculate heap size based on RAM limits. */
 heap_limit = ORIGIN(RAM) + LENGTH(RAM);  /* End of RAM */
 heap_size = heap_limit - __HeapBase;
@@ -739,8 +820,6 @@ heap_size = heap_limit - __HeapBase;
     . = ALIGN(8);
     __HeapBase = .;
     . += heap_size;
-    __end__ = .;
-    _end = __end__;
     KEEP(*(.memory_manager_heap*))
     __HeapLimit = ORIGIN(RAM) + LENGTH(RAM);
   } > RAM :ram_post_data
@@ -750,12 +829,17 @@ heap_size = heap_limit - __HeapBase;
     . = ALIGN(8);
     __HeapBase = .;
     . += heap_size;
-    __end__ = .;
-    _end = __end__;
     KEEP(*(.heap*))
     __HeapLimit = ORIGIN(RAM) + LENGTH(RAM);
   } > RAM :ram_post_data
 {%- endif %}
+{%- endif %}
+
+  .ram_end (NOLOAD):
+  {
+    __end__ = .;
+    _end = __end__;
+  } > RAM :ram_post_data
 
   __ram_end__ = 0x{{ '%0x' % app_ram_start }} + 0x{{ '%0x' % app_ram_size }};
   __main_flash_end__ = 0x{{ '%0x' % app_flash_start }} + 0x{{ '%0x' % app_flash_size }};
@@ -781,15 +865,24 @@ heap_size = heap_limit - __HeapBase;
     KEEP(*(.simee*))
   } > DUMMY :dummy_seg
 
+  .uts (NOLOAD) : {
+    KEEP(*(.upgradable_tokens*))
+  } > DUMMY :dummy_seg
+
+{#-
+  Formatted logging never places strings in .log_fmt (SL_PRINT_FMT_* /
+  sl_log_vprint_target_ex use normal .rodata). Only compact / SystemView
+  emits via sl_printf_common into this section.
+#}
 {%- if log_section_enable %}
 {%- if log_compact_output_enable %}
-  .log_fmt (INFO) : {
+  /* Keep compact format strings in the ELF for host decode, but do not load
+   * them into flash (INFO section at a fixed non-device address). */
+  .log_fmt 0xF0000000 (INFO) :
+  {
+    __start_log_fmt = ABSOLUTE(.);
     KEEP(*(.log_fmt*))
-  } > FLASH :empty
-{%- else %}
-  .log_fmt : {
-    KEEP(*(.log_fmt*))
-  } > FLASH :readonly
+  }
 {%- endif %}
 {%- endif %}
 
@@ -815,11 +908,15 @@ heap_size = heap_limit - __HeapBase;
   linker_zwave_nvm_end = linker_nvm_begin;
   linker_zwave_nvm_begin = linker_zwave_nvm_end - SIZEOF(.zwave_nvm);
   linker_zwave_nvm_size = SIZEOF(.zwave_nvm);
-  linker_storage_end = linker_zwave_nvm_begin;
+
+  linker_upgradable_tokens_end = linker_zwave_nvm_begin;
+  linker_upgradable_tokens_begin = linker_upgradable_tokens_end - SIZEOF(.uts);
   {%- else %}
-  linker_storage_end = linker_nvm_begin;
+  linker_upgradable_tokens_end = linker_nvm_begin;
+  linker_upgradable_tokens_begin = linker_upgradable_tokens_end - SIZEOF(.uts);
   {%- endif %}
   __nvm3Base = linker_nvm_begin;
+  linker_storage_end = linker_upgradable_tokens_begin;
 {%- else %} {#- trustzone_secure #}
   linker_storage_end = __main_flash_end__;
 {%- endif %} {#- trustzone_secure #}
@@ -839,14 +936,19 @@ heap_size = heap_limit - __HeapBase;
 {% if trustzone_secure is not defined %}
 {%- if app_flash_start and app_flash_size %}
   HIDDEN(app_flash_end = 0x{{ '%0x' % (app_flash_start) }} + 0x{{ '%0x' % (app_flash_size) }});
-  ASSERT( (linker_nvm_begin + SIZEOF(.nvm)) <= linker_static_secure_tokens_begin, "NVM3 is excessing the flash size !")
+  {%- if linker_zwave_nvm is defined %}
+  ASSERT( (linker_upgradable_tokens_begin + SIZEOF(.uts)) <= linker_zwave_nvm_begin, "Upgradable token storage overlaps with NVM3 storage !")
+  {%- else %}
+  ASSERT( (linker_upgradable_tokens_begin + SIZEOF(.uts)) <= linker_nvm_begin, "Upgradable token storage overlaps with NVM3 storage !")
+  {%- endif %}
+  ASSERT( (linker_nvm_begin + SIZEOF(.nvm)) <= linker_static_secure_tokens_begin, "NVM3 storage overlaps with static secure region !")
   ASSERT( (linker_static_secure_tokens_begin + 0x{{ '%0x' % flash_static_secure_tokens_storage_size}}) <= app_flash_end, "Static secure storage is exceeding the flash size !")
 {%- endif %}
 {%- endif %} {#- trustzone_secure #}
 
 {#-
   Ensure the template contribution to memory_flash_size does not exceed the available flash_size.
-  On Rainier, if the AXiP is enabled, the flash size is reduced by the overhead of the AXiP regions.
+  On Series 30 family 301 devices, if the AXiP is enabled, the flash size is reduced by the overhead of the AXiP regions.
   memory_flash_size is the size of the flash region defined in the SLCP file. memory_flash_size value can be
   hardcoded from a given SiSDK stack sample apps project or can be edited via the Memory Editor configuration tool
   of Simplicity Studio.

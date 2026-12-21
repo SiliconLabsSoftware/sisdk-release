@@ -1,6 +1,6 @@
 project_name: zigbee_ncp_uart_hw_gp_multi_rail
 label: Zigbee - NCP UART HW GP Multi Rail
-package: zigbee
+package: zigbee_app
 category: Zigbee Application
 quality: production
 description: "NCP using multirail-demo: second RAIL handle schedules Green Power device frames in response to bidirectional GPDF (rx-after-tx)."
@@ -8,6 +8,7 @@ author: Silicon Laboratories, Inc.
 
 component:
   - id: sl_main
+  - id: watchdog_manager
   - id: iostream_usart
     instance:
       - vcom
@@ -131,3 +132,10 @@ tag:
   - toolchain:gcc
   - toolchain:iar
   - toolchain:llvm
+
+#-------------- Template Contribution ----------------
+template_contribution:
+  - name: default_stack_size_override
+    value: 4096
+    condition:
+      - cmsis_rtos2

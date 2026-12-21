@@ -1,0 +1,69 @@
+<gatt>
+  <!--CBAP Service-->
+  <service advertise="true" name="CBAP Service" requirement="mandatory" sourceId="" type="primary" uuid="d8818cc6-8147-414d-918e-dd40d0285610">
+    <informativeText>Abstract: Service for Certificate Authentication and Pairing. </informativeText>
+
+    <!--Batch Certificate Server-->
+    <characteristic const="false" id="batch_cert_server" name="Batch Certificate Server" sourceId="" uuid="31186937-191a-402e-81b5-9e8e5b3d4ce9">
+      <informativeText/>
+      <value length="0" type="user" variable_length="false"/>
+      <properties>
+        <indicate authenticated="false" bonded="false" encrypted="false"/>
+      </properties>
+    </characteristic>
+
+    <!--Batch Certificate Client-->
+    <characteristic const="false" id="batch_cert_client" name="Batch Certificate Client" sourceId="" uuid="315fd0f9-08aa-4a69-b6bd-daf6a2f325ca">
+      <informativeText/>
+      <value length="0" type="user" variable_length="false"/>
+      <properties>
+        <write authenticated="false" bonded="false" encrypted="false"/>
+      </properties>
+    </characteristic>
+
+    <!--Device Certificate Server-->
+    <characteristic const="false" id="device_cert_server" name="Device Certificate Server" sourceId="" uuid="bb980811-8ce7-48c3-9b64-dc9bcea6ef16">
+      <informativeText/>
+      <value length="0" type="user" variable_length="false"/>
+      <properties>
+        <indicate authenticated="false" bonded="false" encrypted="false"/>
+      </properties>
+    </characteristic>
+
+    <!--Device Certificate Client-->
+    <characteristic const="false" id="device_cert_client" name="Device Certificate Client" sourceId="" uuid="0cf6da9e-16f5-4fc9-99a2-ad4d84fd5066">
+      <informativeText/>
+      <value length="0" type="user" variable_length="false"/>
+      <properties>
+        <write authenticated="false" bonded="false" encrypted="false"/>
+      </properties>
+    </characteristic>
+
+    <!--Session Key Server-->
+    <characteristic const="false" id="session_key_server" name="Session Key Server" sourceId="" uuid="1e8d4b2f-3e9d-5fcc-ab5b-9e6f4d4c7288">
+      <informativeText/>
+      <value length="0" type="user" variable_length="false"/>
+      <properties>
+        <indicate authenticated="false" bonded="false" encrypted="false"/>
+      </properties>
+    </characteristic>
+
+    <!--Session Key Client-->
+    <characteristic const="false" id="session_key_client" name="Session Key Client" sourceId="" uuid="0d7c3a1f-2d8c-4ebb-9aa4-8f5e3c2b6177">
+      <informativeText/>
+      <value length="0" type="user" variable_length="false"/>
+      <properties>
+        <write authenticated="false" bonded="false" encrypted="false"/>
+      </properties>
+    </characteristic>
+
+    <!--Pairing Parameters Server-->
+    <characteristic const="false" id="pairing_parameters_server" name="Pairing Parameters Server" sourceId="" uuid="30af514f-50bf-61ee-cdd7-b091906f946e">
+      <informativeText/>
+      <value length="0" type="user" variable_length="false"/>
+      <properties>
+        <indicate authenticated="false" bonded="false" encrypted="false"/>
+      </properties>
+    </characteristic>
+  </service>
+</gatt>

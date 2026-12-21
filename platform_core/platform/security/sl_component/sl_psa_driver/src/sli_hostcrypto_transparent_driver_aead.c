@@ -142,11 +142,6 @@ static psa_status_t driver_can_handle(const psa_key_attributes_t *attributes,
 
   return PSA_SUCCESS;
 }
-static uint8_t* get_aead_block(sli_hostcrypto_transparent_aead_operation_t *operation)
-{
-  return operation->block;
-}
-
 static size_t get_aead_block_size(psa_algorithm_t alg)
 {
 #if defined(SLI_PSA_DRIVER_FEATURE_CHACHAPOLY)
@@ -919,6 +914,13 @@ psa_status_t sli_hostcrypto_transparent_aead_decrypt_tag(
     return psa_status;
   }
 
+  size_t expected_tag_len = PSA_AEAD_TAG_LENGTH(psa_get_key_type(attributes),
+                                                psa_get_key_bits(attributes),
+                                                alg);
+  if (tag_length != expected_tag_len) {
+      return PSA_ERROR_INVALID_ARGUMENT;
+  }
+
   // Check key type and buffer size.
   psa_status = driver_can_handle(attributes, alg, key_buffer_size);
   if (psa_status != PSA_SUCCESS) {
@@ -1658,7 +1660,7 @@ psa_status_t sli_hostcrypto_transparent_aead_update(
   size_t bytes_left_in_block = aead_block_size - (operation->processed_len % aead_block_size);
   size_t actual_output_length = 0;
 
-  uint8_t *block = get_aead_block(operation);
+  uint8_t *block = operation->block;
 
   // If input can fit in the block then just copy it to the block
   if (input_length < bytes_left_in_block) {
@@ -1893,7 +1895,7 @@ psa_status_t sli_hostcrypto_transparent_aead_finish(
 
   int sx_status = SX_ERR_UNITIALIZED_OBJ;
 
-  uint8_t *block = get_aead_block(operation);
+  uint8_t *block = operation->block;
 
   if (operation->aead_ctx.dma.dmamem.cfg & get_aead_ctx_save_flag(operation->alg)) {
     if (sli_sxsymcrypt_lock_cryptomaster_selection(
@@ -2023,6 +2025,10 @@ psa_status_t sli_hostcrypto_transparent_aead_verify(
     return PSA_ERROR_INVALID_ARGUMENT;
   }
 
+  if (tag_length != PSA_ALG_AEAD_GET_TAG_LENGTH(operation->alg)) {
+    return PSA_ERROR_INVALID_SIGNATURE;
+  }
+
   if (operation->processed_ad == 0 && operation->processed_len == 0) {
 #if defined(SLI_PSA_DRIVER_FEATURE_CCM)
     if (PSA_ALG_AEAD_WITH_SHORTENED_TAG(operation->alg,
@@ -2042,7 +2048,7 @@ psa_status_t sli_hostcrypto_transparent_aead_verify(
 
   int sx_status = SX_ERR_UNITIALIZED_OBJ;
 
-  uint8_t *block = get_aead_block(operation);
+  uint8_t *block = operation->block;
 
   if (operation->aead_ctx.dma.dmamem.cfg & get_aead_ctx_save_flag(operation->alg)) {
     if (sli_sxsymcrypt_lock_cryptomaster_selection(
@@ -2091,7 +2097,8 @@ psa_status_t sli_hostcrypto_transparent_aead_verify(
 #if defined(SLI_PSA_DRIVER_FEATURE_GCM)
   if (PSA_ALG_AEAD_WITH_SHORTENED_TAG(operation->alg,
                                       0) == PSA_ALG_AEAD_WITH_SHORTENED_TAG(PSA_ALG_GCM, 0)) {
-    sx_status = sx_aead_truncate_tag(&operation->aead_ctx, tag_length);
+    size_t configured_tag_len = PSA_ALG_AEAD_GET_TAG_LENGTH(operation->alg);
+    sx_status = sx_aead_truncate_tag(&operation->aead_ctx, configured_tag_len);
     if (sx_status != SX_OK) {
       return PSA_ERROR_HARDWARE_FAILURE;
     }

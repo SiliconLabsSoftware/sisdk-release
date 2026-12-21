@@ -8,13 +8,12 @@ quality: production
 provides:
 - name: mbedtls_ssl_cookie
 requires:
-  # requires MBEDTLS_USE_PSA_CRYPTO ( in psa_crypto )
-- name: psa_crypto
+- name: psa_crypto_hmac
 template_contribution:
 - name: mbedtls_config
   value: MBEDTLS_SSL_COOKIE_C
 documentation:
-  url: https://mbed-tls.readthedocs.io/projects/api/en/development/api/file/mbedtls__config_8h/#c.MBEDTLS_SSL_COOKIE_C
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/mbedtls__config_8h/#c.MBEDTLS_SSL_COOKIE_C
 metadata:
   sbom:
     reference: mbedtls_sbom

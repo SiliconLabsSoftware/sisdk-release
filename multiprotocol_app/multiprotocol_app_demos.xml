@@ -1,0 +1,407 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<demos xmlns:ns1="http://www.silabs.com/ss/Studio.ecore" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.silabs.com/ss/Demo.ecore">
+  <demo name="brd4186c.demo.mp-ot-ncp-ble-rcp" label="OpenThread NCP + BLE RCP - UART (DMP)">
+    <ns1:description>Demonstrates a Multiprotocol OpenThread (FTD) NCP and BLE RCP application using CPC over UART/EUSART for concurrent Thread and BLE with a Linux host.
+</ns1:description>
+    <property key="demos.blurb" value="OpenThread NCP + BLE RCP - UART (DMP)" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4186c" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4186c/mp-ot-ncp-ble-rcp-brd4186c.s37" />
+    <property key="core.readmeFiles" value="ot-ble/ncp-rcp/mp-ot-ncp-ble-rcp/readme-ot-ncp-ble-rcp.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|NCP Project\ Difficulty|Advanced Wireless\ Technology|Bluetooth Wireless\ Technology|Thread" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4407a.demo.mp-ot-ncp-ble-rcp" label="OpenThread NCP + BLE RCP - UART (DMP)">
+    <ns1:description>Demonstrates a Multiprotocol OpenThread (FTD) NCP and BLE RCP application using CPC over UART/EUSART for concurrent Thread and BLE with a Linux host.
+</ns1:description>
+    <property key="demos.blurb" value="OpenThread NCP + BLE RCP - UART (DMP)" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4407a" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4407a/mp-ot-ncp-ble-rcp-brd4407a.s37" />
+    <property key="core.readmeFiles" value="ot-ble/ncp-rcp/mp-ot-ncp-ble-rcp/readme-ot-ncp-ble-rcp.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|NCP Project\ Difficulty|Advanced Wireless\ Technology|Bluetooth Wireless\ Technology|Thread" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4116a.demo.mp-ot-ncp-ble-rcp" label="OpenThread NCP + BLE RCP - UART (DMP)">
+    <ns1:description>Demonstrates a Multiprotocol OpenThread (FTD) NCP and BLE RCP application using CPC over UART/EUSART for concurrent Thread and BLE with a Linux host.
+</ns1:description>
+    <property key="demos.blurb" value="OpenThread NCP + BLE RCP - UART (DMP)" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4116a" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4116a/mp-ot-ncp-ble-rcp-brd4116a.s37" />
+    <property key="core.readmeFiles" value="ot-ble/ncp-rcp/mp-ot-ncp-ble-rcp/readme-ot-ncp-ble-rcp.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|NCP Project\ Difficulty|Advanced Wireless\ Technology|Bluetooth Wireless\ Technology|Thread" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4186c.demo.mp-ot-ble-soc-minimal" label="OpenThread BLE DMP - SoC (Minimal)">
+    <ns1:description>Demonstrates DMP (Dynamic Multiprotocol) with OpenThread and Bluetooth without button UI running on FreeRTOS. For boards without buttons.
+</ns1:description>
+    <property key="demos.blurb" value="OpenThread BLE DMP - SoC (Minimal)" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4186c" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4186c/mp-ot-ble-soc-minimal-brd4186c.s37" />
+    <property key="core.readmeFiles" value="ot-ble/soc/mp-ot-ble-soc/README.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|SoC Project\ Difficulty|Advanced Wireless\ Technology|Bluetooth Wireless\ Technology|Thread" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4407a.demo.mp-ot-ble-soc-minimal" label="OpenThread BLE DMP - SoC (Minimal)">
+    <ns1:description>Demonstrates DMP (Dynamic Multiprotocol) with OpenThread and Bluetooth without button UI running on FreeRTOS. For boards without buttons.
+</ns1:description>
+    <property key="demos.blurb" value="OpenThread BLE DMP - SoC (Minimal)" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4407a" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4407a/mp-ot-ble-soc-minimal-brd4407a.s37" />
+    <property key="core.readmeFiles" value="ot-ble/soc/mp-ot-ble-soc/README.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|SoC Project\ Difficulty|Advanced Wireless\ Technology|Bluetooth Wireless\ Technology|Thread" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4116a.demo.mp-ot-ble-soc-minimal" label="OpenThread BLE DMP - SoC (Minimal)">
+    <ns1:description>Demonstrates DMP (Dynamic Multiprotocol) with OpenThread and Bluetooth without button UI running on FreeRTOS. For boards without buttons.
+</ns1:description>
+    <property key="demos.blurb" value="OpenThread BLE DMP - SoC (Minimal)" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4116a" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4116a/mp-ot-ble-soc-minimal-brd4116a.s37" />
+    <property key="core.readmeFiles" value="ot-ble/soc/mp-ot-ble-soc/README.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|SoC Project\ Difficulty|Advanced Wireless\ Technology|Bluetooth Wireless\ Technology|Thread" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4180a.demo.mp-ot-ble-soc-minimal" label="OpenThread BLE DMP - SoC (Minimal)">
+    <ns1:description>Demonstrates DMP (Dynamic Multiprotocol) with OpenThread and Bluetooth without button UI running on FreeRTOS. For boards without buttons.
+</ns1:description>
+    <property key="demos.blurb" value="OpenThread BLE DMP - SoC (Minimal)" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4180a" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4180a/mp-ot-ble-soc-minimal-brd4180a.s37" />
+    <property key="core.readmeFiles" value="ot-ble/soc/mp-ot-ble-soc/README.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|SoC Project\ Difficulty|Advanced Wireless\ Technology|Bluetooth Wireless\ Technology|Thread" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd2703a.demo.mp-ot-ble-soc-minimal" label="OpenThread BLE DMP - SoC (Minimal)">
+    <ns1:description>Demonstrates DMP (Dynamic Multiprotocol) with OpenThread and Bluetooth without button UI running on FreeRTOS. For boards without buttons.
+</ns1:description>
+    <property key="demos.blurb" value="OpenThread BLE DMP - SoC (Minimal)" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd2703a" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd2703a/mp-ot-ble-soc-minimal-brd2703a.s37" />
+    <property key="core.readmeFiles" value="ot-ble/soc/mp-ot-ble-soc/README.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|SoC Project\ Difficulty|Advanced Wireless\ Technology|Bluetooth Wireless\ Technology|Thread" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4186c.demo.mp-ot-ble-soc" label="OpenThread BLE DMP - SoC">
+    <ns1:description>Demonstrates DMP (Dynamic Multiprotocol) with OpenThread and Bluetooth running on FreeRTOS.
+</ns1:description>
+    <property key="demos.blurb" value="OpenThread BLE DMP - SoC" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4186c" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4186c/mp-ot-ble-soc-brd4186c.s37" />
+    <property key="core.readmeFiles" value="ot-ble/soc/mp-ot-ble-soc/README.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|SoC Project\ Difficulty|Advanced Wireless\ Technology|Bluetooth Wireless\ Technology|Thread" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4407a.demo.mp-ot-ble-soc" label="OpenThread BLE DMP - SoC">
+    <ns1:description>Demonstrates DMP (Dynamic Multiprotocol) with OpenThread and Bluetooth running on FreeRTOS.
+</ns1:description>
+    <property key="demos.blurb" value="OpenThread BLE DMP - SoC" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4407a" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4407a/mp-ot-ble-soc-brd4407a.s37" />
+    <property key="core.readmeFiles" value="ot-ble/soc/mp-ot-ble-soc/README.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|SoC Project\ Difficulty|Advanced Wireless\ Technology|Bluetooth Wireless\ Technology|Thread" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4116a.demo.mp-ot-ble-soc" label="OpenThread BLE DMP - SoC">
+    <ns1:description>Demonstrates DMP (Dynamic Multiprotocol) with OpenThread and Bluetooth running on FreeRTOS.
+</ns1:description>
+    <property key="demos.blurb" value="OpenThread BLE DMP - SoC" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4116a" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4116a/mp-ot-ble-soc-brd4116a.s37" />
+    <property key="core.readmeFiles" value="ot-ble/soc/mp-ot-ble-soc/README.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|SoC Project\ Difficulty|Advanced Wireless\ Technology|Bluetooth Wireless\ Technology|Thread" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4180a.demo.mp-ot-ble-soc" label="OpenThread BLE DMP - SoC">
+    <ns1:description>Demonstrates DMP (Dynamic Multiprotocol) with OpenThread and Bluetooth running on FreeRTOS.
+</ns1:description>
+    <property key="demos.blurb" value="OpenThread BLE DMP - SoC" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4180a" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4180a/mp-ot-ble-soc-brd4180a.s37" />
+    <property key="core.readmeFiles" value="ot-ble/soc/mp-ot-ble-soc/README.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|SoC Project\ Difficulty|Advanced Wireless\ Technology|Bluetooth Wireless\ Technology|Thread" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd2703a.demo.mp-ot-ble-soc" label="OpenThread BLE DMP - SoC">
+    <ns1:description>Demonstrates DMP (Dynamic Multiprotocol) with OpenThread and Bluetooth running on FreeRTOS.
+</ns1:description>
+    <property key="demos.blurb" value="OpenThread BLE DMP - SoC" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd2703a" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd2703a/mp-ot-ble-soc-brd2703a.s37" />
+    <property key="core.readmeFiles" value="ot-ble/soc/mp-ot-ble-soc/README.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|SoC Project\ Difficulty|Advanced Wireless\ Technology|Bluetooth Wireless\ Technology|Thread" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4186c.demo.mp-zb-ble-soc-light-sed" label="Zigbee BLE DMP - SoC Light SED">
+    <ns1:description>Demonstrates a Zigbee + BLE DMP (Dynamic Multiprotocol) sleepy light application.</ns1:description>
+    <property key="demos.blurb" value="Zigbee BLE DMP - SoC Light SED" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4186c" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4186c/mp-zb-ble-soc-light-sed-brd4186c.s37" />
+    <property key="core.readmeFiles" value="zb-ble/soc/mp-zb-ble-soc-light-sed/readme.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|SoC Project\ Difficulty|Advanced Wireless\ Technology|Bluetooth Wireless\ Technology|Zigbee" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4186c.demo.mp-zb-ble-soc-light" label="Zigbee BLE DMP - SoC Light">
+    <ns1:description>Demonstrates a Zigbee + BLE DMP (Dynamic Multiprotocol) light application.</ns1:description>
+    <property key="demos.blurb" value="Zigbee BLE DMP - SoC Light" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4186c" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4186c/mp-zb-ble-soc-light-brd4186c.s37" />
+    <property key="core.readmeFiles" value="zb-ble/soc/mp-zb-ble-soc-light/readme.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|SoC Project\ Difficulty|Advanced Wireless\ Technology|Bluetooth Wireless\ Technology|Zigbee" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4180a.demo.mp-zb-ble-soc-zdd-light" label="Zigbee BLE DMP - SoC ZDD Light">
+    <ns1:description>Demonstrates a Zigbee Direct Device (ZDD) light application using Zigbee + BLE DMP (Dynamic Multiprotocol).</ns1:description>
+    <property key="demos.blurb" value="Zigbee BLE DMP - SoC ZDD Light" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4180a" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4180a/mp-zb-ble-soc-zdd-light-brd4180a.s37" />
+    <property key="core.readmeFiles" value="zb-ble/soc/mp-zb-ble-soc-zdd-light/readme.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|SoC Project\ Difficulty|Advanced Wireless\ Technology|Bluetooth Wireless\ Technology|Zigbee" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4186c.demo.mp-zb-ot-ble-rcp-spi" label="Zigbee RCP + OpenThread RCP + BLE RCP - SPI (CMP, DMP)">
+    <ns1:description>Demonstrates a Multiprotocol 802.15.4 RCP application running OpenThread, Zigbee (CMP/multi-PAN), and BLE (DMP) over SPI using CPC for host communication.
+</ns1:description>
+    <property key="demos.blurb" value="Zigbee RCP + OpenThread RCP + BLE RCP - SPI (CMP, DMP)" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4186c" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4186c/mp-zb-ot-ble-rcp-spi-brd4186c.s37" />
+    <property key="core.readmeFiles" value="zb-ot-ble/rcp/mp-zb-ot-ble-rcp/readme-mp-zb-ot-ble-rcp-spi.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|RCP Project\ Difficulty|Advanced Wireless\ Technology|Bluetooth Wireless\ Technology|Thread Wireless\ Technology|Zigbee" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4407a.demo.mp-zb-ot-ble-rcp-spi" label="Zigbee RCP + OpenThread RCP + BLE RCP - SPI (CMP, DMP)">
+    <ns1:description>Demonstrates a Multiprotocol 802.15.4 RCP application running OpenThread, Zigbee (CMP/multi-PAN), and BLE (DMP) over SPI using CPC for host communication.
+</ns1:description>
+    <property key="demos.blurb" value="Zigbee RCP + OpenThread RCP + BLE RCP - SPI (CMP, DMP)" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4407a" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4407a/mp-zb-ot-ble-rcp-spi-brd4407a.s37" />
+    <property key="core.readmeFiles" value="zb-ot-ble/rcp/mp-zb-ot-ble-rcp/readme-mp-zb-ot-ble-rcp-spi.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|RCP Project\ Difficulty|Advanced Wireless\ Technology|Bluetooth Wireless\ Technology|Thread Wireless\ Technology|Zigbee" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4180b.demo.mp-zb-ot-ble-rcp-spi" label="Zigbee RCP + OpenThread RCP + BLE RCP - SPI (CMP, DMP)">
+    <ns1:description>Demonstrates a Multiprotocol 802.15.4 RCP application running OpenThread, Zigbee (CMP/multi-PAN), and BLE (DMP) over SPI using CPC for host communication.
+</ns1:description>
+    <property key="demos.blurb" value="Zigbee RCP + OpenThread RCP + BLE RCP - SPI (CMP, DMP)" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4180b" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4180b/mp-zb-ot-ble-rcp-spi-brd4180b.s37" />
+    <property key="core.readmeFiles" value="zb-ot-ble/rcp/mp-zb-ot-ble-rcp/readme-mp-zb-ot-ble-rcp-spi.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|RCP Project\ Difficulty|Advanced Wireless\ Technology|Bluetooth Wireless\ Technology|Thread Wireless\ Technology|Zigbee" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4116a.demo.mp-zb-ot-ble-rcp-spi" label="Zigbee RCP + OpenThread RCP + BLE RCP - SPI (CMP, DMP)">
+    <ns1:description>Demonstrates a Multiprotocol 802.15.4 RCP application running OpenThread, Zigbee (CMP/multi-PAN), and BLE (DMP) over SPI using CPC for host communication.
+</ns1:description>
+    <property key="demos.blurb" value="Zigbee RCP + OpenThread RCP + BLE RCP - SPI (CMP, DMP)" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4116a" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4116a/mp-zb-ot-ble-rcp-spi-brd4116a.s37" />
+    <property key="core.readmeFiles" value="zb-ot-ble/rcp/mp-zb-ot-ble-rcp/readme-mp-zb-ot-ble-rcp-spi.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|RCP Project\ Difficulty|Advanced Wireless\ Technology|Bluetooth Wireless\ Technology|Thread Wireless\ Technology|Zigbee" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4180a.demo.mp-zb-ot-ble-rcp-spi" label="Zigbee RCP + OpenThread RCP + BLE RCP - SPI (CMP, DMP)">
+    <ns1:description>Demonstrates a Multiprotocol 802.15.4 RCP application running OpenThread, Zigbee (CMP/multi-PAN), and BLE (DMP) over SPI using CPC for host communication.
+</ns1:description>
+    <property key="demos.blurb" value="Zigbee RCP + OpenThread RCP + BLE RCP - SPI (CMP, DMP)" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4180a" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4180a/mp-zb-ot-ble-rcp-spi-brd4180a.s37" />
+    <property key="core.readmeFiles" value="zb-ot-ble/rcp/mp-zb-ot-ble-rcp/readme-mp-zb-ot-ble-rcp-spi.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|RCP Project\ Difficulty|Advanced Wireless\ Technology|Bluetooth Wireless\ Technology|Thread Wireless\ Technology|Zigbee" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4186c.demo.mp-zb-ot-ble-rcp-uart" label="Zigbee RCP + OpenThread RCP + BLE RCP - UART (CMP, DMP)">
+    <ns1:description>Demonstrates a Multiprotocol 802.15.4 RCP application running OpenThread, Zigbee (CMP/multi-PAN), and BLE (DMP) over UART using CPC for host communication.
+</ns1:description>
+    <property key="demos.blurb" value="Zigbee RCP + OpenThread RCP + BLE RCP - UART (CMP, DMP)" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4186c" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4186c/mp-zb-ot-ble-rcp-uart-brd4186c.s37" />
+    <property key="core.readmeFiles" value="zb-ot-ble/rcp/mp-zb-ot-ble-rcp/readme-mp-zb-ot-ble-rcp-uart.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|RCP Project\ Difficulty|Advanced Wireless\ Technology|Bluetooth Wireless\ Technology|Thread Wireless\ Technology|Zigbee" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4407a.demo.mp-zb-ot-ble-rcp-uart" label="Zigbee RCP + OpenThread RCP + BLE RCP - UART (CMP, DMP)">
+    <ns1:description>Demonstrates a Multiprotocol 802.15.4 RCP application running OpenThread, Zigbee (CMP/multi-PAN), and BLE (DMP) over UART using CPC for host communication.
+</ns1:description>
+    <property key="demos.blurb" value="Zigbee RCP + OpenThread RCP + BLE RCP - UART (CMP, DMP)" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4407a" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4407a/mp-zb-ot-ble-rcp-uart-brd4407a.s37" />
+    <property key="core.readmeFiles" value="zb-ot-ble/rcp/mp-zb-ot-ble-rcp/readme-mp-zb-ot-ble-rcp-uart.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|RCP Project\ Difficulty|Advanced Wireless\ Technology|Bluetooth Wireless\ Technology|Thread Wireless\ Technology|Zigbee" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4180b.demo.mp-zb-ot-ble-rcp-uart" label="Zigbee RCP + OpenThread RCP + BLE RCP - UART (CMP, DMP)">
+    <ns1:description>Demonstrates a Multiprotocol 802.15.4 RCP application running OpenThread, Zigbee (CMP/multi-PAN), and BLE (DMP) over UART using CPC for host communication.
+</ns1:description>
+    <property key="demos.blurb" value="Zigbee RCP + OpenThread RCP + BLE RCP - UART (CMP, DMP)" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4180b" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4180b/mp-zb-ot-ble-rcp-uart-brd4180b.s37" />
+    <property key="core.readmeFiles" value="zb-ot-ble/rcp/mp-zb-ot-ble-rcp/readme-mp-zb-ot-ble-rcp-uart.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|RCP Project\ Difficulty|Advanced Wireless\ Technology|Bluetooth Wireless\ Technology|Thread Wireless\ Technology|Zigbee" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4116a.demo.mp-zb-ot-ble-rcp-uart" label="Zigbee RCP + OpenThread RCP + BLE RCP - UART (CMP, DMP)">
+    <ns1:description>Demonstrates a Multiprotocol 802.15.4 RCP application running OpenThread, Zigbee (CMP/multi-PAN), and BLE (DMP) over UART using CPC for host communication.
+</ns1:description>
+    <property key="demos.blurb" value="Zigbee RCP + OpenThread RCP + BLE RCP - UART (CMP, DMP)" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4116a" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4116a/mp-zb-ot-ble-rcp-uart-brd4116a.s37" />
+    <property key="core.readmeFiles" value="zb-ot-ble/rcp/mp-zb-ot-ble-rcp/readme-mp-zb-ot-ble-rcp-uart.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|RCP Project\ Difficulty|Advanced Wireless\ Technology|Bluetooth Wireless\ Technology|Thread Wireless\ Technology|Zigbee" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4180a.demo.mp-zb-ot-ble-rcp-uart" label="Zigbee RCP + OpenThread RCP + BLE RCP - UART (CMP, DMP)">
+    <ns1:description>Demonstrates a Multiprotocol 802.15.4 RCP application running OpenThread, Zigbee (CMP/multi-PAN), and BLE (DMP) over UART using CPC for host communication.
+</ns1:description>
+    <property key="demos.blurb" value="Zigbee RCP + OpenThread RCP + BLE RCP - UART (CMP, DMP)" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4180a" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4180a/mp-zb-ot-ble-rcp-uart-brd4180a.s37" />
+    <property key="core.readmeFiles" value="zb-ot-ble/rcp/mp-zb-ot-ble-rcp/readme-mp-zb-ot-ble-rcp-uart.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|RCP Project\ Difficulty|Advanced Wireless\ Technology|Bluetooth Wireless\ Technology|Thread Wireless\ Technology|Zigbee" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4186c.demo.mp-zb-ot-rcp-spi" label="MultiProtocol (OpenThread + Zigbee) - RCP SPI">
+    <ns1:description>Demonstrates Multiprotocol Radio Co-Processor (RCP) running OpenThread and Zigbee concurrently using CMP/multi-PAN on a shared 802.15.4 channel. Host communicates via CPC over SPI.
+</ns1:description>
+    <property key="demos.blurb" value="MultiProtocol (OpenThread + Zigbee) - RCP SPI" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4186c" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4186c/mp-zb-ot-rcp-spi-brd4186c.s37" />
+    <property key="core.readmeFiles" value="zb-ot/rcp/mp-zb-ot-rcp/README.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|RCP Project\ Difficulty|Advanced Wireless\ Technology|Thread Wireless\ Technology|Zigbee" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4407a.demo.mp-zb-ot-rcp-spi" label="MultiProtocol (OpenThread + Zigbee) - RCP SPI">
+    <ns1:description>Demonstrates Multiprotocol Radio Co-Processor (RCP) running OpenThread and Zigbee concurrently using CMP/multi-PAN on a shared 802.15.4 channel. Host communicates via CPC over SPI.
+</ns1:description>
+    <property key="demos.blurb" value="MultiProtocol (OpenThread + Zigbee) - RCP SPI" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4407a" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4407a/mp-zb-ot-rcp-spi-brd4407a.s37" />
+    <property key="core.readmeFiles" value="zb-ot/rcp/mp-zb-ot-rcp/README.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|RCP Project\ Difficulty|Advanced Wireless\ Technology|Thread Wireless\ Technology|Zigbee" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4180b.demo.mp-zb-ot-rcp-spi" label="MultiProtocol (OpenThread + Zigbee) - RCP SPI">
+    <ns1:description>Demonstrates Multiprotocol Radio Co-Processor (RCP) running OpenThread and Zigbee concurrently using CMP/multi-PAN on a shared 802.15.4 channel. Host communicates via CPC over SPI.
+</ns1:description>
+    <property key="demos.blurb" value="MultiProtocol (OpenThread + Zigbee) - RCP SPI" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4180b" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4180b/mp-zb-ot-rcp-spi-brd4180b.s37" />
+    <property key="core.readmeFiles" value="zb-ot/rcp/mp-zb-ot-rcp/README.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|RCP Project\ Difficulty|Advanced Wireless\ Technology|Thread Wireless\ Technology|Zigbee" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4116a.demo.mp-zb-ot-rcp-spi" label="MultiProtocol (OpenThread + Zigbee) - RCP SPI">
+    <ns1:description>Demonstrates Multiprotocol Radio Co-Processor (RCP) running OpenThread and Zigbee concurrently using CMP/multi-PAN on a shared 802.15.4 channel. Host communicates via CPC over SPI.
+</ns1:description>
+    <property key="demos.blurb" value="MultiProtocol (OpenThread + Zigbee) - RCP SPI" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4116a" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4116a/mp-zb-ot-rcp-spi-brd4116a.s37" />
+    <property key="core.readmeFiles" value="zb-ot/rcp/mp-zb-ot-rcp/README.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|RCP Project\ Difficulty|Advanced Wireless\ Technology|Thread Wireless\ Technology|Zigbee" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4180a.demo.mp-zb-ot-rcp-spi" label="MultiProtocol (OpenThread + Zigbee) - RCP SPI">
+    <ns1:description>Demonstrates Multiprotocol Radio Co-Processor (RCP) running OpenThread and Zigbee concurrently using CMP/multi-PAN on a shared 802.15.4 channel. Host communicates via CPC over SPI.
+</ns1:description>
+    <property key="demos.blurb" value="MultiProtocol (OpenThread + Zigbee) - RCP SPI" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4180a" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4180a/mp-zb-ot-rcp-spi-brd4180a.s37" />
+    <property key="core.readmeFiles" value="zb-ot/rcp/mp-zb-ot-rcp/README.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|RCP Project\ Difficulty|Advanced Wireless\ Technology|Thread Wireless\ Technology|Zigbee" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4116a.demo.mp-zb-ot-rcp-uart" label="OpenThread Zigbee CMP - RCP UART">
+    <ns1:description>Demonstrates Multiprotocol Radio Co-Processor (RCP) running OpenThread and Zigbee concurrently using CMP/multi-PAN on a shared 802.15.4 channel. Host communicates via CPC over UART.
+</ns1:description>
+    <property key="demos.blurb" value="OpenThread Zigbee CMP - RCP UART" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4116a" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4116a/mp-zb-ot-rcp-uart-brd4116a.s37" />
+    <property key="core.readmeFiles" value="zb-ot/rcp/mp-zb-ot-rcp/README.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|RCP Project\ Difficulty|Advanced Wireless\ Technology|Thread Wireless\ Technology|Zigbee" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4180a.demo.mp-zb-ot-rcp-uart" label="OpenThread Zigbee CMP - RCP UART">
+    <ns1:description>Demonstrates Multiprotocol Radio Co-Processor (RCP) running OpenThread and Zigbee concurrently using CMP/multi-PAN on a shared 802.15.4 channel. Host communicates via CPC over UART.
+</ns1:description>
+    <property key="demos.blurb" value="OpenThread Zigbee CMP - RCP UART" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4180a" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4180a/mp-zb-ot-rcp-uart-brd4180a.s37" />
+    <property key="core.readmeFiles" value="zb-ot/rcp/mp-zb-ot-rcp/README.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|RCP Project\ Difficulty|Advanced Wireless\ Technology|Thread Wireless\ Technology|Zigbee" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd2703a.demo.mp-zb-ot-rcp-uart" label="OpenThread Zigbee CMP - RCP UART">
+    <ns1:description>Demonstrates Multiprotocol Radio Co-Processor (RCP) running OpenThread and Zigbee concurrently using CMP/multi-PAN on a shared 802.15.4 channel. Host communicates via CPC over UART.
+</ns1:description>
+    <property key="demos.blurb" value="OpenThread Zigbee CMP - RCP UART" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd2703a" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd2703a/mp-zb-ot-rcp-uart-brd2703a.s37" />
+    <property key="core.readmeFiles" value="zb-ot/rcp/mp-zb-ot-rcp/README.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|RCP Project\ Difficulty|Advanced Wireless\ Technology|Thread Wireless\ Technology|Zigbee" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4186c.demo.mp-zb-ot-rcp-uart" label="OpenThread Zigbee CMP - RCP UART">
+    <ns1:description>Demonstrates Multiprotocol Radio Co-Processor (RCP) running OpenThread and Zigbee concurrently using CMP/multi-PAN on a shared 802.15.4 channel. Host communicates via CPC over UART.
+</ns1:description>
+    <property key="demos.blurb" value="OpenThread Zigbee CMP - RCP UART" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4186c" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4186c/mp-zb-ot-rcp-uart-brd4186c.s37" />
+    <property key="core.readmeFiles" value="zb-ot/rcp/mp-zb-ot-rcp/README.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|RCP Project\ Difficulty|Advanced Wireless\ Technology|Thread Wireless\ Technology|Zigbee" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4407a.demo.mp-zb-ot-rcp-uart" label="OpenThread Zigbee CMP - RCP UART">
+    <ns1:description>Demonstrates Multiprotocol Radio Co-Processor (RCP) running OpenThread and Zigbee concurrently using CMP/multi-PAN on a shared 802.15.4 channel. Host communicates via CPC over UART.
+</ns1:description>
+    <property key="demos.blurb" value="OpenThread Zigbee CMP - RCP UART" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4407a" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4407a/mp-zb-ot-rcp-uart-brd4407a.s37" />
+    <property key="core.readmeFiles" value="zb-ot/rcp/mp-zb-ot-rcp/README.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|RCP Project\ Difficulty|Advanced Wireless\ Technology|Thread Wireless\ Technology|Zigbee" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+  <demo name="brd4180b.demo.mp-zb-ot-rcp-uart" label="OpenThread Zigbee CMP - RCP UART">
+    <ns1:description>Demonstrates Multiprotocol Radio Co-Processor (RCP) running OpenThread and Zigbee concurrently using CMP/multi-PAN on a shared 802.15.4 channel. Host communicates via CPC over UART.
+</ns1:description>
+    <property key="demos.blurb" value="OpenThread Zigbee CMP - RCP UART" />
+    <property key="core.partCompatibility" value=".*" />
+    <property key="core.boardCompatibility" value="brd4180b" />
+    <property key="demos.imageFile" value="asset://com.silabs.sdk.stack.sisdk_2026.12.0/multiprotocol_app/brd4180b/mp-zb-ot-rcp-uart-brd4180b.s37" />
+    <property key="core.readmeFiles" value="zb-ot/rcp/mp-zb-ot-rcp/README.md" />
+    <property key="filters" value="Capability|Multiprotocol Device\ Type|RCP Project\ Difficulty|Advanced Wireless\ Technology|Thread Wireless\ Technology|Zigbee" />
+    <property key="core.quality" value="PRODUCTION" />
+  </demo>
+</demos>

@@ -3,7 +3,7 @@ label: DHCPv6 Server for Wi-SUN Border Router
 description: >
   Implements a DHCPv6 server for WI-SUN SoC Border Router.
 package: wisun
-category: Wi-SUN|Application|Wi-SUN BR CLI
+category: Wi-SUN|Application|Wi-SUN Border Router CLI
 quality: production
 
 
@@ -27,6 +27,10 @@ source:
 template_contribution:
 - name: component_catalog
   value: wisun_br_dhcpv6_server
+
+documentation:
+  docset: wisun
+  document: wisun-stack-api/sl-wisun-br-dhcpv6
 
 metadata:
   sbom:

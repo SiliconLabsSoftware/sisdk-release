@@ -21,15 +21,18 @@ requires:
 - name: memory_manager
 
 template_contribution:
-- name: mbedtls_config
+- name: psa_crypto_config
   value: MBEDTLS_PLATFORM_C
-- name: mbedtls_config
+- name: psa_crypto_config
   value: MBEDTLS_PLATFORM_MEMORY
-- name: mbedtls_config
+- name: psa_crypto_config
   value: MBEDTLS_PLATFORM_CALLOC_MACRO sl_calloc
-- name: mbedtls_config
+- name: psa_crypto_config
   value: MBEDTLS_PLATFORM_FREE_MACRO   sl_free
 
+documentation:
+  # MBEDTLS_PLATFORM_C
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.MBEDTLS_PLATFORM_C
 metadata:
   sbom:
     reference: mbedtls_sbom

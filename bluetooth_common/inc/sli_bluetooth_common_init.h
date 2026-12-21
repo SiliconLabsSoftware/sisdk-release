@@ -6,12 +6,25 @@
  * <b>Copyright 2026 Silicon Laboratories Inc. www.silabs.com</b>
  *******************************************************************************
  *
- * The licensor of this software is Silicon Laboratories Inc. Your use of this
- * software is governed by the terms of Silicon Labs Master Software License
- * Agreement (MSLA) available at
- * www.silabs.com/about-us/legal/master-software-license-agreement. This
- * software is distributed to you in Source Code format and is governed by the
- * sections of the MSLA applicable to Source Code.
+ * SPDX-License-Identifier: Zlib
+ *
+ * The licensor of this software is Silicon Laboratories Inc.
+ *
+ * This software is provided 'as-is', without any express or implied
+ * warranty. In no event will the authors be held liable for any damages
+ * arising from the use of this software.
+ *
+ * Permission is granted to anyone to use this software for any purpose,
+ * including commercial applications, and to alter it and redistribute it
+ * freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software
+ *    in a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ * 3. This notice may not be removed or altered from any source distribution.
  *
  ******************************************************************************/
 
@@ -29,6 +42,49 @@
 struct sl_bluetooth_common_config {
   uint32_t buffer_memory_size;
 };
+
+/**
+ * @brief Function prototype for object initialization.
+ *
+ * Functions of this type are used internally by Bluetooth components to
+ * initialize created objects. Applications must not use the functions directly.
+ *
+ * @param[in] object Pointer to the object to initialize
+ *
+ * @return SL_STATUS_OK if successful, otherwise an error code
+ */
+typedef sl_status_t sli_btcommon_object_init_func_t(void *object);
+
+/**
+ * @brief Function prototype for object deinitialization.
+ *
+ * Functions of this type are used internally by Bluetooth components to
+ * deinitialize created objects. Applications must not use the functions
+ * directly.
+ *
+ * @param[in] object Pointer to the object to deinitialize
+ */
+typedef void sli_btcommon_object_deinit_func_t(void *object);
+
+/**
+ * @brief An opaque handle to object context specification.
+ *
+ * Data structures of this type are used internally by Bluetooth components to
+ * define object contexts. Applications must not use the structures directly.
+ */
+typedef struct sli_btcommon_context sli_btcommon_context_t;
+
+/**
+ * @brief Structure to describe the context and functions for one object type.
+ *
+ * Data structures of this type are used internally by Bluetooth components to
+ * define object types. Applications must not use the structures directly.
+ */
+typedef struct {
+  sli_btcommon_context_t *const *contexts;
+  sli_btcommon_object_init_func_t *const *init;
+  sli_btcommon_object_deinit_func_t *const *deinit;
+} sli_btcommon_object_type_t;
 
 /**
  * @brief Initialize Bluetooth Common buffer memory.

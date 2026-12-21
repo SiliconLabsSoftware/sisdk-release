@@ -1,6 +1,6 @@
 project_name: zigbee_z3_switch
 label: Zigbee - SoC Z3 Switch
-package: zigbee
+package: zigbee_app
 category: Zigbee Application
 quality: production
 
@@ -10,6 +10,7 @@ author: Silicon Laboratories, Inc.
 
 component:
   - id: sl_main
+  - id: watchdog_manager
   - id: cli
     instance:
       - example
@@ -195,3 +196,22 @@ filter:
   - name: Project Difficulty
     value: [Beginner]
 
+
+#-------------- Template Contribution ----------------
+template_contribution:
+  - name: default_stack_size_override
+    value: 1024
+    condition:
+      - freertos
+      - device_series_2
+
+  - name: default_stack_size_override
+    value: 16384
+    condition:
+      - device_series_3
+
+  - name: default_stack_size_override
+    value: 512
+    condition:
+      - micriumos_kernel
+      - device_series_2

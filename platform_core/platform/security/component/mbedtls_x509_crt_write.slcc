@@ -14,6 +14,9 @@ requires:
 template_contribution:
 - name: mbedtls_config
   value: MBEDTLS_X509_CRT_WRITE_C
+documentation:
+  # X.509 module — certificate writing (mbedtls_x509write_crt_*)
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/mbedtls__config_8h/#c.MBEDTLS_X509_CRT_WRITE_C
 metadata:
   sbom:
     reference: mbedtls_sbom

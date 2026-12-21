@@ -5,17 +5,32 @@ description: >-
   This component enables the Mbed TLS run-time version information API functions.
 category: Platform|Security|Mbed TLS|Utilities
 quality: production
-source:
-- path: platform/security/sl_component/sl_mbedtls_support/src/version_features.c
+
+# This component is part of the Mbed TLS upper layers (SSL, X509, etc).
+# In the TZ Secure Key Library use case, the Mbed TLS upper layers lives
+# in the TZ NonSecure application, and is not not allowed to be included
+# in the secure library.
+conflicts:
+- name: tz_secure_key_library_s
+
 provides:
 - name: mbedtls_version
+
 requires:
 - name: mbedtls_core
+
+source:
+- path: platform/security/sl_component/sl_mbedtls_support/src/version_features.c
+
 template_contribution:
 - name: mbedtls_config
   value: MBEDTLS_VERSION_C
 - name: mbedtls_config
   value: MBEDTLS_VERSION_FEATURES
+
+documentation:
+  # MBEDTLS_VERSION_C
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/mbedtls__config_8h/#c.MBEDTLS_VERSION_C
 metadata:
   sbom:
     reference: mbedtls_sbom

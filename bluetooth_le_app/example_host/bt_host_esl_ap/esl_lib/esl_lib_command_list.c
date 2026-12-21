@@ -28,6 +28,7 @@
  *
  ******************************************************************************/
 #include <stdlib.h>
+#include <pthread.h>
 #include "esl_lib_command_list.h"
 #include "esl_lib_memory.h"
 
@@ -36,6 +37,9 @@
 
 // Command counter
 static uint32_t list_id = 0;
+
+// Mutex protecting command list manipulation across threads
+static pthread_mutex_t command_list_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 // -----------------------------------------------------------------------------
 // Public function definitions
@@ -48,9 +52,11 @@ sl_status_t esl_lib_command_list_remove(sl_slist_node_t            **list,
     sc = SL_STATUS_NULL_POINTER;
   } else {
     // Remove and free up list item
+    pthread_mutex_lock(&command_list_mutex);
     if (list != NULL && *list != NULL) {
       sl_slist_remove(list, &cmd->node);
     }
+    pthread_mutex_unlock(&command_list_mutex);
     esl_lib_memory_free(cmd);
   }
   return sc;
@@ -58,7 +64,11 @@ sl_status_t esl_lib_command_list_remove(sl_slist_node_t            **list,
 
 esl_lib_command_list_cmd_t *esl_lib_command_list_get(sl_slist_node_t **list)
 {
-  return (esl_lib_command_list_cmd_t *)sl_slist_pop(list);
+  esl_lib_command_list_cmd_t *cmd;
+  pthread_mutex_lock(&command_list_mutex);
+  cmd = (esl_lib_command_list_cmd_t *)sl_slist_pop(list);
+  pthread_mutex_unlock(&command_list_mutex);
+  return cmd;
 }
 
 sl_status_t esl_lib_command_list_put(sl_slist_node_t            **list,
@@ -68,9 +78,11 @@ sl_status_t esl_lib_command_list_put(sl_slist_node_t            **list,
   if (cmd == NULL) {
     sc = SL_STATUS_NULL_POINTER;
   } else {
+    pthread_mutex_lock(&command_list_mutex);
     cmd->id = list_id++;
     // Add the new item to the command list
     sl_slist_push_back(list, &cmd->node);
+    pthread_mutex_unlock(&command_list_mutex);
   }
   return sc;
 }
@@ -79,11 +91,14 @@ void esl_lib_command_list_cleanup(sl_slist_node_t **list)
 {
   esl_lib_command_list_cmd_t *cmd;
   if (list != NULL) {
-    if (*list != NULL) {
-      while ((cmd = (esl_lib_command_list_cmd_t *)sl_slist_pop(list)) != NULL) {
-        esl_lib_memory_free(cmd);
+    for (;; ) {
+      pthread_mutex_lock(&command_list_mutex);
+      cmd = (*list != NULL) ? (esl_lib_command_list_cmd_t *)sl_slist_pop(list) : NULL;
+      pthread_mutex_unlock(&command_list_mutex);
+      if (cmd == NULL) {
+        break;
       }
-      *list = NULL;
+      esl_lib_memory_free(cmd);
     }
   }
 }

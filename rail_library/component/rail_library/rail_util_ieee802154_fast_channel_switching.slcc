@@ -9,6 +9,9 @@ metadata:
     id: rail_util_ieee802154_fast_channel_switching
     name: RAIL Utility, IEEE802.15.4 Fast Channel Switching Configuration (RAIL 2.x)
     license: Zlib
+documentation:
+  docset: rail
+  document: rail-api/rail-util-ieee802154-fast-channel-switching
 provides:
 - name: rail2_util_ieee802154_fast_channel_switching
 requires:

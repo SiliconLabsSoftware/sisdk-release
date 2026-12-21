@@ -15,19 +15,20 @@ provides:
 requires:
 - name: mbedtls_mpi
 - name: mbedtls_hash
-- name: mbedtls_core
 - name: mbedtls_rsa_size
-- name: mbedtls_x509
-- name: mbedtls_oid
+- name: mbedtls_pem_parse
   # Kept for backwards compatibility after 'Use PSA' enablement of TLS/X.509.
 - name: psa_crypto_rsa
   condition: [psa_crypto]
 template_contribution:
-- name: mbedtls_config
+- name: psa_crypto_builtin_config
   value: MBEDTLS_RSA_C
 recommends:
 - id: mbedtls_rsa_2048
   vendor: silabs
+documentation:
+  # Builtin primitive (mbedtls/private/rsa.h)
+  url: https://github.com/Mbed-TLS/TF-PSA-Crypto/blob/v1.1.1/drivers/builtin/include/mbedtls/private/rsa.h
 metadata:
   sbom:
     reference: mbedtls_sbom

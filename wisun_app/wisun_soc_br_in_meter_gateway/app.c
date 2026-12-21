@@ -1,0 +1,411 @@
+/***************************************************************************//**
+ * @file app.c
+ * @brief Application code
+ *******************************************************************************
+ * # License
+ * <b>Copyright 2025 Silicon Laboratories Inc. www.silabs.com</b>
+ *******************************************************************************
+ *
+ * SPDX-License-Identifier: Zlib
+ *
+ * The licensor of this software is Silicon Laboratories Inc.
+ *
+ * This software is provided 'as-is', without any express or implied
+ * warranty. In no event will the authors be held liable for any damages
+ * arising from the use of this software.
+ *
+ * Permission is granted to anyone to use this software for any purpose,
+ * including commercial applications, and to alter it and redistribute it
+ * freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software
+ *    in a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ ******************************************************************************/
+
+// -----------------------------------------------------------------------------
+//                                   Includes
+// -----------------------------------------------------------------------------
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <cmsis_os2.h>
+
+#include "sl_status.h"
+#include "sl_assert.h"
+#include "sl_component_catalog.h"
+#include "sl_memory_manager.h"
+#include "border_router/sl_wisun_br_api.h"
+#include "sl_wisun_api.h"
+#include "sl_wisun_keychain.h"
+#include "sl_select_util.h"
+#include "sys/socket.h"
+#include "arpa/inet.h"
+#include "netinet/in.h"
+#include "sys/select.h"
+#include "sl_wisun_config.h"
+#include "sl_wisun_br_config.h"
+#include "app.h"
+#include "sl_wisun_app_setting_br.h"
+#include "sl_wisun_app_core.h"
+#include "sl_wisun_app_core_util.h"
+#include "app_custom_callback.h"
+#include "sl_wisun_br_dhcpv6_server.h"
+#include "sl_wisun_types.h"
+#include "border_router/sl_wisun_br_connection_params_api.h"
+#include "sl_wisun_trace_util.h"
+// -----------------------------------------------------------------------------
+//                              Macros and Typedefs
+// -----------------------------------------------------------------------------
+#define APP_SERVICE_TASK_FLAG_SOCKET_NONE  (0)
+#define APP_SERVICE_TASK_FLAG_SOCKET_READY (1 << 0)
+#define APP_SERVICE_TASK_FLAG_ALL          ((1 << 1) - 1)
+
+// -----------------------------------------------------------------------------
+//                          Static Function Declarations
+// -----------------------------------------------------------------------------
+/**************************************************************************//**
+ * @brief Start the application
+ *****************************************************************************/
+static void app_start(void);
+
+// -----------------------------------------------------------------------------
+//                                Global Variables
+// -----------------------------------------------------------------------------
+
+// -----------------------------------------------------------------------------
+//                                Static Variables
+// -----------------------------------------------------------------------------
+static int app_dhcpv6_socket = SOCKET_INVALID_ID;
+static int app_dhcpv6_link_local_socket = SOCKET_INVALID_ID;
+static osEventFlagsId_t app_service_event_flags = NULL;
+// -----------------------------------------------------------------------------
+//                          Public Function Definitions
+// -----------------------------------------------------------------------------
+#ifndef SL_CATALOG_WISUN_EVENT_MGR_PRESENT
+void sl_wisun_on_event(sl_wisun_evt_t *evt)
+{
+  sl_wisun_app_core_on_event(evt);
+
+  switch (evt->header.id) {
+    case SL_WISUN_MSG_SOCKET_DATA_AVAILABLE_IND_ID:
+      sl_wisun_check_read_sockfd_set();
+      break;
+    case SL_WISUN_MSG_SOCKET_DATA_SENT_IND_ID:
+      sl_wisun_check_write_sockfd_set();
+      break;
+    case SL_WISUN_BR_MSG_STOPPED_IND_ID:
+      app_custom_br_stopped_callback(evt);
+      break;
+    default:
+      break;
+  }
+}
+#endif
+
+/* App task function */
+void app_task(void *args)
+{
+  (void) args;
+
+  sl_wisun_app_core_util_project_info_init("Wi-SUN Border Router In-Meter Gateway Application");
+
+  EFM_ASSERT(sl_wisun_br_dhcpv6_server_init() == SL_STATUS_OK);
+
+  app_service_event_flags = osEventFlagsNew(NULL);
+  EFM_ASSERT(app_service_event_flags != NULL);
+
+  app_service_task_init();
+
+  app_start();
+
+  while (1) {
+    ///////////////////////////////////////////////////////////////////////////
+    // Put your application code here!                                       //
+    ///////////////////////////////////////////////////////////////////////////
+    sl_wisun_app_core_util_dispatch_thread();
+  }
+}
+
+/* App DHCPv6 service task function */
+void app_service_task(void *args)
+{
+  static uint8_t buffer[350] = { 0 };
+  ssize_t count = 0;
+  sockaddr_in6_t src_addr = { 0 };
+  fd_set readfds = { 0 };
+  socklen_t addrlen;
+  int max_sd = -1;
+
+  (void) args;
+
+  EFM_ASSERT((osEventFlagsWait(app_service_event_flags,
+                               APP_SERVICE_TASK_FLAG_ALL,
+                               osFlagsWaitAny,
+                               osWaitForever) & CMSIS_RTOS_ERROR_MASK) == 0);
+
+  while (1) {
+    FD_ZERO(&readfds);
+    max_sd = -1;
+
+    if (app_dhcpv6_link_local_socket >= 0) {
+      FD_SET(app_dhcpv6_link_local_socket, &readfds);
+      max_sd = MAX(app_dhcpv6_link_local_socket, max_sd);
+    }
+    if (app_dhcpv6_socket >= 0) {
+      FD_SET(app_dhcpv6_socket, &readfds);
+      max_sd = MAX(app_dhcpv6_socket, max_sd);
+    }
+    if (max_sd < 0
+        || select(max_sd + 1, &readfds, NULL, NULL, NULL) < 0) {
+      break;
+    }
+
+    if (app_dhcpv6_link_local_socket >= 0 && FD_ISSET(app_dhcpv6_link_local_socket, &readfds)) {
+      addrlen = sizeof(sockaddr_in6_t);
+      count = recvfrom(app_dhcpv6_link_local_socket, buffer, sizeof(buffer), 0, (struct sockaddr *)&src_addr, &addrlen);
+      if (count >= 0) {
+        sl_wisun_br_dhcpv6_server_on_recv(buffer, count, src_addr.sin6_addr, src_addr.sin6_port);
+      }
+    }
+    if (app_dhcpv6_socket >= 0 && FD_ISSET(app_dhcpv6_socket, &readfds)) {
+      addrlen = sizeof(sockaddr_in6_t);
+      count = recvfrom(app_dhcpv6_socket, buffer, sizeof(buffer), 0, (struct sockaddr *)&src_addr, &addrlen);
+      if (count >= 0) {
+        sl_wisun_br_dhcpv6_server_on_recv(buffer, count, src_addr.sin6_addr, src_addr.sin6_port);
+      }
+    }
+  }
+  osThreadExit();
+}
+// -----------------------------------------------------------------------------
+//                          Static Function Definitions
+// -----------------------------------------------------------------------------
+static sl_status_t app_init_dhcpv6_sockets(const struct in6_addr *addr)
+{
+  sockaddr_in6_t bind_addr = {
+    .sin6_family = AF_INET6,
+    .sin6_port = htons(DHCPV6_SERVER_PORT),
+    .sin6_addr = IN6ADDR_ANY_INIT,
+  };
+  int retval;
+
+  if (app_dhcpv6_socket == SOCKET_INVALID_ID) {
+    app_dhcpv6_socket = socket(AF_INET6, (SOCK_DGRAM | SOCK_NONBLOCK), IPPROTO_UDP);
+    if (app_dhcpv6_socket == SOCKET_INVALID_ID) {
+      printf("[Failed: failed to open DHCPv6 socket]\n");
+      goto failure;
+    }
+    retval = bind(app_dhcpv6_socket, (const struct sockaddr *)&bind_addr, sizeof(sockaddr_in6_t));
+    if (retval < 0) {
+      printf("[Failed: failed to bind DHCPv6 socket (%d)]\n", retval);
+      goto failure;
+    }
+  }
+
+  if (app_dhcpv6_link_local_socket != SOCKET_INVALID_ID || addr == NULL) {
+    return SL_STATUS_OK;
+  }
+
+  app_dhcpv6_link_local_socket = socket(AF_INET6, (SOCK_DGRAM | SOCK_NONBLOCK), IPPROTO_UDP);
+  if (app_dhcpv6_link_local_socket == SOCKET_INVALID_ID) {
+    printf("[Failed: failed to open DHCPv6 socket]\n");
+    goto failure;
+  }
+  retval = setsockopt(app_dhcpv6_link_local_socket, SOL_SOCKET, SO_REUSEADDR, &(int){ 1 }, sizeof(int));
+  if (retval < 0) {
+    printf("[Failed: failed to set SO_REUSEADDR on DHCPv6 link-local socket (%d)]\n", retval);
+    goto failure;
+  }
+  memcpy(&bind_addr.sin6_addr, addr->address, IPV6_ADDR_SIZE);
+  retval = bind(app_dhcpv6_link_local_socket, (const struct sockaddr *)&bind_addr, sizeof(sockaddr_in6_t));
+  if (retval < 0) {
+    printf("[Failed: failed to bind DHCPv6 link-local socket (%d)]\n", retval);
+    goto failure;
+  }
+  return SL_STATUS_OK;
+
+failure:
+  if (app_dhcpv6_socket != SOCKET_INVALID_ID) {
+    close(app_dhcpv6_socket);
+    app_dhcpv6_socket = SOCKET_INVALID_ID;
+  }
+  if (app_dhcpv6_link_local_socket != SOCKET_INVALID_ID) {
+    close(app_dhcpv6_link_local_socket);
+    app_dhcpv6_link_local_socket = SOCKET_INVALID_ID;
+  }
+  return SL_STATUS_FAIL;
+}
+
+static void app_start(void)
+{
+  sl_wisun_channel_mask_t channel_mask = { 0 };
+  sl_wisun_phy_config_t phy_config = { 0 };
+  sl_wisun_br_connection_params_t params = { 0 };
+  sl_wisun_br_lfn_params_t lfn_params = { 0 };
+  uint8_t ipv6_prefix[IPV6_ADDR_SIZE] = { 0U };
+  int16_t ipv6_prefix_length = 0;
+  uint8_t trustedca_count = 0U;
+  sl_wisun_keychain_entry_t *trustedca = NULL;
+  uint16_t certificate_options = 0U;
+  sl_wisun_keychain_credential_t *credential = NULL;
+  sl_wisun_mac_address_t address = { 0 };
+  struct in6_addr global_unicast_addr = { 0 };
+  struct in6_addr link_local_addr = { 0 };
+  struct in6_addr dodagid_addr = { 0 };
+
+  // Set Device Type
+  EFM_ASSERT(sl_wisun_set_device_type(SL_WISUN_BORDER_ROUTER) == SL_STATUS_OK);
+
+  EFM_ASSERT(sl_wisun_reset_parameters() == SL_STATUS_OK);
+
+  // Set TX Power
+#if defined(WISUN_CONFIG_TX_POWER)
+  EFM_ASSERT(sl_wisun_set_tx_power_ddbm(WISUN_CONFIG_TX_POWER) == SL_STATUS_OK);
+#else
+  EFM_ASSERT(sl_wisun_set_tx_power_ddbm(200) == SL_STATUS_OK);
+#endif
+
+  // NOTE: Automatic network size is the default in the stack.
+  if (WISUN_CONFIG_NETWORK_SIZE != SL_WISUN_NETWORK_SIZE_AUTOMATIC) {
+    // Set Connection Parameters
+    switch (WISUN_CONFIG_NETWORK_SIZE) {
+      case SL_WISUN_NETWORK_SIZE_SMALL:
+        params = SL_WISUN_BR_PARAMS_PROFILE_SMALL;
+        break;
+      case SL_WISUN_NETWORK_SIZE_MEDIUM:
+        params = SL_WISUN_BR_PARAMS_PROFILE_MEDIUM;
+        break;
+      case SL_WISUN_NETWORK_SIZE_LARGE:
+        params = SL_WISUN_BR_PARAMS_PROFILE_LARGE;
+        break;
+      case SL_WISUN_NETWORK_SIZE_TEST:
+        params = SL_WISUN_BR_PARAMS_PROFILE_TEST;
+        break;
+      default:
+        EFM_ASSERT(0);
+        break;
+    }
+    EFM_ASSERT(sl_wisun_br_set_connection_parameters(&params) == SL_STATUS_OK);
+  }
+
+  // Set Neighbor Table
+  EFM_ASSERT(sl_wisun_config_neighbor_table(SL_WISUN_BR_CONFIG_MAX_CHILD_COUNT,
+                                            SL_WISUN_BR_CONFIG_MAX_NEIGHBOR_COUNT,
+                                            SL_WISUN_BR_CONFIG_MAX_SECURITY_NEIGHBOR_COUNT) == SL_STATUS_OK);
+
+  EFM_ASSERT((sl_wisun_stoip6_prefix(SL_WISUN_BR_CONFIG_IPV6_PREFIX, ipv6_prefix, &ipv6_prefix_length) >= 0)
+             && (ipv6_prefix_length >= 0) && (ipv6_prefix_length <= 64));
+
+  // Set IPv6 Prefix
+  EFM_ASSERT(sl_wisun_br_set_ipv6_prefix(ipv6_prefix, (uint8_t)ipv6_prefix_length) == SL_STATUS_OK);
+
+  // Set LFN Parameters
+#if defined(WISUN_CONFIG_DEVICE_PROFILE)
+  switch (WISUN_CONFIG_DEVICE_PROFILE) {
+    case SL_WISUN_LFN_PROFILE_TEST:
+      lfn_params = SL_WISUN_BR_PARAMS_LFN_TEST;
+      break;
+    case SL_WISUN_LFN_PROFILE_BALANCED:
+      lfn_params = SL_WISUN_BR_PARAMS_LFN_BALANCED;
+      break;
+    case SL_WISUN_LFN_PROFILE_ECO:
+      lfn_params = SL_WISUN_BR_PARAMS_LFN_ECO;
+      break;
+    default:
+      EFM_ASSERT(0);
+      break;
+  }
+#else
+  lfn_params = SL_WISUN_BR_PARAMS_LFN_TEST;
+#endif
+
+  EFM_ASSERT(sl_wisun_br_set_lfn_parameters(&lfn_params) == SL_STATUS_OK);
+
+  // Get channel mask
+  EFM_ASSERT(app_settings_get_channel_mask(WISUN_CONFIG_ALLOWED_CHANNELS,
+                                           &channel_mask) == SL_STATUS_OK);
+
+  // Set Channel Mask
+  EFM_ASSERT(sl_wisun_set_channel_mask(&channel_mask) == SL_STATUS_OK);
+
+  // Set Unicast Settings
+  EFM_ASSERT(sl_wisun_set_unicast_settings(SL_WISUN_BR_CONFIG_UC_DWELL_INTERVAL) == SL_STATUS_OK);
+
+  // Set Broadcast Settings
+  EFM_ASSERT(sl_wisun_br_set_broadcast_settings(SL_WISUN_BR_CONFIG_BC_INTERVAL,
+                                                SL_WISUN_BR_CONFIG_BC_DWELL_INTERVAL) == SL_STATUS_OK);
+
+  // Get trusted CA count
+  trustedca_count = sl_wisun_keychain_get_trustedca_count();
+  EFM_ASSERT(trustedca_count > 0U);
+
+  certificate_options = SL_WISUN_CERTIFICATE_OPTION_NONE;
+  for (uint8_t idx = 0U; idx < trustedca_count; ++idx) {
+    trustedca = sl_wisun_keychain_get_trustedca(idx);
+    EFM_ASSERT(trustedca != NULL);
+    if (trustedca->keychain == SL_WISUN_KEYCHAIN_NVM) {
+      printf("[Using NVM trusted CA #%u]\n", idx);
+    } else if (trustedca->keychain == SL_WISUN_KEYCHAIN_BUILTIN) {
+      printf("[Using built-in trusted CA #%u]\n", idx);
+    }
+    // Set Trusted CA
+    EFM_ASSERT(sl_wisun_set_trusted_certificate(certificate_options,
+                                                trustedca->data_length,
+                                                trustedca->data) == SL_STATUS_OK);
+    sl_free(trustedca);
+    trustedca = NULL;
+    certificate_options |= SL_WISUN_CERTIFICATE_OPTION_APPEND;
+  }
+
+  // Retrieve a device credential
+  credential = sl_wisun_keychain_get_credential(SL_WISUN_BR_CONFIG_KEYCHAIN,
+                                                SL_WISUN_BR_CONFIG_KEYCHAIN_INDEX);
+  EFM_ASSERT(credential != NULL);
+  if (credential->certificate.keychain == SL_WISUN_KEYCHAIN_NVM) {
+    printf("[Using NVM device credentials]\n");
+  } else if (credential->certificate.keychain == SL_WISUN_KEYCHAIN_BUILTIN) {
+    printf("[Using built-in device credentials]\n");
+  }
+
+  // Set Device Certificate
+  EFM_ASSERT(sl_wisun_set_br_device_certificate(SL_WISUN_CERTIFICATE_OPTION_NONE,
+                                                credential->certificate.data_length,
+                                                credential->certificate.data) == SL_STATUS_OK);
+  if (credential->pk.type == SL_WISUN_KEYCHAIN_KEY_TYPE_PLAINTEXT) {
+    // Set Device Private Key
+    EFM_ASSERT(sl_wisun_set_device_private_key(SL_WISUN_PRIVATE_KEY_OPTION_NONE,
+                                               credential->pk.u.plaintext.data_length,
+                                               credential->pk.u.plaintext.data) == SL_STATUS_OK);
+  } else {
+    // Set Device Private Key ID
+    EFM_ASSERT(sl_wisun_set_device_private_key_id(credential->pk.u.key_id) == SL_STATUS_OK);
+  }
+
+  sl_free(credential);
+  credential = NULL;
+
+  phy_config.config.fan11.reg_domain = WISUN_CONFIG_REGULATORY_DOMAIN;
+  phy_config.config.fan11.chan_plan_id = WISUN_CONFIG_CHANNEL_PLAN_ID;
+  phy_config.config.fan11.phy_mode_id = WISUN_CONFIG_PHY_MODE_ID;
+  phy_config.type = SL_WISUN_PHY_CONFIG_FAN11;
+
+  EFM_ASSERT(sl_wisun_br_start((const uint8_t *)WISUN_CONFIG_NETWORK_NAME, &phy_config) == SL_STATUS_OK);
+
+  EFM_ASSERT(sl_wisun_br_get_ip_addresses(link_local_addr.address, global_unicast_addr.address, dodagid_addr.address) == SL_STATUS_OK);
+  EFM_ASSERT(app_init_dhcpv6_sockets(&link_local_addr) == SL_STATUS_OK);
+  EFM_ASSERT(sl_wisun_get_mac_address(&address) == SL_STATUS_OK);
+  EFM_ASSERT(sl_wisun_br_dhcpv6_server_start_with_link_local_socket(app_dhcpv6_socket,
+                                                                    app_dhcpv6_link_local_socket,
+                                                                    ipv6_prefix,
+                                                                    address.address,
+                                                                    LIFETIME_INFINITE) == SL_STATUS_OK);
+  EFM_ASSERT((osEventFlagsSet(app_service_event_flags, APP_SERVICE_TASK_FLAG_SOCKET_READY) & CMSIS_RTOS_ERROR_MASK) == 0);
+
+  printf("[Border router started]\n");
+}

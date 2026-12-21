@@ -9,6 +9,9 @@ metadata:
     id: rail_util_aox
     name: RAIL Utility, AoX (RAIL 2.x)
     license: Zlib
+documentation:
+  docset: rail
+  document: rail-api/rail-util-aox
 provides:
 - name: rail2_util_aox
 requires:

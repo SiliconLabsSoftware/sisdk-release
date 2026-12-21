@@ -56,8 +56,6 @@ source:
 define:
   # Use Silabs Secure Library configuration of TF-M (interface).
 - name: TFM_CONFIG_SL_SECURE_LIBRARY
-  # We do not want to enable alt-plugins on the NS side of the application.
-- name: NO_CRYPTO_ACCELERATION
 
 template_contribution:
 - name: component_catalog
@@ -67,6 +65,9 @@ template_contribution:
     event: service_init
     include: sli_tz_ns_interface.h
     handler: sli_tz_ns_interface_init
+
+documentation:
+  url: https://www.silabs.com/documents/public/application-notes/an1374-trustzone.pdf
 
 metadata:
   sbom:

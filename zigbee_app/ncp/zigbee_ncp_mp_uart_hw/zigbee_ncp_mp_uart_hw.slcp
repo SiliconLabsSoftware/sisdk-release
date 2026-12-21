@@ -1,6 +1,6 @@
 project_name: zigbee_ncp_mp_uart_hw
 label: Zigbee - NCP Multi-PAN UART HW
-package: zigbee
+package: zigbee_app
 category: Zigbee Application
 quality: production
 description: "Multi-PAN NCP: two PANs on one radio. Communicates with host over UART with hardware flow control. Extensible for init, events, and messaging."
@@ -8,6 +8,7 @@ author: Silicon Laboratories, Inc.
 
 component:
   - id: sl_main
+  - id: watchdog_manager
   - id: iostream_usart
     instance:
       - vcom
@@ -118,3 +119,10 @@ tag:
   - toolchain:gcc
   - toolchain:iar
   - toolchain:llvm
+
+#-------------- Template Contribution ----------------
+template_contribution:
+  - name: default_stack_size_override
+    value: 4096
+    condition:
+      - cmsis_rtos2

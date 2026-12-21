@@ -185,6 +185,9 @@ sl_status_t sl_btctrl_init_internal(struct sl_btctrl_config *config)
 
 #if defined(SL_CATALOG_BLUETOOTH_RCP_PRESENT)
   sl_btctrl_configure_le_buffer_size(SL_BT_CONTROLLER_LE_BUFFER_SIZE_MAX);
+#if defined(SL_CATALOG_BLUETOOTH_FEATURE_ISO_CONN_PRESENT) || defined(SL_CATALOG_BLUETOOTH_FEATURE_ISO_BCAST_PRESENT)
+  sl_btctrl_configure_le_iso_buffer_size(SL_BT_CONTROLLER_LE_ISO_BUFFER_SIZE_MAX);
+#endif // SL_CATALOG_BLUETOOTH_FEATURE_ISO_CONN_PRESENT or SL_CATALOG_BLUETOOTH_FEATURE_ISO_BCAST_PRESENT
 #endif // SL_CATALOG_BLUETOOTH_RCP_PRESENT
 
   status = sl_btctrl_init_mem(config);
@@ -458,6 +461,17 @@ sl_status_t sl_btctrl_init_functional(struct sl_btctrl_config *config)
 #endif
 #endif
 
+#if defined(SL_CATALOG_BLUETOOTH_FEATURE_CTE_RECEIVER_PRESENT) \
+    || defined(SL_CATALOG_BLUETOOTH_FEATURE_CTE_TRANSMITTER_PRESENT)
+  struct sl_btctrl_cte_config cte_config = {
+    .max_pattern_length = SL_BT_CONTROLLER_CTE_PATTERN_LENGTH_MAX,
+  };
+
+  status = sl_btctrl_config_cte(&cte_config);
+  if (status != SL_STATUS_OK) {
+    return status;
+  }
+
 #if defined(SL_CATALOG_BLUETOOTH_FEATURE_CTE_RECEIVER_PRESENT)
   status = sl_btctrl_init_cte_receiver();
   if (status != SL_STATUS_OK) {
@@ -470,6 +484,8 @@ sl_status_t sl_btctrl_init_functional(struct sl_btctrl_config *config)
   if (status != SL_STATUS_OK) {
     return status;
   }
+#endif
+
 #endif
 
 #if defined(SL_CATALOG_BLUETOOTH_FEATURE_ADVERTISER_PAST_PRESENT)
@@ -573,6 +589,10 @@ sl_status_t sl_btctrl_init_functional(struct sl_btctrl_config *config)
 
 // Initialize HCI
 
+#if defined(SL_CATALOG_BLUETOOTH_HCI_TRANSPORT_PRESENT)
+  hci_common_transport_init();
+#endif // SL_CATALOG_BLUETOOTH_HCI_TRANSPORT_PRESENT
+
 #if defined(SL_CATALOG_BLUETOOTH_HCI_UART_RTOS_PRESENT)
   sl_btctrl_hci_uart_rtos_init();
 #endif // SL_CATALOG_BLUETOOTH_HCI_UART_RTOS_PRESENT
@@ -586,10 +606,6 @@ sl_status_t sl_btctrl_init_functional(struct sl_btctrl_config *config)
   sl_hci_uart_init();
 #endif // SL_CATALOG_BLUETOOTH_HCI_UART_PRESENT || SL_CATALOG_IOSTREAM_UART_COMMON_PRESENT
 #endif // SL_CATALOG_BLUETOOTH_RCP_PRESENT
-
-#if defined(SL_CATALOG_BLUETOOTH_HCI_TRANSPORT_PRESENT)
-  hci_common_transport_init();
-#endif // SL_CATALOG_BLUETOOTH_HCI_TRANSPORT_PRESENT
 
 #if defined(SL_CATALOG_BLUETOOTH_RCP_PRESENT)
   sl_bthci_init_upper();
@@ -680,6 +696,10 @@ sl_status_t sl_btctrl_init(void)
 
   sl_btctrl_init_config(&config);
   config.buffer_memory = SL_BT_CONTROLLER_BUFFER_MEMORY;
+#if defined(SL_CATALOG_BLUETOOTH_FEATURE_ISO_CONN_PRESENT) \
+  || defined(SL_CATALOG_BLUETOOTH_FEATURE_ISO_BCAST_PRESENT)
+  config.buffer_memory += SL_BT_CONTROLLER_ISO_BUFFER_MEMORY;
+#endif
 
   return sl_btctrl_init_internal(&config);
 }
@@ -718,6 +738,15 @@ void sl_btctrl_deinit_functional(void)
 
 #if defined(SL_CATALOG_BLUETOOTH_FEATURE_CS_PRESENT) || defined(SL_CATALOG_BLUETOOTH_FEATURE_CS_TEST_PRESENT)
   sl_btctrl_deinit_cs();
+#endif
+
+#if defined(SL_CATALOG_BLUETOOTH_FEATURE_CTE_RECEIVER_PRESENT) \
+    || defined(SL_CATALOG_BLUETOOTH_FEATURE_CTE_TRANSMITTER_PRESENT)
+  struct sl_btctrl_cte_config cte_config = {
+    .max_pattern_length = 0,
+  };
+
+  sl_btctrl_config_cte(&cte_config);
 #endif
 
 #if defined(SL_CATALOG_BLUETOOTH_FEATURE_RESOLVING_LIST_PRESENT)

@@ -5,6 +5,8 @@ description: >-
   This component provides support for SHA-512 hash functions using Mbed TLS.
 category: Platform|Security|Mbed TLS|Hashing
 quality: production
+ui_hints:
+  visibility: never
 provides:
 - name: mbedtls_sha512
 - name: mbedtls_hash_function
@@ -16,8 +18,11 @@ requires:
 - name: psa_crypto_sha512
   condition: [psa_crypto]
 template_contribution:
-- name: mbedtls_config
+- name: psa_crypto_builtin_config
   value: MBEDTLS_SHA512_C
+documentation:
+  # Builtin SHA-384/512 (mbedtls/private/sha512.h)
+  url: https://github.com/Mbed-TLS/TF-PSA-Crypto/blob/v1.1.1/drivers/builtin/include/mbedtls/private/sha512.h
 metadata:
   sbom:
     reference: mbedtls_sbom

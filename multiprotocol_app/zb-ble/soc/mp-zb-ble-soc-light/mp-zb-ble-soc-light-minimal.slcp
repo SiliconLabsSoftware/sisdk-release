@@ -1,6 +1,6 @@
 project_name: mp-zb-ble-soc-light-minimal
 label: Zigbee BLE DMP - SoC Light (Minimal)
-package: multiprotocol
+package: multiprotocol_app
 category: Zigbee Application
 quality: production
 description: Demonstrates a Zigbee + BLE DMP (Dynamic Multiprotocol) light application without LCD, LEDs, or buttons.
@@ -8,6 +8,7 @@ author: Silicon Laboratories, Inc.
 
 component:
   - id: sl_main
+  - id: watchdog_manager
   - id: cli
     instance:
       - example
@@ -166,6 +167,19 @@ configuration:
     value: 6000
     condition:
       - device_series_3
+  # On series 3 with LLVM and OTA storage, more RTOS stack to avoid stack overflow during token/OTA init
+  - name: SL_ZIGBEE_STACK_RTOS_TASK_STACK_SIZE
+    value: 8192
+    condition:
+      - device_series_3
+      - toolchain_llvm
+      - zigbee_ota_storage_simple_eeprom
+  - name: SL_ZIGBEE_APP_FRAMEWORK_RTOS_TASK_STACK_SIZE
+    value: 8192
+    condition:
+      - device_series_3
+      - toolchain_llvm
+      - zigbee_ota_storage_simple_eeprom
   - name: SL_ZIGBEE_AF_PLUGIN_ZCL_CLUSTER_DEFER_ATTRIBUTE_WRITES_TO_NVM_MS
     value: 2000
     condition:
@@ -198,7 +212,6 @@ tag:
   - hwfilter:device:device_supports_bluetooth
   - hwfilter:device:device_supports_zigbee
   - hwfilter:ram:64k
-  - hwfilter:!device:device_is_module
   - toolchain:gcc
   - toolchain:iar
   - toolchain:llvm

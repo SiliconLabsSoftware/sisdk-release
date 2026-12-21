@@ -10,13 +10,17 @@ metadata:
 provides:
 - name: keyscan_driver
 requires:
+- name: log_none
 - name: hal_generic_common
 - name: clock_manager_runtime
 - name: hal_keyscan
 - name: device_manager
 - name: status
 - name: gpio
+- name: gpio_peripheral_pin_latching
+  condition: [device_has_no_deepsleep_retention]
 - name: slist
+- name: component_catalog
 include:
 - path: inc
   file_list:
@@ -36,4 +40,7 @@ template_contribution:
 config_file:
 - path: config/keyscan_driver_config.h
   file_id: keyscan_driver_config
+documentation:
+  docset: gecko-platform
+  document: platform-driver/keyscan-driver
 root_path: platform_core/platform/driver/keyscan

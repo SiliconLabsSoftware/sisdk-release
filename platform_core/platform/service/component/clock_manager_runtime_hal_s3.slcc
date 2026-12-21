@@ -15,7 +15,9 @@ provides:
   condition: [device_generic_family_sixx301]
 - name: clock_manager_runtime_hal_s3
 requires:
+- name: log_none
 - name: device_series_3
+- name: clock_manager_selection
 - name: status
 - name: enum
 - name: gpio
@@ -24,6 +26,10 @@ requires:
 - name: sl_core
 - name: se_manager
 root_path: platform_core/platform/service/clock_manager
+include:
+- path: src
+  file_list:
+  - path: sli_clock_manager_perpll.h
 source:
 - path: src/sl_clock_manager_hal_s3.c
   condition: [device_series_3]

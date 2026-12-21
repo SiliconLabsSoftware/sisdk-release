@@ -239,9 +239,9 @@ uint32_t SystemHFRCODPLLClockGet(void)
         return 0UL;
     }
 
-    mdiv = DPLL0->CFG1 & _DPLL_CFG1_M_MASK;
-    ndiv = (DPLL0->CFG1 & _DPLL_CFG1_N_MASK) >> _DPLL_CFG1_N_SHIFT;
-    ret  = (dpll_ref_clk / mdiv) * ndiv;
+    mdiv = (DPLL0->CFG1 & _DPLL_CFG1_M_MASK) + 1UL;
+    ndiv = ((DPLL0->CFG1 & _DPLL_CFG1_N_MASK) >> _DPLL_CFG1_N_SHIFT) + 1UL;
+    ret = (dpll_ref_clk / mdiv) * ndiv + ((dpll_ref_clk % mdiv) * ndiv) / mdiv;
     return ret;
   }
 
@@ -551,6 +551,7 @@ uint32_t SystemFSRCOClockGet(void)
 uint32_t SystemHFRCOEM23ClockGet(void)
 {
   uint32_t ret = 0UL;
+
   CMU->CLKEN0_SET = CMU_CLKEN0_HFRCOEM23;
 
   // Get oscillator frequency band

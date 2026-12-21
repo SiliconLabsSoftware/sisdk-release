@@ -1,0 +1,333 @@
+#include "sl_cpc_drv_instances.h"
+
+#include "sl_assert.h"
+#include "sl_common.h"
+#include "sl_cpc_bus.h"
+#include "sl_status.h"
+#include "sli_cpc.h"
+
+{% set drv_instances_dict = {
+  "mock": (cpc_ng_drv_mock_instances, cpc_ng_drv_mock_role_secondary),
+  "sdio_device": (cpc_ng_drv_sdio_device_instances, cpc_ng_drv_sdio_device_role_secondary),
+  "sdio_host": (cpc_ng_drv_sdio_host_instances, cpc_ng_drv_sdio_host_role_secondary),
+  "spi_controller_eusart": (cpc_ng_drv_spi_controller_eusart_instances, cpc_ng_drv_spi_controller_eusart_role_secondary),
+  "spi_controller_usart": (cpc_ng_drv_spi_controller_usart_instances, cpc_ng_drv_spi_controller_usart_role_secondary),
+  "spi_peripheral_eusart": (cpc_ng_drv_spi_peripheral_eusart_instances, cpc_ng_drv_spi_peripheral_eusart_role_secondary),
+  "spi_peripheral_usart": (cpc_ng_drv_spi_peripheral_usart_instances, cpc_ng_drv_spi_peripheral_usart_role_secondary),
+  "uart_eusart": (cpc_ng_drv_uart_eusart_instances, cpc_ng_drv_uart_eusart_role_secondary),
+  "uart_usart": (cpc_ng_drv_uart_usart_instances, cpc_ng_drv_uart_usart_role_secondary),
+} -%}
+{% set drv_without_wake = ["mock"] -%}
+
+{% for drv_name, drv_instances_role in drv_instances_dict.items() %}
+{% for instance in drv_instances_role.0 %}
+#include "sl_cpc_ng_drv_{{ drv_name }}_{{ instance }}_config.h"
+{% if 'kernel' in component_catalog %}
+#include "sl_cpc_ng_drv_{{ drv_name }}_{{ instance }}_kernel_config.h"
+{% endif %}
+{% if drv_name not in drv_without_wake %}
+{% if 'cpc_ng_pm_runtime' in component_catalog %}
+#include "sl_cpc_ng_drv_{{ drv_name }}_{{ instance }}_pm_runtime_config.h"
+{% endif %}
+{% if 'cpc_ng_wake_host' in component_catalog %}
+#include "sl_cpc_ng_drv_{{ drv_name }}_{{ instance }}_wake_host_config.h"
+{% endif %}
+{% endif %}
+{% endfor %}
+{% endfor %}
+
+{% if 'kernel' in component_catalog %}
+{% for drv_name, drv_instances_role in drv_instances_dict.items() %}
+{% for instance in drv_instances_role.0 %}
+alignas(8) static uint8_t sl_cpc_bus_{{ drv_name }}_{{ instance }}_task_stack[(SL_CPC_DRV_{{ drv_name|upper }}_{{ instance|upper }}_TASK_STACK_SIZE * sizeof(void *)) & 0xFFFFFFF8u];
+{% endfor %}
+{% endfor %}
+{% endif %}
+
+sl_status_t sl_cpc_drv_instances_init(void)
+{
+  sl_status_t status;
+
+  {% for instance in cpc_ng_drv_mock_instances -%}
+  const sl_cpc_drv_mock_config_t sl_cpc_drv_mock_{{ instance }}_cfg = {
+  };
+  {% endfor %}
+
+  {% for instance in cpc_ng_drv_sdio_device_instances -%}
+  const sl_cpc_drv_sdio_device_config_t sl_cpc_drv_sdio_device_{{ instance }}_cfg = {
+  };
+  {% endfor %}
+
+  {% for instance in cpc_ng_drv_sdio_host_instances -%}
+  const sl_cpc_drv_sdio_host_config_t sl_cpc_drv_sdio_host_{{ instance }}_cfg = {
+    .peripheral = SL_CONCAT_PASTER_2(SL_PERIPHERAL_SDHC, SL_CPC_DRV_SDIO_HOST_{{ instance|upper }}_PERIPHERAL_NO),
+    .clk = { .port = SL_CPC_DRV_SDIO_HOST_{{ instance|upper }}_CLK_PORT, .pin = SL_CPC_DRV_SDIO_HOST_{{ instance|upper }}_CLK_PIN },
+    .cmd = { .port = SL_CPC_DRV_SDIO_HOST_{{ instance|upper }}_CMD_PORT, .pin = SL_CPC_DRV_SDIO_HOST_{{ instance|upper }}_CMD_PIN },
+    .dat0 = { .port = SL_CPC_DRV_SDIO_HOST_{{ instance|upper }}_DAT0_PORT, .pin = SL_CPC_DRV_SDIO_HOST_{{ instance|upper }}_DAT0_PIN },
+    .dat1 = { .port = SL_CPC_DRV_SDIO_HOST_{{ instance|upper }}_DAT1_PORT, .pin = SL_CPC_DRV_SDIO_HOST_{{ instance|upper }}_DAT1_PIN },
+    .dat2 = { .port = SL_CPC_DRV_SDIO_HOST_{{ instance|upper }}_DAT2_PORT, .pin = SL_CPC_DRV_SDIO_HOST_{{ instance|upper }}_DAT2_PIN },
+    .dat3 = { .port = SL_CPC_DRV_SDIO_HOST_{{ instance|upper }}_DAT3_PORT, .pin = SL_CPC_DRV_SDIO_HOST_{{ instance|upper }}_DAT3_PIN },
+    .base_clock_freq_hz = SL_CPC_DRV_SDIO_HOST_{{ instance|upper }}_BASE_CLOCK_FREQ_HZ,
+    .bus_voltage = SL_CPC_DRV_SDIO_HOST_{{ instance|upper }}_BUS_VOLTAGE,
+    .slot_type = SL_CPC_DRV_SDIO_HOST_{{ instance|upper }}_SLOT_TYPE,
+    .card_detect_source = SL_CPC_DRV_SDIO_HOST_{{ instance|upper }}_CARD_DETECT_SOURCE,
+    .function_num = SL_CPC_DRV_SDIO_{{ instance|upper }}_FUNCTION_NUM,
+    .block_size = SL_CPC_DRV_SDIO_{{ instance|upper }}_BLOCK_SIZE,
+    .max_sd_freq = SL_CPC_DRV_SDIO_{{ instance|upper }}_MAX_SD_FREQ,
+    .max_speed_mode = SL_CPC_DRV_SDIO_{{ instance|upper }}_MAX_SPEED_MODE,
+  };
+  {% endfor %}
+
+  {% for instance in cpc_ng_drv_spi_peripheral_eusart_instances -%}
+  const sl_cpc_drv_spi_peripheral_eusart_config_t sl_cpc_drv_spi_peripheral_eusart_{{ instance }}_cfg = {
+    .peripheral = SL_CONCAT_PASTER_2(SL_PERIPHERAL_EUSART, SL_CPC_DRV_SPI_PERIPHERAL_EUSART_{{ instance | upper }}_PERIPHERAL_NO),
+    .copi = {
+      .port = SL_CPC_DRV_SPI_PERIPHERAL_EUSART_{{ instance | upper }}_COPI_PORT,
+      .pin = SL_CPC_DRV_SPI_PERIPHERAL_EUSART_{{ instance | upper }}_COPI_PIN,
+    },
+    .cipo = {
+      .port = SL_CPC_DRV_SPI_PERIPHERAL_EUSART_{{ instance | upper }}_CIPO_PORT,
+      .pin = SL_CPC_DRV_SPI_PERIPHERAL_EUSART_{{ instance | upper }}_CIPO_PIN,
+    },
+    .clk = {
+      .port = SL_CPC_DRV_SPI_PERIPHERAL_EUSART_{{ instance | upper }}_SCLK_PORT,
+      .pin = SL_CPC_DRV_SPI_PERIPHERAL_EUSART_{{ instance | upper }}_SCLK_PIN,
+    },
+    .cs = {
+      .port = SL_CPC_DRV_SPI_PERIPHERAL_EUSART_{{ instance | upper }}_CS_PORT,
+      .pin = SL_CPC_DRV_SPI_PERIPHERAL_EUSART_{{ instance | upper }}_CS_PIN,
+    },
+    .irq = {
+      .port = SL_CPC_DRV_SPI_PERIPHERAL_EUSART_{{ instance | upper }}_IRQ_PORT,
+      .pin = SL_CPC_DRV_SPI_PERIPHERAL_EUSART_{{ instance | upper }}_IRQ_PIN,
+    },
+    .cs_exti_no = SL_CPC_DRV_SPI_PERIPHERAL_EUSART_{{ instance | upper }}_CS_EXTI_NO,
+    .cs_synctrig_prs_ch = SL_CPC_DRV_SPI_PERIPHERAL_EUSART_{{ instance | upper }}_CS_SYNCTRIG_PRS_CH,
+    .txc_synctrig_prs_ch = SL_CPC_DRV_SPI_PERIPHERAL_EUSART_{{ instance | upper }}_TXC_SYNCTRIG_PRS_CH,
+    .tx_availability_synctrig_ch = SL_CPC_DRV_SPI_PERIPHERAL_EUSART_{{ instance | upper }}_TX_AVAILABILITY_SYNCTRIG_CH,
+    .max_bitrate = SL_CPC_DRV_SPI_PERIPHERAL_EUSART_{{ instance | upper }}_MAX_BITRATE,
+  };
+  {%- endfor %}
+
+  {% for instance in cpc_ng_drv_spi_controller_eusart_instances -%}
+  const sl_cpc_drv_spi_controller_eusart_config_t sl_cpc_drv_spi_controller_eusart_{{ instance }}_cfg = {
+    .peripheral = SL_CONCAT_PASTER_2(SL_PERIPHERAL_EUSART, SL_CPC_DRV_SPI_CONTROLLER_EUSART_{{ instance | upper }}_PERIPHERAL_NO),
+    .copi = {
+      .port = SL_CPC_DRV_SPI_CONTROLLER_EUSART_{{ instance | upper }}_COPI_PORT,
+      .pin = SL_CPC_DRV_SPI_CONTROLLER_EUSART_{{ instance | upper }}_COPI_PIN,
+    },
+    .cipo = {
+      .port = SL_CPC_DRV_SPI_CONTROLLER_EUSART_{{ instance | upper }}_CIPO_PORT,
+      .pin = SL_CPC_DRV_SPI_CONTROLLER_EUSART_{{ instance | upper }}_CIPO_PIN,
+    },
+    .clk = {
+      .port = SL_CPC_DRV_SPI_CONTROLLER_EUSART_{{ instance | upper }}_SCLK_PORT,
+      .pin = SL_CPC_DRV_SPI_CONTROLLER_EUSART_{{ instance | upper }}_SCLK_PIN,
+    },
+    .cs = {
+      .port = SL_CPC_DRV_SPI_CONTROLLER_EUSART_{{ instance | upper }}_CS_PORT,
+      .pin = SL_CPC_DRV_SPI_CONTROLLER_EUSART_{{ instance | upper }}_CS_PIN,
+    },
+    .irq = {
+      .port = SL_CPC_DRV_SPI_CONTROLLER_EUSART_{{ instance | upper }}_IRQ_PORT,
+      .pin = SL_CPC_DRV_SPI_CONTROLLER_EUSART_{{ instance | upper }}_IRQ_PIN,
+    },
+    .max_bitrate = SL_CPC_DRV_SPI_CONTROLLER_EUSART_{{ instance | upper }}_MAX_BITRATE,
+  };
+  {%- endfor %}
+
+  {% for instance in cpc_ng_drv_spi_controller_usart_instances -%}
+  const sl_cpc_drv_spi_controller_usart_config_t sl_cpc_drv_spi_controller_usart_{{ instance }}_cfg = {
+    .peripheral = SL_CONCAT_PASTER_2(SL_PERIPHERAL_USART, SL_CPC_DRV_SPI_CONTROLLER_USART_{{ instance | upper }}_PERIPHERAL_NO),
+    .copi = {
+      .port = SL_CPC_DRV_SPI_CONTROLLER_USART_{{ instance | upper }}_COPI_PORT,
+      .pin = SL_CPC_DRV_SPI_CONTROLLER_USART_{{ instance | upper }}_COPI_PIN,
+    },
+    .cipo = {
+      .port = SL_CPC_DRV_SPI_CONTROLLER_USART_{{ instance | upper }}_CIPO_PORT,
+      .pin = SL_CPC_DRV_SPI_CONTROLLER_USART_{{ instance | upper }}_CIPO_PIN,
+    },
+    .clk = {
+      .port = SL_CPC_DRV_SPI_CONTROLLER_USART_{{ instance | upper }}_CLK_PORT,
+      .pin = SL_CPC_DRV_SPI_CONTROLLER_USART_{{ instance | upper }}_CLK_PIN,
+    },
+    .cs = {
+      .port = SL_CPC_DRV_SPI_CONTROLLER_USART_{{ instance | upper }}_CS_PORT,
+      .pin = SL_CPC_DRV_SPI_CONTROLLER_USART_{{ instance | upper }}_CS_PIN,
+    },
+    .irq = {
+      .port = SL_CPC_DRV_SPI_CONTROLLER_USART_{{ instance | upper }}_IRQ_PORT,
+      .pin = SL_CPC_DRV_SPI_CONTROLLER_USART_{{ instance | upper }}_IRQ_PIN,
+    },
+    .max_bitrate = SL_CPC_DRV_SPI_CONTROLLER_USART_{{ instance | upper }}_MAX_BITRATE,
+  };
+  {% endfor %}
+
+  {% for instance in cpc_ng_drv_spi_peripheral_usart_instances -%}
+  const sl_cpc_drv_spi_peripheral_usart_config_t sl_cpc_drv_spi_peripheral_usart_{{ instance }}_cfg = {
+    .peripheral = SL_CONCAT_PASTER_2(SL_PERIPHERAL_USART, SL_CPC_DRV_SPI_PERIPHERAL_USART_{{ instance | upper }}_PERIPHERAL_NO),
+    .copi = {
+      .port = SL_CPC_DRV_SPI_PERIPHERAL_USART_{{ instance | upper }}_COPI_PORT,
+      .pin = SL_CPC_DRV_SPI_PERIPHERAL_USART_{{ instance | upper }}_COPI_PIN,
+    },
+    .cipo = {
+      .port = SL_CPC_DRV_SPI_PERIPHERAL_USART_{{ instance | upper }}_CIPO_PORT,
+      .pin = SL_CPC_DRV_SPI_PERIPHERAL_USART_{{ instance | upper }}_CIPO_PIN,
+    },
+    .clk = {
+      .port = SL_CPC_DRV_SPI_PERIPHERAL_USART_{{ instance | upper }}_CLK_PORT,
+      .pin = SL_CPC_DRV_SPI_PERIPHERAL_USART_{{ instance | upper }}_CLK_PIN,
+    },
+    .cs = {
+      .port = SL_CPC_DRV_SPI_PERIPHERAL_USART_{{ instance | upper }}_CS_PORT,
+      .pin = SL_CPC_DRV_SPI_PERIPHERAL_USART_{{ instance | upper }}_CS_PIN,
+    },
+    .irq = {
+      .port = SL_CPC_DRV_SPI_PERIPHERAL_USART_{{ instance | upper }}_IRQ_PORT,
+      .pin = SL_CPC_DRV_SPI_PERIPHERAL_USART_{{ instance | upper }}_IRQ_PIN,
+    },
+    .cs_synctrig_prs_ch = SL_CPC_DRV_SPI_PERIPHERAL_USART_{{ instance | upper }}_CS_SYNCTRIG_PRS_CH,
+    .txc_synctrig_prs_ch = SL_CPC_DRV_SPI_PERIPHERAL_USART_{{ instance | upper }}_TXC_SYNCTRIG_PRS_CH,
+    .tx_availability_synctrig_ch = SL_CPC_DRV_SPI_PERIPHERAL_USART_{{ instance | upper }}_TX_AVAILABILITY_SYNCTRIG_CH,
+    .max_bitrate = SL_CPC_DRV_SPI_PERIPHERAL_USART_{{ instance | upper }}_MAX_BITRATE,
+  };
+  {% endfor %}
+
+  {% for instance in cpc_ng_drv_uart_eusart_instances -%}
+  const sl_cpc_drv_uart_eusart_config_t sl_cpc_drv_uart_eusart_{{ instance }}_cfg = {
+  #if defined(EUART_COUNT) && (EUART_COUNT > 0)
+    .peripheral = SL_CONCAT_PASTER_2(SL_PERIPHERAL_EUART, SL_CPC_DRV_UART_EUSART_{{ instance|upper }}_PERIPHERAL_NO),
+  #else
+    .peripheral = SL_CONCAT_PASTER_2(SL_PERIPHERAL_EUSART, SL_CPC_DRV_UART_EUSART_{{ instance|upper }}_PERIPHERAL_NO),
+  #endif
+    .pins = {
+      .tx = { SL_CPC_DRV_UART_EUSART_{{ instance|upper }}_TX_PORT, SL_CPC_DRV_UART_EUSART_{{ instance|upper }}_TX_PIN },
+      .rx = { SL_CPC_DRV_UART_EUSART_{{ instance|upper }}_RX_PORT, SL_CPC_DRV_UART_EUSART_{{ instance|upper }}_RX_PIN },
+#if defined(SL_CPC_DRV_UART_EUSART_{{ instance|upper }}_CTS_PORT)
+      .cts = { SL_CPC_DRV_UART_EUSART_{{ instance|upper }}_CTS_PORT, SL_CPC_DRV_UART_EUSART_{{ instance|upper }}_CTS_PIN },
+#endif
+#if defined(SL_CPC_DRV_UART_EUSART_{{ instance|upper }}_RTS_PORT)
+      .rts = { SL_CPC_DRV_UART_EUSART_{{ instance|upper }}_RTS_PORT, SL_CPC_DRV_UART_EUSART_{{ instance|upper }}_RTS_PIN },
+#endif
+    },
+    .baudrate = SL_CPC_DRV_UART_EUSART_{{ instance|upper }}_BAUDRATE,
+    .flow_control = SL_CPC_DRV_UART_EUSART_{{ instance|upper }}_FLOW_CONTROL,
+    .oversampling = SL_CPC_DRV_UART_EUSART_{{ instance|upper }}_OVERSAMPLING,
+  };
+  {% endfor %}
+
+  {% for instance in cpc_ng_drv_uart_usart_instances -%}
+  const sl_cpc_drv_uart_usart_config_t sl_cpc_drv_uart_usart_{{ instance }}_cfg = {
+    .peripheral = SL_CONCAT_PASTER_2(SL_PERIPHERAL_USART, SL_CPC_DRV_UART_USART_{{ instance|upper }}_PERIPHERAL_NO),
+    .pins = {
+      .tx = { SL_CPC_DRV_UART_USART_{{ instance|upper }}_TX_PORT, SL_CPC_DRV_UART_USART_{{ instance|upper }}_TX_PIN },
+      .rx = { SL_CPC_DRV_UART_USART_{{ instance|upper }}_RX_PORT, SL_CPC_DRV_UART_USART_{{ instance|upper }}_RX_PIN },
+#if defined(SL_CPC_DRV_UART_USART_{{ instance|upper }}_CTS_PORT)
+      .cts = { SL_CPC_DRV_UART_USART_{{ instance|upper }}_CTS_PORT, SL_CPC_DRV_UART_USART_{{ instance|upper }}_CTS_PIN },
+#endif
+#if defined(SL_CPC_DRV_UART_USART_{{ instance|upper }}_RTS_PORT)
+      .rts = { SL_CPC_DRV_UART_USART_{{ instance|upper }}_RTS_PORT, SL_CPC_DRV_UART_USART_{{ instance|upper }}_RTS_PIN },
+#endif
+    },
+    .baudrate = SL_CPC_DRV_UART_USART_{{ instance|upper }}_BAUDRATE,
+    .flow_control = SL_CPC_DRV_UART_USART_{{ instance|upper }}_FLOW_CONTROL,
+    .oversampling = SL_CPC_DRV_UART_USART_{{ instance|upper }}_OVERSAMPLING,
+  };
+  {% endfor %}
+
+  {% for drv_name, drv_instances_role in drv_instances_dict.items() %}
+  {% for instance in drv_instances_role.0 %}
+  const sl_cpc_bus_config_t sl_cpc_bus_{{ drv_name }}_{{ instance }}_cfg = {
+    .is_secondary = {{ (instance in drv_instances_role.1)|string|lower }},
+    .rx_frame_pool_count = SL_CPC_DRV_{{ drv_name|upper }}_{{ instance|upper }}_RX_FRAME_POOL_COUNT,
+    .tx_frame_pool_count = SL_CPC_DRV_{{ drv_name|upper }}_{{ instance|upper }}_TX_FRAME_POOL_COUNT,
+{% if 'kernel' in component_catalog %}
+    .task_priority = SL_CPC_DRV_{{ drv_name|upper }}_{{ instance|upper }}_TASK_PRIORITY,
+    .task_stack_ptr = sl_cpc_bus_{{ drv_name }}_{{ instance }}_task_stack,
+    .task_stack_len = sizeof(sl_cpc_bus_{{ drv_name }}_{{ instance }}_task_stack),
+{% endif %}
+{% if drv_name not in drv_without_wake %}
+{% if 'cpc_ng_pm_runtime' in component_catalog %}
+    .power_mode = SL_CPC_DRV_{{ drv_name|upper }}_{{ instance|upper }}_POWER_MODE,
+    .wake_in_response = SL_CPC_DRV_{{ drv_name|upper }}_{{ instance|upper }}_WAKE_IN_RESPONSE,
+#if defined(SL_CPC_DRV_{{ drv_name|upper }}_{{ instance|upper }}_WAKE_IN_PORT)
+    .wake_in_pin = {
+      .port = SL_CPC_DRV_{{ drv_name|upper }}_{{ instance|upper }}_WAKE_IN_PORT,
+      .pin = SL_CPC_DRV_{{ drv_name|upper }}_{{ instance|upper }}_WAKE_IN_PIN,
+    },
+#endif
+{% endif %}
+{% if 'cpc_ng_wake_host' in component_catalog %}
+    .wake_out_mode = SL_CPC_DRV_{{ drv_name|upper }}_{{ instance|upper }}_WAKE_OUT_MODE,
+#if defined(SL_CPC_DRV_{{ drv_name|upper }}_{{ instance|upper }}_WAKE_OUT_PORT)
+    .wake_out_pin = {
+      .port = SL_CPC_DRV_{{ drv_name|upper }}_{{ instance|upper }}_WAKE_OUT_PORT,
+      .pin = SL_CPC_DRV_{{ drv_name|upper }}_{{ instance|upper }}_WAKE_OUT_PIN,
+    },
+#endif
+{% endif %}
+{% endif %}
+  };
+  {% endfor %}
+  {% endfor %}
+
+  {% for drv_name, drv_instances_role in drv_instances_dict.items() %}
+  {% for instance in drv_instances_role.0 %}
+  status = sl_cpc_drv_{{ drv_name }}_init(sl_cpc_drv_{{ drv_name }}_{{ instance }},
+                                          &sl_cpc_drv_{{ drv_name }}_{{ instance }}_cfg,
+                                          &sl_cpc_bus_{{ drv_name }}_{{ instance }}_cfg);
+  EFM_ASSERT(status == SL_STATUS_OK);
+  if (status != SL_STATUS_OK) {
+    return status;
+  }
+  {% endfor %}
+  {% endfor %}
+
+  return SL_STATUS_OK;
+}
+
+
+{% if 'kernel' not in component_catalog %}
+void sl_cpc_service_process_action(void)
+{
+{% for drv_name, drv_instances_role in drv_instances_dict.items() %}
+{% for instance in drv_instances_role.0 %}
+  sli_cpc_bus_process_action(sl_cpc_drv_{{ drv_name }}_get_bus(sl_cpc_drv_{{ drv_name }}_{{ instance }}));
+{% endfor %}
+{% endfor %}
+}
+{% endif %}
+
+{% for drv_name, drv_instances_role in drv_instances_dict.items() if drv_instances_role.0|count > 0 %}
+void sl_cpc_drv_{{ drv_name }}_instances_start_buses(void) {
+  sl_status_t status;
+
+  {% for instance in drv_instances_role.0 %}
+  status = sl_cpc_bus_start(sl_cpc_drv_{{ drv_name }}_get_bus(sl_cpc_drv_{{ drv_name }}_{{ instance }}));
+  EFM_ASSERT(status == SL_STATUS_OK);
+  if (status != SL_STATUS_OK) {
+    return;
+  }
+  {% endfor %}
+}
+{% endfor %}
+
+{% for instance in cpc_ng_drv_spi_peripheral_eusart_instances -%}
+// EUSART cannot route CS directly to PRS; go through EXTI.
+// Pin / EXTI number constraints:
+//   pins 0-3 -> EXTI 0-3
+//   pins 4-7 -> EXTI 4-7
+// Only EXTI0..7 can feed a PRS channel.
+#if (SL_CPC_DRV_SPI_PERIPHERAL_EUSART_{{ instance | upper }}_CS_EXTI_NO >= 0 && SL_CPC_DRV_SPI_PERIPHERAL_EUSART_{{ instance | upper }}_CS_EXTI_NO <= 3)
+#if !(SL_CPC_DRV_SPI_PERIPHERAL_EUSART_{{ instance | upper }}_CS_PIN >= 0 && SL_CPC_DRV_SPI_PERIPHERAL_EUSART_{{ instance | upper }}_CS_PIN <= 3)
+#error "For an EXTI0..3, only pin Px0..3 can be used as CS"
+#endif
+#elif (SL_CPC_DRV_SPI_PERIPHERAL_EUSART_{{ instance | upper }}_CS_EXTI_NO >= 4 && SL_CPC_DRV_SPI_PERIPHERAL_EUSART_{{ instance | upper }}_CS_EXTI_NO <= 7)
+#if !(SL_CPC_DRV_SPI_PERIPHERAL_EUSART_{{ instance | upper }}_CS_PIN >= 4 && SL_CPC_DRV_SPI_PERIPHERAL_EUSART_{{ instance | upper }}_CS_PIN <= 7)
+#error "For an EXTI4..7, only pin Px4..7 can be used as CS"
+#endif
+#else
+#error "Only EXTI0..7 can be used because the PRS only support those as inputs"
+#endif
+
+{% endfor %}

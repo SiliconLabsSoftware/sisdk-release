@@ -9,6 +9,9 @@ metadata:
     id: rail_util_load_devinfo
     name: RAIL Utility, Load Devinfo (RAIL 2.x)
     license: Zlib
+documentation:
+  docset: rail
+  document: rail-api/rail-util-load-devinfo
 provides:
 - name: rail2_util_load_devinfo
 requires:

@@ -83,20 +83,14 @@
 // <i> Default: SL_LOG_CONFIG_LEVEL_ERROR
 #define SL_LOG_CONFIG_LEVEL_COMPILE_TIME SL_LOG_CONFIG_LEVEL_ERROR
 
-// <o SL_LOG_CONFIG_ARG> CONFIG_MAX_ARGS
-// <SL_LOG_CONFIG_ARG0 => 0
-// <SL_LOG_CONFIG_ARG1 => 1
-// <SL_LOG_CONFIG_ARG2 => 2
-// <SL_LOG_CONFIG_ARG3 => 3
-// <SL_LOG_CONFIG_ARG4 => 4
-// <SL_LOG_CONFIG_ARG5 => 5
-// <SL_LOG_CONFIG_ARG6 => 6
-// <SL_LOG_CONFIG_ARG7 => 7
-// <SL_LOG_CONFIG_ARG8 => 8
-// <SL_LOG_CONFIG_ARG9 => 9
-// <SL_LOG_CONFIG_ARG10 => 10
+// <o SL_LOG_CONFIG_ARG> CONFIG_MAX_ARGS <3-10>
+// <i> Minimum 3: sl_log_event_t args[], arg1-arg3 send paths, and crash logging require at least three argument slots.
 // <i> Default: 3
-#define SL_LOG_CONFIG_ARG SL_LOG_CONFIG_ARG3
+#define SL_LOG_CONFIG_ARG 3
+
+#if (SL_LOG_CONFIG_ARG < 3) || (SL_LOG_CONFIG_ARG > 10)
+#error "SL_LOG_CONFIG_ARG (CONFIG_MAX_ARGS) must be between 3 and 10"
+#endif
 
 // <o SL_LOG_NUMBER_OF_EVENTS> No of Logs <1-255>
 // <i> Default: 128
@@ -107,10 +101,21 @@
 // <i> When disabled, SL_DEBUG_ASSERT becomes a no-op to save code space in release builds.
 // <i>during development to catch errors early
 // <i> Default: 0 (disabled)
+#if !defined(SL_LOG_DEBUG_ASSERT_ENABLE)
 #define SL_LOG_DEBUG_ASSERT_ENABLE 0
+#endif
 
 /** @brief Event ID: Crash (args: type, pc, sp). "CRSH" = Crash */
 #define SL_LOG_EVENT_ID_CRASH 0x43525348U
+
+// <o SL_LOG_IOSTREAM_HANDLE> The iostream handle used by the logger instance
+// <i> Specifies the iostream handle used by the logger.
+// <i> The available iostream handles can be found in the "sl_iostream_handles.h"
+// <i> file in the autogen/ folder in the project.
+// <i> It is also possible to update the global variable
+// <i> "sl_iostream_recommended_console_stream" in "sl_iostream_handles.c"
+// <i> Default: sl_iostream_recommended_console_stream
+#define SL_LOG_IOSTREAM_HANDLE sl_iostream_recommended_console_stream
 
 #endif /* SL_LOG_COMMON_CONFIG_H */
 

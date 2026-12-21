@@ -13,11 +13,9 @@ It is designed to help evaluate data transfer rates and optimize Bluetooth LE co
 - Flexible connection options: TCP/IP, UART, or AF socket
 - Customizable logging and configuration file support
 
-
 ## Limitations, known issues
 
 The host application supports only the central role.
-
 
 ## Requirements
 
@@ -25,7 +23,6 @@ The host application supports only the central role.
 - Host platform running Linux, Windows, or macOS
 - Compatible Bluetooth LE device running Bluetooth - SoC Throughput example
 - libcjson host library with headers installed by the user
-
 
 ## Usage
 
@@ -46,8 +43,6 @@ bt_host_throughput -u /dev/tty.usbmodem0004403482281
 
 This will create a connection to the Bluetooth - SoC Throughput application. To start a measurement,
 press button 0 on the target. The result will be printed on the screen.
-
-
 
 ## Output
 
@@ -75,10 +70,20 @@ __________________
 __________________
 ```
 
-
 ## Resources
 
-- [Bluetooth LE SDK Documentation](https://docs.silabs.com/bluetooth/latest/)
-- [Using the Silicon Labs Bluetooth® Stack v3.x and Higher in Network
-Co-Processor Mode](https://www.silabs.com/documents/public/application-notes/an1259-bt-ncp-mode-sdk-v3x.pdf)
-- [Bluetooth Host Development](https://docs.silabs.com/bluetooth/latest/bluetooth-network-coprocessor-mode/03-ncp-host-development)
+[Using the Bluetooth Stack in Network Co-Processor Mode](https://docs.silabs.com/bluetooth/latest/bluetooth-network-coprocessor-mode/)
+
+[Bluetooth Host Development](https://docs.silabs.com/bluetooth/latest/bluetooth-network-coprocessor-mode/03-ncp-host-development)
+
+[Developing with Silicon Labs Bluetooth Low Energy (LE)](https://docs.silabs.com/bluetooth/latest/)
+
+[Bluetooth Developer Journey](https://www.silabs.com/wireless/bluetooth/bluetooth-developer-journey/)
+
+For Simplicity Studio 6 development, check the [Simplicity Studio 6 Overview](https://docs.silabs.com/ssv6ug/latest/ssv6ug-overview/) and the [Simplicity Studio Extension for VS Code](https://docs.silabs.com/ss-vscode/latest/ss-vscode-start/).
+
+To learn the Bluetooth technology basics, see [Bluetooth LE Fundamentals](https://docs.silabs.com/bluetooth/latest/bluetooth-le-fundamentals/).
+
+## Report Bugs & Get Support
+
+You are always encouraged and welcome to report any issues you found to us via [Silicon Labs Community](https://www.silabs.com/community).

@@ -207,7 +207,7 @@ sl_status_t app_button_press_enable(void)
         // This button caused an EM4 wakeup but it was released in the meantime.
         // Fire a short press event.
         button_event_t evt = {
-          .duration = sl_sleeptimer_get_tick_count(),
+          .duration = sl_sleeptimer_ms_to_tick(MIN_VALID_BUTTON_PRESS_DURATION_MS + 1),
           .index = i
         };
         sl_status_t sc = app_rta_queue_push(ctx, (uint8_t *)&evt, sizeof(evt));

@@ -4,7 +4,7 @@ description: >
   Adds Wi-SUN Silabs Demo Certificates. These certificates are intended for
   development-time use and must not be utilized in a production device.
 package: "wisun"
-category: "Wi-SUN|Wi-SUN Services"
+category: "Wi-SUN|Services"
 quality: "production"
 
 
@@ -38,6 +38,10 @@ template_contribution:
   condition:
   - wisun_br_stack
   priority: 1
+
+documentation:
+  docset: wisun
+  document: wisun-stack-api/sl-wisun-keychain
 
 metadata:
   sbom:

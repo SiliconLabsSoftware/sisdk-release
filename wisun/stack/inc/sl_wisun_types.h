@@ -48,6 +48,8 @@
 #define SL_WISUN_MAC_ADDRESS_SIZE 8
 /// Size of a channel mask
 #define SL_WISUN_CHANNEL_MASK_SIZE 32
+/// Maximum total number of nominal listen and idle slots in an FFN unicast idle schedule.
+#define SL_WISUN_FFN_UNICAST_IDLE_SCHEDULE_MAX_PERIOD_SLOTS 32
 /// Size of the filter bitfield
 #define SL_WISUN_FILTER_BITFIELD_SIZE ((SL_WISUN_TRACE_GROUP_COUNT + 7) / 8)
 /// Maximum fragment duration. Disables advert fragmentation.
@@ -73,7 +75,7 @@
 typedef enum {
   /// FFN Router
   SL_WISUN_ROUTER = 0,
-  /// LFN Router (experimental, for evaluation purposes only)
+  /// LFN
   SL_WISUN_LFN = 1,
   /// Border Router
   SL_WISUN_BORDER_ROUTER = 2
@@ -144,7 +146,13 @@ typedef enum {
   /// Regional regulation
   SL_WISUN_STATISTICS_TYPE_REGULATION = 5,
   /// Heap usage
-  SL_WISUN_STATISTICS_TYPE_HEAP       = 6
+  SL_WISUN_STATISTICS_TYPE_HEAP       = 6,
+  /// LXPM statistics
+  SL_WISUN_STATISTICS_TYPE_LXPM       = 7,
+  /// DMP statistics
+  SL_WISUN_STATISTICS_TYPE_DMP        = 8,
+  /// Local FFN unicast idle schedule statistics
+  SL_WISUN_STATISTICS_TYPE_FFN_UNICAST_IDLE_SCHEDULE = 9,
 } sl_wisun_statistics_type_t;
 
 /// Enumerations for regulatory domain
@@ -353,6 +361,13 @@ typedef enum {
   SL_WISUN_DC_CLIENT_STATE_SCAN_COMPLETE = 4,
 } sl_wisun_dc_client_state_t;
 
+/// Local FFN unicast idle schedule state.
+typedef enum {
+  SL_WISUN_FFN_UNICAST_IDLE_SCHEDULE_DISABLED = 0,
+  SL_WISUN_FFN_UNICAST_IDLE_SCHEDULE_SET,
+  SL_WISUN_FFN_UNICAST_IDLE_SCHEDULE_ACTIVE,
+} sl_wisun_ffn_unicast_idle_schedule_state_t;
+
 /// Wi-SUN Message API common header
 SL_PACK_START(1)
 typedef struct {
@@ -419,6 +434,8 @@ typedef struct {
   uint32_t idle_duration_s;
   /// Radio TX duration in milliseconds
   uint32_t radio_tx_duration_ms;
+  /// Number of received MAC frames filtered out.
+  uint32_t rx_filtered_count;
   /// MAC RX availability percentage.
   uint8_t rx_availability_percentage;
   /// Reserved, set to zero
@@ -447,6 +464,8 @@ typedef struct {
   uint32_t pan_control_rx_count;
   /// Number of completed PAN control transmission requests.
   uint32_t pan_control_tx_count;
+  /// Number of received PAN control frames discarded during processing.
+  uint32_t pan_control_rx_drop_count;
 } sl_wisun_statistics_wisun_t;
 
 /// 6LoWPAN/IP stack statistics
@@ -560,6 +579,49 @@ typedef struct {
   uint32_t total;
 } sl_wisun_statistics_heap_t;
 
+/// LXPM statistics
+typedef struct {
+  /// Number of group discovery messages received
+  uint32_t rx_discovery;
+  /// Number of group discovery messages transmitted
+  uint32_t tx_discovery;
+  /// Number of unicast group messages received
+  uint32_t rx_relay;
+  /// Number of unicast group messages transmitted
+  uint32_t tx_relay;
+} sl_wisun_statistics_lxpm_t;
+
+/// DMP statistics
+typedef struct {
+  /// Number of TX scheduler interruptions
+  uint32_t scheduler_tx_interrupted_count;
+  /// Number of CCA scheduler interruptions
+  uint32_t scheduler_cca_interrupted_count;
+  /// Number of scheduler tasks failed calls
+  uint32_t scheduler_task_fail_count;
+  /// Number of scheduler internal errors
+  uint32_t scheduler_internal_error_count;
+} sl_wisun_statistics_dmp_t;
+
+/// Local FFN unicast idle schedule statistics, measured only while the schedule is active.
+/// "Radio off" means the Wi-SUN RF interface is not using the radio: the radio may be used by
+/// another protocol (in the case of DMP) or sleeping. It does not measure device sleep or energy consumption.
+/// The values are kept when leaving active state. They are cleared by an explicit reset, or when
+/// active state is entered again with a different listen/idle schedule.
+typedef struct {
+  /// Nominal idle fraction of the measured schedule. 0..10000 represents 0..100.00%, rounded to nearest.
+  uint16_t nominal_idle_ratio;
+  /// Observed radio-off duration / active duration, up to latest active time.
+  /// 0..10000 represents 0..100.00%, rounded to nearest, with ties upward.
+  uint16_t radio_off_ratio;
+  /// Longest observed radio-off interval.
+  uint32_t max_radio_off_duration_ms;
+  /// Mean duration of closed radio-off intervals.
+  uint32_t avg_radio_off_duration_ms;
+  /// Longest observed radio-on interval during active state.
+  uint32_t max_radio_on_duration_ms;
+} sl_wisun_statistics_ffn_unicast_idle_schedule_t;
+
 /// Statistics
 typedef union {
   /// PHY/RF statistics
@@ -576,6 +638,12 @@ typedef union {
   sl_wisun_statistics_regulation_t regulation;
   /// Heap usage statistics
   sl_wisun_statistics_heap_t heap;
+  /// LXPM statistics
+  sl_wisun_statistics_lxpm_t lxpm;
+  /// DMP statistics
+  sl_wisun_statistics_dmp_t dmp;
+  /// Local FFN unicast idle schedule statistics
+  sl_wisun_statistics_ffn_unicast_idle_schedule_t ffn_unicast_idle_schedule;
 } sl_wisun_statistics_t;
 
 /// FAN1.0 PHY configuration
@@ -1006,6 +1074,8 @@ typedef enum {
   SL_WISUN_TRACE_GROUP_TXALG   = 44,    ///< RFC 8415 TX algorithm
   SL_WISUN_TRACE_GROUP_MAC_FSM = 45,    ///< MAC Finite state machine
   SL_WISUN_TRACE_GROUP_FB      = 46,    ///< First breath
+  SL_WISUN_TRACE_GROUP_LXPM    = 47,    ///< Local Cross-PAN Multicast
+  SL_WISUN_TRACE_GROUP_FFNUIS  = 48,    ///< FFN Unicast Idle Schedule
   // [...] reserved for future use
   SL_WISUN_TRACE_GROUP_INT     = 63,    ///< Internal usage
   SL_WISUN_TRACE_GROUP_COUNT   = 64     ///< Max number of trace group in this enum
@@ -1112,8 +1182,8 @@ typedef enum {
   SL_WISUN_FRAME_TYPE_DIS = 4,
   /// DODAG Information Object
   SL_WISUN_FRAME_TYPE_DIO = 5,
-  /// Reserved
-  SL_WISUN_FRAME_RESERVED1 = 6,
+  /// Local Cross-PAN Multicast State
+  SL_WISUN_FRAME_TYPE_LXPM_STATE = 6,
   /// LFN PAN Advertisement Solicit
   SL_WISUN_FRAME_TYPE_LPAS = 7,
 } sl_wisun_frame_type_t;
@@ -1286,7 +1356,7 @@ typedef enum {
   /// reception. Range from -174 (0) to +80 (254) dBm, 255 to disable.
   /// Enabling this feature may speed up connection times, but at the cost of
   /// increased simultaneous authentication traffic.
-  /// Use DBM_TO_RSL_RANGE() to convert from dBm to RSL range encoding.
+  /// Use \c DBM_TO_RSL_RANGE to convert from dBm to RSL range encoding.
   /// Type: uint8_t
   /// Default: DBM_TO_RSL_RANGE(-60)
   /// Available: FFN
@@ -1382,6 +1452,9 @@ typedef enum {
 
   /// Maximum Transmission Unit (MTU) for 6LoWPAN packets in bytes.
   /// A larger packet will be fragmented using 6LoWPAN fragmentation.
+  /// Must not exceed the PHY MTU minus per-frame MAC and MPX overhead.
+  /// FAN TPS 6.2.3 requires support for at least 1576.
+  /// When 0, the MTU is the PHY MTU minus per-frame MAC and MPX overhead.
   /// Type: uint16_t
   /// Default: 1576
   /// Available: FFN, LFN, BR
@@ -1398,6 +1471,14 @@ typedef enum {
   /// Default: 5
   /// Available: FFN, LFN, BR
   SL_WISUN_OPTION_TRAFFIC_MAX_EDFE_FRAGMENT_COUNT = 15,
+  /// Allow EDFE for non fragmented packet.
+  /// If enabled, all pending packet for a single destination will be
+  /// sent in a single EDFE transaction.
+  /// If disabled, only fragmented packets will use EDFE.
+  /// Type: uint8_t (boolean)
+  /// Default: 1
+  /// Available: FFN, LFN, BR
+  SL_WISUN_OPTION_TRAFFIC_ALLOW_EDFE_ALL_PACKETS = 68,
 
   /// Length of one backoff period in microseconds. If 0, the length will be
   /// calculated based on the PHY.
@@ -1689,7 +1770,7 @@ typedef enum {
   /// Default: 0
   /// Available: BR
   SL_WISUN_OPTION_BR_ENABLE_FFN10 = 64,
-  SL_WISUN_OPTION_MAX = 68,
+  SL_WISUN_OPTION_MAX = 69,
 } sl_wisun_option_id_t;
 
 /// Enumeration for event types
@@ -1705,6 +1786,8 @@ typedef enum {
   SL_WISUN_LOGGER_EVENT_TYPE_TX_FAILURE = 8,
   /// Event published when RF test receives a packet or completes a TX
   SL_WISUN_LOGGER_EVENT_TYPE_RF_TEST = 16,
+  /// Event published when a frame is dropped due to RX drop
+  SL_WISUN_LOGGER_EVENT_TYPE_RX_DROP = 32,
 } sl_wisun_logger_event_type_t;
 
 /// Enumeration for event log frame types
@@ -1780,16 +1863,68 @@ typedef struct {
 } SL_ATTRIBUTE_PACKED sl_wisun_logger_event_tx_failure_t;
 SL_PACK_END()
 
-/// Value for rssi when not applicable (e.g. TX or non-RX events)
-#define SL_WISUN_RF_TEST_RSSI_NOT_AVAILABLE  (-128)
+/// Reason a received frame was dropped
+typedef enum {
+  /// Frame control field failed validation.
+  SL_WISUN_LOGGER_RX_DROP_REASON_INVALID_FCF = 0,
+  /// Header, security header, or MIC length is invalid.
+  SL_WISUN_LOGGER_RX_DROP_REASON_INVALID_LENGTH = 1,
+  /// Source address is on the MAC block list
+  SL_WISUN_LOGGER_RX_DROP_REASON_MAC_FILTER = 2,
+  /// Acknowledgement did not match the outstanding transmission or could not be confirmed.
+  SL_WISUN_LOGGER_RX_DROP_REASON_INVALID_ACK = 3,
+  /// Header information elements could not be parsed.
+  SL_WISUN_LOGGER_RX_DROP_REASON_INVALID_HEADER_IE = 4,
+  /// Broadcast frame requested an acknowledgement
+  SL_WISUN_LOGGER_RX_DROP_REASON_ACK_REQUEST_BROADCAST = 5,
+  /// EDFE exchange could not continue.
+  SL_WISUN_LOGGER_RX_DROP_REASON_EDFE_BUILD_RESPONSE = 6,
+  /// Security processing failed.
+  SL_WISUN_LOGGER_RX_DROP_REASON_DECRYPT = 7,
+  /// Frame counter was rejected.
+  SL_WISUN_LOGGER_RX_DROP_REASON_FRAME_COUNTER = 8,
+  /// No decryption key for this source.
+  SL_WISUN_LOGGER_RX_DROP_REASON_NO_KEY = 9,
+  /// Frame security level is not supported.
+  SL_WISUN_LOGGER_RX_DROP_REASON_UNSUPPORTED_SECURITY = 10,
+  /// Frame uses IEEE 802.15.4-2003 security, which is not supported.
+  SL_WISUN_LOGGER_RX_DROP_REASON_UNSUPPORTED_LEGACY = 11,
+  /// Source address mode cannot be used to decrypt.
+  SL_WISUN_LOGGER_RX_DROP_REASON_INVALID_ADDRESS = 12,
+  /// Payload information elements could not be parsed.
+  SL_WISUN_LOGGER_RX_DROP_REASON_INVALID_PAYLOAD_IE = 13,
+  /// MAC command is not vendor-specific.
+  SL_WISUN_LOGGER_RX_DROP_REASON_UNSUPPORTED_COMMAND = 14,
+  /// Frame is addressed to another PAN or device.
+  SL_WISUN_LOGGER_RX_DROP_REASON_FILTERED = 15,
+  /// Frame could not be queued for processing.
+  SL_WISUN_LOGGER_RX_DROP_REASON_OUT_OF_MEMORY = 16,
+} sl_wisun_logger_rx_drop_reason_t;
 
-/// RF test RX event information (valid when SL_RAIL_EVENT_RX_PACKET_RECEIVED is set)
+/// RX drop information
 SL_PACK_START(1)
 typedef struct {
   /// RSSI in dBm; @ref SL_WISUN_RF_TEST_RSSI_NOT_AVAILABLE when not applicable
   int8_t rssi;
-  /// Reserved for future use
-  uint8_t reserved[3];
+  /// Why the frame was dropped (@ref sl_wisun_logger_rx_drop_reason_t)
+  uint8_t reason;
+  /// Copied payload length in bytes (see trailing payload on the indication)
+  uint16_t packet_length;
+} SL_ATTRIBUTE_PACKED sl_wisun_logger_event_rx_drop_t;
+SL_PACK_END()
+
+/// Value for rssi when not applicable (e.g. TX or non-RX events)
+#define SL_WISUN_RF_TEST_RSSI_NOT_AVAILABLE  (-128)
+
+/// RF test RX event information (valid when \c SL_RAIL_EVENT_RX_PACKET_RECEIVED is set)
+SL_PACK_START(1)
+typedef struct {
+  /// RSSI in dBm; @ref SL_WISUN_RF_TEST_RSSI_NOT_AVAILABLE when not applicable
+  int8_t rssi;
+  /// Link quality indicator (0-255)
+  uint8_t lqi;
+  /// Copied payload length in bytes (see trailing \c payload[] on the indication)
+  uint16_t packet_length;
 } SL_ATTRIBUTE_PACKED sl_wisun_logger_event_rf_test_rx_t;
 SL_PACK_END()
 
@@ -1800,7 +1935,7 @@ typedef struct {
   uint64_t events;
   /// Event-specific data
   union {
-    /// RX packet received information (when SL_RAIL_EVENT_RX_PACKET_RECEIVED is set in events)
+    /// RX packet received information (when \c SL_RAIL_EVENT_RX_PACKET_RECEIVED is set in events)
     sl_wisun_logger_event_rf_test_rx_t rx;
   } u;
 } SL_ATTRIBUTE_PACKED sl_wisun_logger_event_rf_test_t;
@@ -1823,6 +1958,8 @@ typedef struct {
     sl_wisun_logger_event_tx_failure_t tx_failure;
     /// RF test event information
     sl_wisun_logger_event_rf_test_t rf_test;
+    /// RX drop information
+    sl_wisun_logger_event_rx_drop_t rx_drop;
   } u;
 } SL_ATTRIBUTE_PACKED sl_wisun_logger_event_t;
 SL_PACK_END()

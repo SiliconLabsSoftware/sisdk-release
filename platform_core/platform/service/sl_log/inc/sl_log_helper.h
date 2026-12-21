@@ -42,13 +42,20 @@ extern "C" {
 #include "sl_log.h"
 #include "sl_log_common_config.h"
 #include "sl_common.h"
+#include "sl_assert.h"
 #ifdef SL_CATALOG_LOG_BACKEND_SYSTEMVIEW_PRESENT
 #include "SEGGER_SYSVIEW.h"
 #include "sl_log_systemview_helper.h"
 #endif
 #define SL_STRINGIFY(x) STRINGIZE(x)
 
-/** @addtogroup sl_log_helper SL Log Helper Functions
+/***************************************************************************//**
+ * @addtogroup sl_log
+ * @{
+ ******************************************************************************/
+
+/***************************************************************************//**
+ * @addtogroup sl_log_helper SL Log Helper Functions
  * @brief Helper macros and utilities for the Silicon Labs logging system
  *
  * This module provides the core helper macros that user can use to log messages and
@@ -56,7 +63,7 @@ extern "C" {
  * to ensure correct usage and efficient logging implementations.
  *
  * @{
- */
+ ******************************************************************************/
 
 /**
  * @defgroup sl_log_disabled_macros Disabled Logging Macros
@@ -110,6 +117,9 @@ extern "C" {
 /** @} (end addtogroup sl_log_memory_sections) */
 
 /** @} (end addtogroup sl_log_compiler_support) */
+
+/** @brief Cast logging argument to uint32_t safely */
+#define SL_LOG_U32_ARG(x) ((uint32_t)(uintptr_t)(x))
 
 
 
@@ -228,203 +238,203 @@ extern "C" {
 
 /** @brief Send debug log message with 1 argument */
 #define SL_PRINT_ARG1_DBG(EVENT, EVENT_TYPE, ARG1)                             \
-  sl_log_send_arg1(EVENT, SL_LOG_CONFIG_LEVEL_DEBUG << 1 | EVENT_TYPE, ARG1)
+  sl_log_send_arg1(EVENT, SL_LOG_CONFIG_LEVEL_DEBUG << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1))
 
 /** @brief Send error log message with 1 argument */
 #define SL_PRINT_ARG1_ERR(EVENT, EVENT_TYPE, ARG1)                             \
-  sl_log_send_arg1(EVENT, SL_LOG_CONFIG_LEVEL_ERROR << 1 | EVENT_TYPE, ARG1)
+  sl_log_send_arg1(EVENT, SL_LOG_CONFIG_LEVEL_ERROR << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1))
 
 /** @brief Send crash log message with 1 argument */
 #define SL_PRINT_ARG1_CRASH(EVENT, EVENT_TYPE, ARG1)                           \
-  sl_log_send_arg1(EVENT, SL_LOG_CONFIG_LEVEL_CRASH << 1 | EVENT_TYPE, ARG1)
+  sl_log_send_arg1(EVENT, SL_LOG_CONFIG_LEVEL_CRASH << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1))
 
 /** @brief Send warning log message with 1 argument */
 #define SL_PRINT_ARG1_WRN(EVENT, EVENT_TYPE, ARG1)                             \
-  sl_log_send_arg1(EVENT, SL_LOG_CONFIG_LEVEL_WARN << 1 | EVENT_TYPE, ARG1)
+  sl_log_send_arg1(EVENT, SL_LOG_CONFIG_LEVEL_WARN << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1))
 
 /** @brief Send info log message with 1 argument */
 #define SL_PRINT_ARG1_INFO(EVENT, EVENT_TYPE, ARG1)                            \
-  sl_log_send_arg1(EVENT, SL_LOG_CONFIG_LEVEL_INFO << 1 | EVENT_TYPE, ARG1)
+  sl_log_send_arg1(EVENT, SL_LOG_CONFIG_LEVEL_INFO << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1))
 
 /** @brief Send debug log message with 2 arguments */
 #define SL_PRINT_ARG2_DBG(EVENT, EVENT_TYPE, ARG1, ARG2)                       \
-  sl_log_send_arg2(EVENT, SL_LOG_CONFIG_LEVEL_DEBUG << 1 | EVENT_TYPE, ARG1,   \
-                   ARG2)
+  sl_log_send_arg2(EVENT, SL_LOG_CONFIG_LEVEL_DEBUG << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),   \
+                   SL_LOG_U32_ARG(ARG2))
 
 /** @brief Send error log message with 2 arguments */
 #define SL_PRINT_ARG2_ERR(EVENT, EVENT_TYPE, ARG1, ARG2)                       \
-  sl_log_send_arg2(EVENT, SL_LOG_CONFIG_LEVEL_ERROR << 1 | EVENT_TYPE, ARG1,   \
-                   ARG2)
+  sl_log_send_arg2(EVENT, SL_LOG_CONFIG_LEVEL_ERROR << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),   \
+                   SL_LOG_U32_ARG(ARG2))
 
 /** @brief Send crash log message with 2 arguments */
 #define SL_PRINT_ARG2_CRASH(EVENT, EVENT_TYPE, ARG1, ARG2)                      \
-  sl_log_send_arg2(EVENT, SL_LOG_CONFIG_LEVEL_CRASH << 1 | EVENT_TYPE, ARG1,   \
-                   ARG2)
+  sl_log_send_arg2(EVENT, SL_LOG_CONFIG_LEVEL_CRASH << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),   \
+                   SL_LOG_U32_ARG(ARG2))
 
 /** @brief Send warning log message with 2 arguments */
 #define SL_PRINT_ARG2_WRN(EVENT, EVENT_TYPE, ARG1, ARG2)                       \
-  sl_log_send_arg2(EVENT, SL_LOG_CONFIG_LEVEL_WARN << 1 | EVENT_TYPE, ARG1,    \
-                   ARG2)
+  sl_log_send_arg2(EVENT, SL_LOG_CONFIG_LEVEL_WARN << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),    \
+                   SL_LOG_U32_ARG(ARG2))
 
 /** @brief Send info log message with 2 arguments */
 #define SL_PRINT_ARG2_INFO(EVENT, EVENT_TYPE, ARG1, ARG2)                      \
-  sl_log_send_arg2(EVENT, SL_LOG_CONFIG_LEVEL_INFO << 1 | EVENT_TYPE, ARG1,    \
-                   ARG2)
+  sl_log_send_arg2(EVENT, SL_LOG_CONFIG_LEVEL_INFO << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),    \
+                   SL_LOG_U32_ARG(ARG2))
 
 /** @brief Send debug log message with 3 arguments */
 #define SL_PRINT_ARG3_DBG(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3)                 \
-  sl_log_send_arg3(EVENT, SL_LOG_CONFIG_LEVEL_DEBUG << 1 | EVENT_TYPE, ARG1,   \
-                   ARG2, ARG3)
+  sl_log_send_arg3(EVENT, SL_LOG_CONFIG_LEVEL_DEBUG << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),   \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3))
 
 /** @brief Send error log message with 3 arguments */
 #define SL_PRINT_ARG3_ERR(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3)                 \
-  sl_log_send_arg3(EVENT, SL_LOG_CONFIG_LEVEL_ERROR << 1 | EVENT_TYPE, ARG1,   \
-                   ARG2, ARG3)
+  sl_log_send_arg3(EVENT, SL_LOG_CONFIG_LEVEL_ERROR << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),   \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3))
 
 /** @brief Send crash log message with 3 arguments */
 #define SL_PRINT_ARG3_CRASH(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3)               \
-  sl_log_send_arg3(EVENT, SL_LOG_CONFIG_LEVEL_CRASH << 1 | EVENT_TYPE, ARG1,   \
-                   ARG2, ARG3)
+  sl_log_send_arg3(EVENT, SL_LOG_CONFIG_LEVEL_CRASH << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),   \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3))
 
 /** @brief Send warning log message with 3 arguments */
 #define SL_PRINT_ARG3_WRN(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3)                 \
-  sl_log_send_arg3(EVENT, SL_LOG_CONFIG_LEVEL_WARN << 1 | EVENT_TYPE, ARG1,    \
-                   ARG2, ARG3)
+  sl_log_send_arg3(EVENT, SL_LOG_CONFIG_LEVEL_WARN << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),    \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3))
 
 /** @brief Send info log message with 3 arguments */
 #define SL_PRINT_ARG3_INFO(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3)                \
-  sl_log_send_arg3(EVENT, SL_LOG_CONFIG_LEVEL_INFO << 1 | EVENT_TYPE, ARG1,    \
-                   ARG2, ARG3)
+  sl_log_send_arg3(EVENT, SL_LOG_CONFIG_LEVEL_INFO << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),    \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3))
 
 #if (SL_LOG_CONFIG_ARG >= 4)
 /** @brief Send debug log message with 4 arguments */
 #define SL_PRINT_ARG4_DBG(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4)          \
-  sl_log_send_arg4(EVENT, SL_LOG_CONFIG_LEVEL_DEBUG << 1 | EVENT_TYPE, ARG1,  \
-                   ARG2, ARG3, ARG4)
+  sl_log_send_arg4(EVENT, SL_LOG_CONFIG_LEVEL_DEBUG << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),  \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4))
 /** @brief Send error log message with 4 arguments */
 #define SL_PRINT_ARG4_ERR(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4)          \
-  sl_log_send_arg4(EVENT, SL_LOG_CONFIG_LEVEL_ERROR << 1 | EVENT_TYPE, ARG1,   \
-                   ARG2, ARG3, ARG4)
+  sl_log_send_arg4(EVENT, SL_LOG_CONFIG_LEVEL_ERROR << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),   \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4))
 /** @brief Send crash log message with 4 arguments */
 #define SL_PRINT_ARG4_CRASH(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4)         \
-  sl_log_send_arg4(EVENT, SL_LOG_CONFIG_LEVEL_CRASH << 1 | EVENT_TYPE, ARG1,   \
-                   ARG2, ARG3, ARG4)
+  sl_log_send_arg4(EVENT, SL_LOG_CONFIG_LEVEL_CRASH << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),   \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4))
 /** @brief Send warning log message with 4 arguments */
 #define SL_PRINT_ARG4_WRN(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4)          \
-  sl_log_send_arg4(EVENT, SL_LOG_CONFIG_LEVEL_WARN << 1 | EVENT_TYPE, ARG1,    \
-                   ARG2, ARG3, ARG4)
+  sl_log_send_arg4(EVENT, SL_LOG_CONFIG_LEVEL_WARN << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),    \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4))
 /** @brief Send info log message with 4 arguments */
 #define SL_PRINT_ARG4_INFO(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4)          \
-  sl_log_send_arg4(EVENT, SL_LOG_CONFIG_LEVEL_INFO << 1 | EVENT_TYPE, ARG1,   \
-                   ARG2, ARG3, ARG4)
+  sl_log_send_arg4(EVENT, SL_LOG_CONFIG_LEVEL_INFO << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),   \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4))
 #endif
 
 #if (SL_LOG_CONFIG_ARG >= 5)
 #define SL_PRINT_ARG5_DBG(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5)     \
-  sl_log_send_arg5(EVENT, SL_LOG_CONFIG_LEVEL_DEBUG << 1 | EVENT_TYPE, ARG1,   \
-                   ARG2, ARG3, ARG4, ARG5)
+  sl_log_send_arg5(EVENT, SL_LOG_CONFIG_LEVEL_DEBUG << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),   \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5))
 #define SL_PRINT_ARG5_ERR(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5)     \
-  sl_log_send_arg5(EVENT, SL_LOG_CONFIG_LEVEL_ERROR << 1 | EVENT_TYPE, ARG1,   \
-                   ARG2, ARG3, ARG4, ARG5)
+  sl_log_send_arg5(EVENT, SL_LOG_CONFIG_LEVEL_ERROR << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),   \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5))
 #define SL_PRINT_ARG5_CRASH(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5)   \
-  sl_log_send_arg5(EVENT, SL_LOG_CONFIG_LEVEL_CRASH << 1 | EVENT_TYPE, ARG1,   \
-                   ARG2, ARG3, ARG4, ARG5)
+  sl_log_send_arg5(EVENT, SL_LOG_CONFIG_LEVEL_CRASH << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),   \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5))
 #define SL_PRINT_ARG5_WRN(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5)     \
-  sl_log_send_arg5(EVENT, SL_LOG_CONFIG_LEVEL_WARN << 1 | EVENT_TYPE, ARG1,    \
-                   ARG2, ARG3, ARG4, ARG5)
+  sl_log_send_arg5(EVENT, SL_LOG_CONFIG_LEVEL_WARN << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),    \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5))
 #define SL_PRINT_ARG5_INFO(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5)    \
-  sl_log_send_arg5(EVENT, SL_LOG_CONFIG_LEVEL_INFO << 1 | EVENT_TYPE, ARG1,    \
-                   ARG2, ARG3, ARG4, ARG5)
+  sl_log_send_arg5(EVENT, SL_LOG_CONFIG_LEVEL_INFO << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),    \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5))
 #endif
 
 #if (SL_LOG_CONFIG_ARG >= 6)
 #define SL_PRINT_ARG6_DBG(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5, ARG6) \
-  sl_log_send_arg6(EVENT, SL_LOG_CONFIG_LEVEL_DEBUG << 1 | EVENT_TYPE, ARG1,   \
-                   ARG2, ARG3, ARG4, ARG5, ARG6)
+  sl_log_send_arg6(EVENT, SL_LOG_CONFIG_LEVEL_DEBUG << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),   \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5), SL_LOG_U32_ARG(ARG6))
 #define SL_PRINT_ARG6_ERR(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5, ARG6) \
-  sl_log_send_arg6(EVENT, SL_LOG_CONFIG_LEVEL_ERROR << 1 | EVENT_TYPE, ARG1,  \
-                   ARG2, ARG3, ARG4, ARG5, ARG6)
+  sl_log_send_arg6(EVENT, SL_LOG_CONFIG_LEVEL_ERROR << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),  \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5), SL_LOG_U32_ARG(ARG6))
 #define SL_PRINT_ARG6_CRASH(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5, ARG6) \
-  sl_log_send_arg6(EVENT, SL_LOG_CONFIG_LEVEL_CRASH << 1 | EVENT_TYPE, ARG1,  \
-                   ARG2, ARG3, ARG4, ARG5, ARG6)
+  sl_log_send_arg6(EVENT, SL_LOG_CONFIG_LEVEL_CRASH << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),  \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5), SL_LOG_U32_ARG(ARG6))
 #define SL_PRINT_ARG6_WRN(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5, ARG6) \
-  sl_log_send_arg6(EVENT, SL_LOG_CONFIG_LEVEL_WARN << 1 | EVENT_TYPE, ARG1,    \
-                   ARG2, ARG3, ARG4, ARG5, ARG6)
+  sl_log_send_arg6(EVENT, SL_LOG_CONFIG_LEVEL_WARN << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),    \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5), SL_LOG_U32_ARG(ARG6))
 #define SL_PRINT_ARG6_INFO(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5, ARG6) \
-  sl_log_send_arg6(EVENT, SL_LOG_CONFIG_LEVEL_INFO << 1 | EVENT_TYPE, ARG1,    \
-                   ARG2, ARG3, ARG4, ARG5, ARG6)
+  sl_log_send_arg6(EVENT, SL_LOG_CONFIG_LEVEL_INFO << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),    \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5), SL_LOG_U32_ARG(ARG6))
 #endif
 
 #if (SL_LOG_CONFIG_ARG >= 7)
 #define SL_PRINT_ARG7_DBG(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5, ARG6, ARG7) \
-  sl_log_send_arg7(EVENT, SL_LOG_CONFIG_LEVEL_DEBUG << 1 | EVENT_TYPE, ARG1,  \
-                   ARG2, ARG3, ARG4, ARG5, ARG6, ARG7)
+  sl_log_send_arg7(EVENT, SL_LOG_CONFIG_LEVEL_DEBUG << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),  \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5), SL_LOG_U32_ARG(ARG6), SL_LOG_U32_ARG(ARG7))
 #define SL_PRINT_ARG7_ERR(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5, ARG6, ARG7) \
-  sl_log_send_arg7(EVENT, SL_LOG_CONFIG_LEVEL_ERROR << 1 | EVENT_TYPE, ARG1,  \
-                   ARG2, ARG3, ARG4, ARG5, ARG6, ARG7)
+  sl_log_send_arg7(EVENT, SL_LOG_CONFIG_LEVEL_ERROR << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),  \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5), SL_LOG_U32_ARG(ARG6), SL_LOG_U32_ARG(ARG7))
 #define SL_PRINT_ARG7_CRASH(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5, ARG6, ARG7) \
-  sl_log_send_arg7(EVENT, SL_LOG_CONFIG_LEVEL_CRASH << 1 | EVENT_TYPE, ARG1,  \
-                   ARG2, ARG3, ARG4, ARG5, ARG6, ARG7)
+  sl_log_send_arg7(EVENT, SL_LOG_CONFIG_LEVEL_CRASH << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),  \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5), SL_LOG_U32_ARG(ARG6), SL_LOG_U32_ARG(ARG7))
 #define SL_PRINT_ARG7_WRN(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5, ARG6, ARG7) \
-  sl_log_send_arg7(EVENT, SL_LOG_CONFIG_LEVEL_WARN << 1 | EVENT_TYPE, ARG1,    \
-                   ARG2, ARG3, ARG4, ARG5, ARG6, ARG7)
+  sl_log_send_arg7(EVENT, SL_LOG_CONFIG_LEVEL_WARN << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),    \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5), SL_LOG_U32_ARG(ARG6), SL_LOG_U32_ARG(ARG7))
 #define SL_PRINT_ARG7_INFO(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5, ARG6, ARG7) \
-  sl_log_send_arg7(EVENT, SL_LOG_CONFIG_LEVEL_INFO << 1 | EVENT_TYPE, ARG1,   \
-                   ARG2, ARG3, ARG4, ARG5, ARG6, ARG7)
+  sl_log_send_arg7(EVENT, SL_LOG_CONFIG_LEVEL_INFO << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),   \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5), SL_LOG_U32_ARG(ARG6), SL_LOG_U32_ARG(ARG7))
 #endif
 
 #if (SL_LOG_CONFIG_ARG >= 8)
 #define SL_PRINT_ARG8_DBG(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8) \
-  sl_log_send_arg8(EVENT, SL_LOG_CONFIG_LEVEL_DEBUG << 1 | EVENT_TYPE, ARG1,  \
-                   ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8)
+  sl_log_send_arg8(EVENT, SL_LOG_CONFIG_LEVEL_DEBUG << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),  \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5), SL_LOG_U32_ARG(ARG6), SL_LOG_U32_ARG(ARG7), SL_LOG_U32_ARG(ARG8))
 #define SL_PRINT_ARG8_ERR(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8) \
-  sl_log_send_arg8(EVENT, SL_LOG_CONFIG_LEVEL_ERROR << 1 | EVENT_TYPE, ARG1,  \
-                   ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8)
+  sl_log_send_arg8(EVENT, SL_LOG_CONFIG_LEVEL_ERROR << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),  \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5), SL_LOG_U32_ARG(ARG6), SL_LOG_U32_ARG(ARG7), SL_LOG_U32_ARG(ARG8))
 #define SL_PRINT_ARG8_CRASH(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8) \
-  sl_log_send_arg8(EVENT, SL_LOG_CONFIG_LEVEL_CRASH << 1 | EVENT_TYPE, ARG1,  \
-                   ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8)
+  sl_log_send_arg8(EVENT, SL_LOG_CONFIG_LEVEL_CRASH << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),  \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5), SL_LOG_U32_ARG(ARG6), SL_LOG_U32_ARG(ARG7), SL_LOG_U32_ARG(ARG8))
 #define SL_PRINT_ARG8_WRN(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8) \
-  sl_log_send_arg8(EVENT, SL_LOG_CONFIG_LEVEL_WARN << 1 | EVENT_TYPE, ARG1,    \
-                   ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8)
+  sl_log_send_arg8(EVENT, SL_LOG_CONFIG_LEVEL_WARN << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),    \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5), SL_LOG_U32_ARG(ARG6), SL_LOG_U32_ARG(ARG7), SL_LOG_U32_ARG(ARG8))
 #define SL_PRINT_ARG8_INFO(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8) \
-  sl_log_send_arg8(EVENT, SL_LOG_CONFIG_LEVEL_INFO << 1 | EVENT_TYPE, ARG1,   \
-                   ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8)
+  sl_log_send_arg8(EVENT, SL_LOG_CONFIG_LEVEL_INFO << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),   \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5), SL_LOG_U32_ARG(ARG6), SL_LOG_U32_ARG(ARG7), SL_LOG_U32_ARG(ARG8))
 #endif
 
 #if (SL_LOG_CONFIG_ARG >= 9)
 #define SL_PRINT_ARG9_DBG(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8, ARG9) \
-  sl_log_send_arg9(EVENT, SL_LOG_CONFIG_LEVEL_DEBUG << 1 | EVENT_TYPE, ARG1,  \
-                   ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8, ARG9)
+  sl_log_send_arg9(EVENT, SL_LOG_CONFIG_LEVEL_DEBUG << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),  \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5), SL_LOG_U32_ARG(ARG6), SL_LOG_U32_ARG(ARG7), SL_LOG_U32_ARG(ARG8), SL_LOG_U32_ARG(ARG9))
 #define SL_PRINT_ARG9_ERR(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8, ARG9) \
-  sl_log_send_arg9(EVENT, SL_LOG_CONFIG_LEVEL_ERROR << 1 | EVENT_TYPE, ARG1,  \
-                   ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8, ARG9)
+  sl_log_send_arg9(EVENT, SL_LOG_CONFIG_LEVEL_ERROR << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),  \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5), SL_LOG_U32_ARG(ARG6), SL_LOG_U32_ARG(ARG7), SL_LOG_U32_ARG(ARG8), SL_LOG_U32_ARG(ARG9))
 #define SL_PRINT_ARG9_CRASH(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8, ARG9) \
-  sl_log_send_arg9(EVENT, SL_LOG_CONFIG_LEVEL_CRASH << 1 | EVENT_TYPE, ARG1,  \
-                   ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8, ARG9)
+  sl_log_send_arg9(EVENT, SL_LOG_CONFIG_LEVEL_CRASH << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),  \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5), SL_LOG_U32_ARG(ARG6), SL_LOG_U32_ARG(ARG7), SL_LOG_U32_ARG(ARG8), SL_LOG_U32_ARG(ARG9))
 #define SL_PRINT_ARG9_WRN(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8, ARG9) \
-  sl_log_send_arg9(EVENT, SL_LOG_CONFIG_LEVEL_WARN << 1 | EVENT_TYPE, ARG1,    \
-                   ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8, ARG9)
+  sl_log_send_arg9(EVENT, SL_LOG_CONFIG_LEVEL_WARN << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),    \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5), SL_LOG_U32_ARG(ARG6), SL_LOG_U32_ARG(ARG7), SL_LOG_U32_ARG(ARG8), SL_LOG_U32_ARG(ARG9))
 #define SL_PRINT_ARG9_INFO(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8, ARG9) \
-  sl_log_send_arg9(EVENT, SL_LOG_CONFIG_LEVEL_INFO << 1 | EVENT_TYPE, ARG1,   \
-                   ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8, ARG9)
+  sl_log_send_arg9(EVENT, SL_LOG_CONFIG_LEVEL_INFO << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),   \
+                   SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5), SL_LOG_U32_ARG(ARG6), SL_LOG_U32_ARG(ARG7), SL_LOG_U32_ARG(ARG8), SL_LOG_U32_ARG(ARG9))
 #endif
 
 #if (SL_LOG_CONFIG_ARG >= 10)
 #define SL_PRINT_ARG10_DBG(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8, ARG9, ARG10) \
-  sl_log_send_arg10(EVENT, SL_LOG_CONFIG_LEVEL_DEBUG << 1 | EVENT_TYPE, ARG1,  \
-                    ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8, ARG9, ARG10)
+  sl_log_send_arg10(EVENT, SL_LOG_CONFIG_LEVEL_DEBUG << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),  \
+                    SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5), SL_LOG_U32_ARG(ARG6), SL_LOG_U32_ARG(ARG7), SL_LOG_U32_ARG(ARG8), SL_LOG_U32_ARG(ARG9), SL_LOG_U32_ARG(ARG10))
 #define SL_PRINT_ARG10_ERR(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8, ARG9, ARG10) \
-  sl_log_send_arg10(EVENT, SL_LOG_CONFIG_LEVEL_ERROR << 1 | EVENT_TYPE, ARG1,  \
-                    ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8, ARG9, ARG10)
+  sl_log_send_arg10(EVENT, SL_LOG_CONFIG_LEVEL_ERROR << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),  \
+                    SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5), SL_LOG_U32_ARG(ARG6), SL_LOG_U32_ARG(ARG7), SL_LOG_U32_ARG(ARG8), SL_LOG_U32_ARG(ARG9), SL_LOG_U32_ARG(ARG10))
 #define SL_PRINT_ARG10_CRASH(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8, ARG9, ARG10) \
-  sl_log_send_arg10(EVENT, SL_LOG_CONFIG_LEVEL_CRASH << 1 | EVENT_TYPE, ARG1,  \
-                    ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8, ARG9, ARG10)
+  sl_log_send_arg10(EVENT, SL_LOG_CONFIG_LEVEL_CRASH << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),  \
+                    SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5), SL_LOG_U32_ARG(ARG6), SL_LOG_U32_ARG(ARG7), SL_LOG_U32_ARG(ARG8), SL_LOG_U32_ARG(ARG9), SL_LOG_U32_ARG(ARG10))
 #define SL_PRINT_ARG10_WRN(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8, ARG9, ARG10) \
-  sl_log_send_arg10(EVENT, SL_LOG_CONFIG_LEVEL_WARN << 1 | EVENT_TYPE, ARG1,    \
-                    ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8, ARG9, ARG10)
+  sl_log_send_arg10(EVENT, SL_LOG_CONFIG_LEVEL_WARN << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),    \
+                    SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5), SL_LOG_U32_ARG(ARG6), SL_LOG_U32_ARG(ARG7), SL_LOG_U32_ARG(ARG8), SL_LOG_U32_ARG(ARG9), SL_LOG_U32_ARG(ARG10))
 #define SL_PRINT_ARG10_INFO(EVENT, EVENT_TYPE, ARG1, ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8, ARG9, ARG10) \
-  sl_log_send_arg10(EVENT, SL_LOG_CONFIG_LEVEL_INFO << 1 | EVENT_TYPE, ARG1,   \
-                    ARG2, ARG3, ARG4, ARG5, ARG6, ARG7, ARG8, ARG9, ARG10)
+  sl_log_send_arg10(EVENT, SL_LOG_CONFIG_LEVEL_INFO << 1 | EVENT_TYPE, SL_LOG_U32_ARG(ARG1),   \
+                    SL_LOG_U32_ARG(ARG2), SL_LOG_U32_ARG(ARG3), SL_LOG_U32_ARG(ARG4), SL_LOG_U32_ARG(ARG5), SL_LOG_U32_ARG(ARG6), SL_LOG_U32_ARG(ARG7), SL_LOG_U32_ARG(ARG8), SL_LOG_U32_ARG(ARG9), SL_LOG_U32_ARG(ARG10))
 #endif
 
 #endif /* !defined(SL_CATALOG_LOG_BACKEND_SYSTEMVIEW_PRESENT) */
@@ -484,6 +494,124 @@ extern "C" {
 /** @brief Count the number of variadic arguments (up to 10) */
 #define SLI_LOG_COUNT_ARGS(fmt, ...) SLI_LOG_COUNT_ARGS_IMPL(_, ##__VA_ARGS__, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0)
 
+/**
+ * @brief Compile-time strip for @c SL_PRINT_FMT_* (printf path)
+ *
+ * References @p fmt and every variadic argument via a separate
+ * @c (void)sizeof(...) so stripped call sites emit no code, locals used
+ * only as log arguments stay "used" under @c -Wunused-variable /
+ * @c -Wunused-but-set-variable, and a comma expression never trips
+ * @c -Wunused-value under @c -Wall -Wextra -Werror (WiSeConnect).
+ *
+ * Unlike @c sl_printf_common / @c sl_log_common_void, this must not enforce
+ * @ref SL_LOG_CONFIG_ARG: enabled @c SL_PRINT_FMT_* forwards to
+ * @ref SL_LOG_PRINT_TARGET_EX with no arity limit, so the stripped path
+ * must accept the same callsites (arity helpers match @ref SLI_LOG_COUNT_ARGS).
+ */
+#define sli_print_fmt_strip_0(fmt)                                             \
+  do {                                                                         \
+    (void)sizeof(fmt);                                                         \
+  } while (0)
+#define sli_print_fmt_strip_1(fmt, a1)                                         \
+  do {                                                                         \
+    (void)sizeof(fmt);                                                         \
+    (void)sizeof(a1);                                                          \
+  } while (0)
+#define sli_print_fmt_strip_2(fmt, a1, a2)                                     \
+  do {                                                                         \
+    (void)sizeof(fmt);                                                         \
+    (void)sizeof(a1);                                                          \
+    (void)sizeof(a2);                                                          \
+  } while (0)
+#define sli_print_fmt_strip_3(fmt, a1, a2, a3)                                 \
+  do {                                                                         \
+    (void)sizeof(fmt);                                                         \
+    (void)sizeof(a1);                                                          \
+    (void)sizeof(a2);                                                          \
+    (void)sizeof(a3);                                                          \
+  } while (0)
+#define sli_print_fmt_strip_4(fmt, a1, a2, a3, a4)                             \
+  do {                                                                         \
+    (void)sizeof(fmt);                                                         \
+    (void)sizeof(a1);                                                          \
+    (void)sizeof(a2);                                                          \
+    (void)sizeof(a3);                                                          \
+    (void)sizeof(a4);                                                          \
+  } while (0)
+#define sli_print_fmt_strip_5(fmt, a1, a2, a3, a4, a5)                         \
+  do {                                                                         \
+    (void)sizeof(fmt);                                                         \
+    (void)sizeof(a1);                                                          \
+    (void)sizeof(a2);                                                          \
+    (void)sizeof(a3);                                                          \
+    (void)sizeof(a4);                                                          \
+    (void)sizeof(a5);                                                          \
+  } while (0)
+#define sli_print_fmt_strip_6(fmt, a1, a2, a3, a4, a5, a6)                     \
+  do {                                                                         \
+    (void)sizeof(fmt);                                                         \
+    (void)sizeof(a1);                                                          \
+    (void)sizeof(a2);                                                          \
+    (void)sizeof(a3);                                                          \
+    (void)sizeof(a4);                                                          \
+    (void)sizeof(a5);                                                          \
+    (void)sizeof(a6);                                                          \
+  } while (0)
+#define sli_print_fmt_strip_7(fmt, a1, a2, a3, a4, a5, a6, a7)                 \
+  do {                                                                         \
+    (void)sizeof(fmt);                                                         \
+    (void)sizeof(a1);                                                          \
+    (void)sizeof(a2);                                                          \
+    (void)sizeof(a3);                                                          \
+    (void)sizeof(a4);                                                          \
+    (void)sizeof(a5);                                                          \
+    (void)sizeof(a6);                                                          \
+    (void)sizeof(a7);                                                          \
+  } while (0)
+#define sli_print_fmt_strip_8(fmt, a1, a2, a3, a4, a5, a6, a7, a8)             \
+  do {                                                                         \
+    (void)sizeof(fmt);                                                         \
+    (void)sizeof(a1);                                                          \
+    (void)sizeof(a2);                                                          \
+    (void)sizeof(a3);                                                          \
+    (void)sizeof(a4);                                                          \
+    (void)sizeof(a5);                                                          \
+    (void)sizeof(a6);                                                          \
+    (void)sizeof(a7);                                                          \
+    (void)sizeof(a8);                                                          \
+  } while (0)
+#define sli_print_fmt_strip_9(fmt, a1, a2, a3, a4, a5, a6, a7, a8, a9)         \
+  do {                                                                         \
+    (void)sizeof(fmt);                                                         \
+    (void)sizeof(a1);                                                          \
+    (void)sizeof(a2);                                                          \
+    (void)sizeof(a3);                                                          \
+    (void)sizeof(a4);                                                          \
+    (void)sizeof(a5);                                                          \
+    (void)sizeof(a6);                                                          \
+    (void)sizeof(a7);                                                          \
+    (void)sizeof(a8);                                                          \
+    (void)sizeof(a9);                                                          \
+  } while (0)
+#define sli_print_fmt_strip_10(fmt, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10)   \
+  do {                                                                         \
+    (void)sizeof(fmt);                                                         \
+    (void)sizeof(a1);                                                          \
+    (void)sizeof(a2);                                                          \
+    (void)sizeof(a3);                                                          \
+    (void)sizeof(a4);                                                          \
+    (void)sizeof(a5);                                                          \
+    (void)sizeof(a6);                                                          \
+    (void)sizeof(a7);                                                          \
+    (void)sizeof(a8);                                                          \
+    (void)sizeof(a9);                                                          \
+    (void)sizeof(a10);                                                         \
+  } while (0)
+
+#define sli_print_fmt_strip(fmt, ...)                                          \
+  SL_CONCAT_PASTER_2(sli_print_fmt_strip_,                                     \
+                     SLI_LOG_COUNT_ARGS(fmt, ##__VA_ARGS__))(fmt, ##__VA_ARGS__)
+
 /** @brief Helper for choosing logging macro based on argument count */
 #define SLI_LOG_MACRO_CHOOSER2(count) SL_CONCAT_PASTER_2(SL_PRINT_ARG, count##_)
 
@@ -526,10 +654,22 @@ extern "C" {
  * @param ... Variable arguments (up to 10)
  */
 #define sl_printf_common(level, fmt, ...)                                      \
-  static const char SLI_LOG_UNIQUE_NAME(logstr_)[] SL_COMPACT_STRINGS_SECTION = fmt;               \
+  SL_ALIGN(1)                                                                  \
+  static const char SLI_LOG_UNIQUE_NAME(logstr_)[] SL_COMPACT_STRINGS_SECTION  \
+    SL_ATTRIBUTE_ALIGN(1) = fmt;                                               \
   _Static_assert(SLI_LOG_COUNT_ARGS(fmt, ##__VA_ARGS__) <= SL_LOG_CONFIG_ARG, "Too many arguments!");  \
   SL_CONCAT_PASTER_2(SLI_LOG_MACRO_CHOOSER1(SLI_LOG_COUNT_ARGS(fmt, ##__VA_ARGS__)), level)     \
   ((uintptr_t)SLI_LOG_UNIQUE_NAME(logstr_), 0, ##__VA_ARGS__)
+
+/**
+ * @brief Compile-time strip helper for @c SL_PRINT_FMT_* macros
+ *
+ * @param level Unused (kept for call-site symmetry with @c sl_printf_common)
+ * @param fmt Format string
+ * @param ... Variable arguments (no @ref SL_LOG_CONFIG_ARG ceiling)
+ */
+#define sl_printf_void(level, fmt, ...)                                        \
+  sli_print_fmt_strip(fmt, ##__VA_ARGS__)
 
 /**
  * @brief Common event-based logging macro
@@ -566,7 +706,9 @@ extern "C" {
  *
  * Assert Macros:
  * - SL_LOG_CRASH_ASSERT: Always active, triggers assert handler
- * - SL_LOG_DEBUG_ASSERT: Active only when SL_LOG_DEBUG_ASSERT_ENABLE is defined
+ * - SL_LOG_DEBUG_ASSERT: SL_LOG_CRASH_ASSERT when SL_LOG_DEBUG_ASSERT_ENABLE;
+ *   else EFM_ASSERT when DEBUG_EFM / DEBUG_EFM_USER (compat for toolchain_debug);
+ *   else compile-out
  * - assert: Core assert implementation with detailed logging
  * @{
  ******************************************************************************/
@@ -595,16 +737,22 @@ extern "C" {
 
 /***************************************************************************//**
 * @brief
-*    Debug assert - enabled only when SL_LOG_DEBUG_ASSERT_ENABLE is defined
+*    Debug assert - SL Log path, EFM fallback, or compile-out
 * @details
-*    In debug builds, maps to SL_LOG_CRASH_ASSERT for full error handling.
-*    In release builds, this macro is disabled (no-op) to save code space.
+*    When SL_LOG_DEBUG_ASSERT_ENABLE is non-zero, maps to SL_LOG_CRASH_ASSERT.
+*    When that setting is off but DEBUG_EFM or DEBUG_EFM_USER is defined
+*    (for example via toolchain_debug), falls back to EFM_ASSERT so projects
+*    that still enable asserts with DEBUG_EFM keep checking sites that were
+*    migrated from EFM_ASSERT to SL_LOG_DEBUG_ASSERT.
+*    Otherwise the assert is compiled out.
 ******************************************************************************/
 
 #if SL_LOG_DEBUG_ASSERT_ENABLE
-#define SL_LOG_DEBUG_ASSERT(condition) SL_LOG_CRASH_ASSERT(condition) // If SL_LOG_DEBUG is non-zero, enable debug asserts
+  #define SL_LOG_DEBUG_ASSERT(condition) SL_LOG_CRASH_ASSERT(condition)
+#elif defined(DEBUG_EFM) || defined(DEBUG_EFM_USER)
+  #define SL_LOG_DEBUG_ASSERT(condition) EFM_ASSERT(condition)
 #else
-#define SL_LOG_DEBUG_ASSERT(condition) ((void)0) // If SL_LOG_DEBUG is 0, compile out the assert (no-op)
+  #define SL_LOG_DEBUG_ASSERT(condition) ((void)0)
 #endif
 
 
@@ -827,8 +975,8 @@ extern "C" {
  *   - I/O Stream **formatted** backend (component
  *     @c log_backend_iostream_formatted): the format string is rendered on
  *     target with vsnprintf() and emitted to the recommended console
- *     iostream as `[TIMESTAMP] [CC] <text>` (each prefix optional, see
- *     sl_log_formatted_iostream_config.h). No trailing CR/LF is appended.
+ *     iostream as `[EEEEEEEE:TTTTTTTT] [CC] <text>` (each prefix optional,
+ *     see sl_log_formatted_iostream_config.h). No trailing CR/LF is appended.
  *   - All other backends (I/O Stream **compact**, @c log_none, or no
  *     backend installed): no strong implementation of
  *     @ref sl_log_vprint_target_ex is linked, so calls fall through to the
@@ -850,8 +998,9 @@ extern "C" {
  * Trade-off: higher CPU and bandwidth than SL_PRINT_STRING_*.
  *
  * Each macro is compile-time gated by SL_LOG_CONFIG_LEVEL_COMPILE_TIME
- * (severities above the build-time level collapse to a (void)sizeof() no-op),
- * consistent with SL_PRINT_STRING_* and SL_PRINT_EVENT_*.
+ * (severities above the build-time level collapse to @c sl_printf_void, which
+ * sizeof-references every argument with no code emitted), consistent with
+ * SL_PRINT_STRING_* / SL_PRINT_EVENT_* when those paths strip.
  * At runtime, @ref SL_LOG_PRINT_TARGET_EX is invoked only when the macro's
  * level passes @ref sl_log_get_loglevel() (same ordering rule as @c sl_log_send_*)
  * and when @c sli_log_init_stage2_done is true (set when @ref sl_log_init_stage2()
@@ -878,7 +1027,7 @@ extern "C" {
     }                                                                          \
   } while (0)
 #else
-#define SL_PRINT_FMT_INFO(fmt, ...)  do { sl_printf_common(INFO, fmt, ##__VA_ARGS__); } while (0)
+#define SL_PRINT_FMT_INFO(fmt, ...)  do { sl_printf_void(INFO, fmt, ##__VA_ARGS__); } while (0)
 #endif
 
 /** @brief Print debug-level message via the active backend's target-side printf. */
@@ -891,7 +1040,7 @@ extern "C" {
     }                                                                          \
   } while (0)
 #else
-#define SL_PRINT_FMT_DEBUG(fmt, ...) do { sl_printf_common(DBG, fmt, ##__VA_ARGS__); } while (0)
+#define SL_PRINT_FMT_DEBUG(fmt, ...) do { sl_printf_void(DBG, fmt, ##__VA_ARGS__); } while (0)
 #endif
 
 /** @brief Print warning-level message via the active backend's target-side printf. */
@@ -904,7 +1053,7 @@ extern "C" {
     }                                                                          \
   } while (0)
 #else
-#define SL_PRINT_FMT_WARN(fmt, ...)  do { sl_printf_common(WRN, fmt, ##__VA_ARGS__); } while (0)
+#define SL_PRINT_FMT_WARN(fmt, ...)  do { sl_printf_void(WRN, fmt, ##__VA_ARGS__); } while (0)
 #endif
 
 /** @brief Print error-level message via the active backend's target-side printf. */
@@ -917,7 +1066,7 @@ extern "C" {
     }                                                                          \
   } while (0)
 #else
-#define SL_PRINT_FMT_ERROR(fmt, ...) do { sl_printf_common(ERR, fmt, ##__VA_ARGS__); } while (0)
+#define SL_PRINT_FMT_ERROR(fmt, ...) do { sl_printf_void(ERR, fmt, ##__VA_ARGS__); } while (0)
 #endif
 
 /** @brief Print crash-level message via the active backend's target-side printf.
@@ -936,11 +1085,11 @@ extern "C" {
 
 #else /* compile-time level == NONE */
 
-#define SL_PRINT_FMT_INFO(fmt, ...)  do { (void)sizeof(fmt); } while (0)
-#define SL_PRINT_FMT_DEBUG(fmt, ...) do { (void)sizeof(fmt); } while (0)
-#define SL_PRINT_FMT_WARN(fmt, ...)  do { (void)sizeof(fmt); } while (0)
-#define SL_PRINT_FMT_ERROR(fmt, ...) do { (void)sizeof(fmt); } while (0)
-#define SL_PRINT_FMT_CRASH(fmt, ...) do { (void)sizeof(fmt); } while (0)
+#define SL_PRINT_FMT_INFO(fmt, ...)  do { sl_printf_void(INFO, fmt, ##__VA_ARGS__); } while (0)
+#define SL_PRINT_FMT_DEBUG(fmt, ...) do { sl_printf_void(DBG, fmt, ##__VA_ARGS__); } while (0)
+#define SL_PRINT_FMT_WARN(fmt, ...)  do { sl_printf_void(WRN, fmt, ##__VA_ARGS__); } while (0)
+#define SL_PRINT_FMT_ERROR(fmt, ...) do { sl_printf_void(ERR, fmt, ##__VA_ARGS__); } while (0)
+#define SL_PRINT_FMT_CRASH(fmt, ...) do { sl_printf_void(CRASH, fmt, ##__VA_ARGS__); } while (0)
 
 #endif
 
@@ -989,15 +1138,20 @@ extern "C" {
 #define SL_PRINT_EVENT_ERROR(event_id, ...)  do { sl_log_common_void(ERR, event_id, ##__VA_ARGS__); } while(0)
 #define SL_PRINT_EVENT_CRASH(event_id, ...)  do { sl_log_common_void(CRASH, event_id, ##__VA_ARGS__); } while(0)
 
-/* In LIBRARY_BUILD, SL_PRINT_FMT_* expand to no-ops but link the
- * to SL_LOG_PRINT_TARGET_EX implementation. */
-#define SL_PRINT_FMT_INFO(fmt, ...)  do { (void)sizeof(fmt); } while (0)
-#define SL_PRINT_FMT_DEBUG(fmt, ...) do { (void)sizeof(fmt); } while (0)
-#define SL_PRINT_FMT_WARN(fmt, ...)  do { (void)sizeof(fmt); } while (0)
-#define SL_PRINT_FMT_ERROR(fmt, ...) do { (void)sizeof(fmt); } while (0)
-#define SL_PRINT_FMT_CRASH(fmt, ...) do { (void)sizeof(fmt); } while (0)
+/* Outside the log-component path, SL_PRINT_FMT_* strip without the compact
+ * SL_LOG_CONFIG_ARG / VOID-arg limiter (printf path, same as above). */
+#define SL_PRINT_FMT_INFO(fmt, ...)  do { sli_print_fmt_strip(fmt, ##__VA_ARGS__); } while (0)
+#define SL_PRINT_FMT_DEBUG(fmt, ...) do { sli_print_fmt_strip(fmt, ##__VA_ARGS__); } while (0)
+#define SL_PRINT_FMT_WARN(fmt, ...)  do { sli_print_fmt_strip(fmt, ##__VA_ARGS__); } while (0)
+#define SL_PRINT_FMT_ERROR(fmt, ...) do { sli_print_fmt_strip(fmt, ##__VA_ARGS__); } while (0)
+#define SL_PRINT_FMT_CRASH(fmt, ...) do { sli_print_fmt_strip(fmt, ##__VA_ARGS__); } while (0)
+
+/** @} (end addtogroup sl_log_common_macros) */
 
 #endif // LIBRARY_BUILD
+
+/** @} (end addtogroup sl_log_helper) */
+/** @} (end addtogroup sl_log) */
 
 #ifdef __cplusplus
 }

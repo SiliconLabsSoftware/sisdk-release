@@ -59,7 +59,47 @@ typedef enum _sli_engine_idx {
 } sli_engine_id_t;
 
 #define INVALID_ENGINE(engine) \
-  (((engine) != SLI_CRYPTO_LPWAES) && ((engine) != SLI_CRYPTO_HOSTSYMCRYPTO))
+        (((engine) != SLI_CRYPTO_LPWAES) && ((engine) != SLI_CRYPTO_HOSTSYMCRYPTO))
+
+#if defined(KSU_PRESENT)
+// Keep this check local and inline for the time-sensitive driver paths.
+static inline sl_status_t sli_crypto_s3_ksu_ensure_setupdone(void)
+{
+  sl_status_t status = sl_clock_manager_enable_bus_clock(SL_BUS_CLOCK_KSU);
+  if (status != SL_STATUS_OK) {
+    return status;
+  }
+
+  if ((KSU->INFO & KSU_INFO_SETUPDONE) == 0U) {
+    return SL_STATUS_INVALID_STATE;
+  }
+
+  return SL_STATUS_OK;
+}
+#endif
+
+static sl_status_t sli_crypto_load_sxkeyref(const sli_crypto_descriptor_t *key_descriptor,
+                                            struct sxkeyref              *key_ref)
+{
+  if (key_descriptor->location == SLI_CRYPTO_KEY_LOCATION_PLAINTEXT) {
+    *key_ref = sx_keyref_load_material(key_descriptor->key.plaintext_key.key_size,
+                                       (const char *)key_descriptor->key.plaintext_key.buffer.pointer);
+    return SL_STATUS_OK;
+  }
+  if (key_descriptor->location == SLI_CRYPTO_KEY_LOCATION_KSU) {
+#if defined(KSU_PRESENT)
+    sl_status_t status = sli_crypto_s3_ksu_ensure_setupdone();
+    if (status != SL_STATUS_OK) {
+      return status;
+    }
+    *key_ref = sx_keyref_load_by_id(key_descriptor->key.key_slot);
+    return SL_STATUS_OK;
+#else
+    return SL_STATUS_INVALID_PARAMETER;
+#endif
+  }
+  return SL_STATUS_INVALID_PARAMETER;
+}
 
 sl_status_t sli_crypto_countermeasure_reseed(sli_crypto_engine_t engine, sli_crypto_seed_t *seed)
 {
@@ -94,7 +134,7 @@ sl_status_t sli_crypto_countermeasure_reseed(sli_crypto_engine_t engine, sli_cry
 
 sl_status_t sli_crypto_init(void)
 {
-  sl_se_command_context_t cmd_ctx = { 0 };
+  sl_se_command_context_t cmd_ctx;
   sl_status_t rc;
 
   sli_crypto_seed_t seeds[SLI_CRYPTO_ENGINE_COUNT] = { 0 };
@@ -178,15 +218,10 @@ sl_status_t sli_crypto_gcm(sli_crypto_descriptor_t  *key_descriptor,
   struct sxaead aead;
   struct sxkeyref key_ref;
 
-  if (key_descriptor->location == SLI_CRYPTO_KEY_LOCATION_PLAINTEXT) {
-    key_ref = sx_keyref_load_material(key_descriptor->key.plaintext_key.key_size,
-                                      (const char *)key_descriptor->key.plaintext_key.buffer.pointer);
-  } else if (key_descriptor->location == SLI_CRYPTO_KEY_LOCATION_KSU) {
-    key_ref = sx_keyref_load_by_id(key_descriptor->key.key_slot);
-  } else {
-    return SL_STATUS_INVALID_PARAMETER;
+  sl_status_t status = sli_crypto_load_sxkeyref(key_descriptor, &key_ref);
+  if (status != SL_STATUS_OK) {
+    return status;
   }
-  sl_status_t status;
   int sx_status;
   status = sli_sxsymcrypt_lock_cryptomaster_selection(key_descriptor->engine, key_descriptor->yield);
   if (status != SL_STATUS_OK) {
@@ -320,16 +355,11 @@ sl_status_t sli_crypto_ccm(sli_crypto_descriptor_t  *key_descriptor,
   bool is_isr = false;
   sli_cryptomaster_state_t lpwaes_state;
 
-  if (key_descriptor->location == SLI_CRYPTO_KEY_LOCATION_PLAINTEXT) {
-    key_ref = sx_keyref_load_material(key_descriptor->key.plaintext_key.key_size,
-                                      (const char *)key_descriptor->key.plaintext_key.buffer.pointer);
-  } else if (key_descriptor->location == SLI_CRYPTO_KEY_LOCATION_KSU) {
-    key_ref = sx_keyref_load_by_id(key_descriptor->key.key_slot);
-  } else {
-    return SL_STATUS_INVALID_PARAMETER;
+  sl_status_t status = sli_crypto_load_sxkeyref(key_descriptor, &key_ref);
+  if (status != SL_STATUS_OK) {
+    return status;
   }
 
-  sl_status_t status;
   status = sli_sxsymcrypt_lock_cryptomaster_selection(key_descriptor->engine, key_descriptor->yield);
   if (status != SL_STATUS_OK) {
     if (status == SL_STATUS_ISR && key_descriptor->engine == SLI_CRYPTO_LPWAES) {
@@ -413,16 +443,11 @@ sl_status_t sli_crypto_ecb(sli_crypto_descriptor_t *key_descriptor,
   bool is_isr = false;
   sli_cryptomaster_state_t lpwaes_state;
 
-  if (key_descriptor->location == SLI_CRYPTO_KEY_LOCATION_PLAINTEXT) {
-    key_ref = sx_keyref_load_material(key_descriptor->key.plaintext_key.key_size,
-                                      (const char *)key_descriptor->key.plaintext_key.buffer.pointer);
-  } else if (key_descriptor->location == SLI_CRYPTO_KEY_LOCATION_KSU) {
-    key_ref = sx_keyref_load_by_id(key_descriptor->key.key_slot);
-  } else {
-    return SL_STATUS_INVALID_PARAMETER;
+  sl_status_t status = sli_crypto_load_sxkeyref(key_descriptor, &key_ref);
+  if (status != SL_STATUS_OK) {
+    return status;
   }
 
-  sl_status_t status;
   status = sli_sxsymcrypt_lock_cryptomaster_selection(key_descriptor->engine, key_descriptor->yield);
   if (status != SL_STATUS_OK) {
     if (status == SL_STATUS_ISR && key_descriptor->engine == SLI_CRYPTO_LPWAES) {
@@ -479,16 +504,11 @@ sl_status_t sli_crypto_cmac(sli_crypto_descriptor_t    *key_descriptor,
   bool is_isr = false;
   sli_cryptomaster_state_t lpwaes_state;
 
-  if (key_descriptor->location == SLI_CRYPTO_KEY_LOCATION_PLAINTEXT) {
-    key_ref = sx_keyref_load_material(key_descriptor->key.plaintext_key.key_size,
-                                      (const char *)key_descriptor->key.plaintext_key.buffer.pointer);
-  } else if (key_descriptor->location == SLI_CRYPTO_KEY_LOCATION_KSU) {
-    key_ref = sx_keyref_load_by_id(key_descriptor->key.key_slot);
-  } else {
-    return SL_STATUS_INVALID_PARAMETER;
+  sl_status_t status = sli_crypto_load_sxkeyref(key_descriptor, &key_ref);
+  if (status != SL_STATUS_OK) {
+    return status;
   }
 
-  sl_status_t status;
   status = sli_sxsymcrypt_lock_cryptomaster_selection(key_descriptor->engine, key_descriptor->yield);
   if (status != SL_STATUS_OK) {
     if (status == SL_STATUS_ISR && key_descriptor->engine == SLI_CRYPTO_LPWAES) {
@@ -543,16 +563,11 @@ sl_status_t sli_crypto_ctr(sli_crypto_descriptor_t *key_descriptor,
   bool is_isr = false;
   sli_cryptomaster_state_t lpwaes_state;
 
-  if (key_descriptor->location == SLI_CRYPTO_KEY_LOCATION_PLAINTEXT) {
-    key_ref = sx_keyref_load_material(key_descriptor->key.plaintext_key.key_size,
-                                      (const char *)key_descriptor->key.plaintext_key.buffer.pointer);
-  } else if (key_descriptor->location == SLI_CRYPTO_KEY_LOCATION_KSU) {
-    key_ref = sx_keyref_load_by_id(key_descriptor->key.key_slot);
-  } else {
-    return SL_STATUS_INVALID_PARAMETER;
+  sl_status_t status = sli_crypto_load_sxkeyref(key_descriptor, &key_ref);
+  if (status != SL_STATUS_OK) {
+    return status;
   }
 
-  sl_status_t status;
   status = sli_sxsymcrypt_lock_cryptomaster_selection(key_descriptor->engine, key_descriptor->yield);
   if (status != SL_STATUS_OK) {
     if (status == SL_STATUS_ISR && key_descriptor->engine == SLI_CRYPTO_LPWAES) {
@@ -596,14 +611,16 @@ sl_status_t sli_crypto_ctr(sli_crypto_descriptor_t *key_descriptor,
 }
 
 /***************************************************************************//**
- * @brief          CCM buffer authenticated decryption optimized for BLE
+ * @brief          CCM buffer authenticated decryption optimized for BLE with
+ *                 a configurable MIC length
  ******************************************************************************/
-sl_status_t sli_crypto_ccm_auth_decrypt_ble(sli_crypto_descriptor_t     *key_descriptor,
-                                            unsigned char               *data,
-                                            size_t                      length,
-                                            const unsigned char         *iv,
-                                            unsigned char               header,
-                                            unsigned char               *tag)
+sl_status_t sli_crypto_ccm_auth_decrypt_ble_with_tag_len(sli_crypto_descriptor_t *key_descriptor,
+                                                         unsigned char           *data,
+                                                         size_t                  length,
+                                                         const unsigned char     *iv,
+                                                         unsigned char            header,
+                                                         unsigned char           *tag,
+                                                         size_t                  tag_len)
 {
   EFM_ASSERT(key_descriptor != NULL);
   EFM_ASSERT(data != NULL);
@@ -623,18 +640,36 @@ sl_status_t sli_crypto_ccm_auth_decrypt_ble(sli_crypto_descriptor_t     *key_des
                         &header,
                         1,
                         tag,
-                        4);
+                        tag_len);
+}
+
+sl_status_t sli_crypto_ccm_auth_decrypt_ble(sli_crypto_descriptor_t     *key_descriptor,
+                                            unsigned char               *data,
+                                            size_t                      length,
+                                            const unsigned char         *iv,
+                                            unsigned char               header,
+                                            unsigned char               *tag)
+{
+  return sli_crypto_ccm_auth_decrypt_ble_with_tag_len(key_descriptor,
+                                                      data,
+                                                      length,
+                                                      iv,
+                                                      header,
+                                                      tag,
+                                                      4);
 }
 
 /***************************************************************************//**
- * @brief          CCM buffer encryption optimized for BLE
+ * @brief          CCM buffer encryption optimized for BLE with a configurable
+ *                 MIC length
  ******************************************************************************/
-sl_status_t sli_crypto_ccm_encrypt_and_tag_ble(sli_crypto_descriptor_t     *key_descriptor,
-                                               unsigned char               *data,
-                                               size_t                      length,
-                                               const unsigned char         *iv,
-                                               unsigned char               header,
-                                               unsigned char               *tag)
+sl_status_t sli_crypto_ccm_encrypt_and_tag_ble_with_tag_len(sli_crypto_descriptor_t *key_descriptor,
+                                                            unsigned char           *data,
+                                                            size_t                  length,
+                                                            const unsigned char     *iv,
+                                                            unsigned char            header,
+                                                            unsigned char           *tag,
+                                                            size_t                  tag_len)
 {
   EFM_ASSERT(key_descriptor != NULL);
   EFM_ASSERT(data != NULL);
@@ -654,7 +689,23 @@ sl_status_t sli_crypto_ccm_encrypt_and_tag_ble(sli_crypto_descriptor_t     *key_
                         &header,
                         1,
                         tag,
-                        4);
+                        tag_len);
+}
+
+sl_status_t sli_crypto_ccm_encrypt_and_tag_ble(sli_crypto_descriptor_t     *key_descriptor,
+                                               unsigned char               *data,
+                                               size_t                      length,
+                                               const unsigned char         *iv,
+                                               unsigned char               header,
+                                               unsigned char               *tag)
+{
+  return sli_crypto_ccm_encrypt_and_tag_ble_with_tag_len(key_descriptor,
+                                                         data,
+                                                         length,
+                                                         iv,
+                                                         header,
+                                                         tag,
+                                                         4);
 }
 
 /***************************************************************************//**
@@ -707,8 +758,8 @@ sl_status_t sli_crypto_process_rpa(sli_crypto_descriptor_t     *key_descriptor,
   EFM_ASSERT(key_descriptor != NULL);
   EFM_ASSERT(irk_index != NULL);
 
-  CMU->CLKEN0_SET = CMU_CLKEN0_LPWAES;
-  CMU->CLKEN1_SET = CMU_CLKEN1_RPA;
+  sl_clock_manager_enable_bus_clock(SL_BUS_CLOCK_LPWAES);
+  sl_clock_manager_enable_bus_clock(SL_BUS_CLOCK_RPA);
   RPA->SWRST_SET = RPA_SWRST_SWRST;
   while ((RPA->SWRST & _RPA_SWRST_RESETTING_MASK) == RPA_SWRST_RESETTING) ;
   RPA->EN_SET = RPA_EN_EN;
@@ -718,6 +769,15 @@ sl_status_t sli_crypto_process_rpa(sli_crypto_descriptor_t     *key_descriptor,
   RPA->IRKMASK = keymask & _RPA_IRKMASK_IRKMASK_MASK;
 
   if (key_descriptor->location == SLI_CRYPTO_KEY_LOCATION_KSU) {
+#if defined(KSU_PRESENT)
+    sl_status_t ksu_status = sli_crypto_s3_ksu_ensure_setupdone();
+    if (ksu_status != SL_STATUS_OK) {
+      RPA->EN_CLR = RPA_EN_EN;
+      sl_clock_manager_disable_bus_clock(SL_BUS_CLOCK_RPA);
+      sl_clock_manager_disable_bus_clock(SL_BUS_CLOCK_LPWAES);
+      return ksu_status;
+    }
+#endif
     RPA->CTRL_CLR = RPA_CTRL_IRKDMEMSEL;
     RPA->IRKKEYSLOTID = key_descriptor->key.key_slot & _RPA_IRKKEYSLOTID_MASK;
   } else {
@@ -736,10 +796,14 @@ sl_status_t sli_crypto_process_rpa(sli_crypto_descriptor_t     *key_descriptor,
   while (RPA->IF == _RPA_IF_RESETVALUE) ;
 
   // Validate the result
+#if defined(_RPA_IF_RPADONEIF_MASK)
   if ((RPA->IF & _RPA_IF_RPADONEIF_MASK) != RPA_IF_RPADONEIF) {
+#else
+  if ((RPA->IF & _RPA_IF_RPADONE_MASK) != RPA_IF_RPADONE) {
+#endif
     RPA->EN_CLR = RPA_EN_EN;
-    CMU->CLKEN1_CLR = CMU_CLKEN1_RPA;
-    CMU->CLKEN0_CLR = CMU_CLKEN0_LPWAES;
+    sl_clock_manager_disable_bus_clock(SL_BUS_CLOCK_RPA);
+    sl_clock_manager_disable_bus_clock(SL_BUS_CLOCK_LPWAES);
     return SL_STATUS_INVALID_STATE;
   } else {
     // RPA computation has finished
@@ -748,16 +812,16 @@ sl_status_t sli_crypto_process_rpa(sli_crypto_descriptor_t     *key_descriptor,
       if (irk_index_temp == -1) {
         // IRKNOTFOUND is not set and we did not get a match
         RPA->EN_CLR = RPA_EN_EN;
-        CMU->CLKEN1_CLR = CMU_CLKEN1_RPA;
-        CMU->CLKEN0_CLR = CMU_CLKEN0_LPWAES;
+        sl_clock_manager_disable_bus_clock(SL_BUS_CLOCK_RPA);
+        sl_clock_manager_disable_bus_clock(SL_BUS_CLOCK_LPWAES);
         return SL_STATUS_FAIL;
       }
     }
     *irk_index = irk_index_temp;
   }
   RPA->EN_CLR = RPA_EN_EN;
-  CMU->CLKEN1_CLR = CMU_CLKEN1_RPA;
-  CMU->CLKEN0_CLR = CMU_CLKEN0_LPWAES;
+  sl_clock_manager_disable_bus_clock(SL_BUS_CLOCK_RPA);
+  sl_clock_manager_disable_bus_clock(SL_BUS_CLOCK_LPWAES);
 
   return SL_STATUS_OK;
 }

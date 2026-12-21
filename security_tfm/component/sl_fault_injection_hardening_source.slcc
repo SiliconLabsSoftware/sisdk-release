@@ -45,6 +45,6 @@ metadata:
       name: TrustedFirmware-M (TF-M)
       version: v1.5
       supplier: Trusted Firmware
-      url: https://review.trustedfirmware.org/TF-M/trusted-firmware-m.git
+      url: https://github.com/TrustedFirmware-M/trusted-firmware-m
       comment: Trusted Firmware for M profile Arm CPUs
 root_path: security_tfm

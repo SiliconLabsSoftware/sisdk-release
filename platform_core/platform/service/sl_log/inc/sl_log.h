@@ -41,13 +41,13 @@ extern "C" {
 #include "sl_compiler.h"
 #include <stdarg.h>
 #include <stdbool.h>
-/** @addtogroup sl_log Silicon Labs Debug Logger
+/** @addtogroup sl_log SL Log
  * @brief Comprehensive logging system with multiple backends and efficient
  * event handling
  *
- * The Silicon Labs Debug Logger provides a flexible, efficient logging system
- * that supports multiple backends including proprietary interfaces and SEGGER
- * SystemView. It offers both printf-style and event-based logging with
+ * The Silicon Labs Debug Logger (SL Log) provides a flexible, efficient logging
+ * system that supports multiple backends including proprietary interfaces and
+ * SEGGER SystemView. It offers both printf-style and event-based logging with
  * compile-time and runtime filtering capabilities.
  *
  * Key features:
@@ -126,7 +126,7 @@ typedef enum {
   /** @brief Crash level - critical system failures */
   SL_LOG_ENUM_CONFIG_CRASH = SL_LOG_CONFIG_LEVEL_CRASH,
   /** @brief No logging - all log messages are disabled */
-  SL_LOG_ENUM_CONFIG_NONE = SL_LOG_CONFIG_LEVEL_NONE,  
+  SL_LOG_ENUM_CONFIG_NONE = SL_LOG_CONFIG_LEVEL_NONE,
   /** @brief Invalid level - used for validation purposes */
   SL_LOG_ENUM_CONFIG_INVALID,
 } sl_log_level_t;
@@ -189,12 +189,22 @@ typedef struct {
  * timing information, event identification, arguments, and metadata. Events
  * are stored in a ring buffer and transmitted to the selected backend.
  *
- * @note The total size of this structure affects memory usage and should be
- *       kept as compact as possible for embedded systems.
+ * Field order (packed): `timestamp`, `event_id`, `args[SL_LOG_CONFIG_ARG]`,
+ * `arg_count`, `core_id`, `flags`, `version`. Size grows by 4 bytes per extra
+ * configured argument slot (`CONFIG_MAX_ARGS` / `SL_LOG_CONFIG_ARG`).
+ *
+ * @note Keep this layout stable for compact decoders and ELF `.log_fmt` tooling.
  */
 typedef __PACKED_STRUCT {
-  /** @brief Timestamp when the event was logged (in system timer units) */
+  /** @brief Low 32 bits of the event time: the raw timestamp-counter value
+   * (in system timer units). Wraps every 2^32 counter ticks. */
   uint32_t timestamp;
+  /** @brief High part of the event time: number of times @ref timestamp has
+   * wrapped. Combined with @ref timestamp this forms a 64-bit monotonic time
+   * (epoch << 32 | timestamp). On Series 3 with RAIL present the epoch comes
+   * from the PROTIMER hardware counter; on Series 2, and on Series 3 without
+   * RAIL, it is maintained as a software overflow counter. */
+  uint32_t epoch;
   /** @brief Unique event identifier (pointer to format string or numeric ID) */
   uint32_t event_id;
   /** @brief Array of arguments associated with the event (up to
@@ -303,7 +313,7 @@ sl_log_level_t sl_log_get_loglevel(void);
  *         - SL_STATUS_INVALID_PARAMETER: Invalid parameters provided.
  *         - any other error codes as defined by the underlying implementation.
  */
-sl_status_t sl_log_sync_timestamp(uint8_t core_id, void *args);
+sl_status_t sl_log_sync_timestamp(uint8_t core_id, const void *args);
 
 /**
  * @brief Send a log event with no arguments
@@ -583,7 +593,7 @@ sl_log_config_t sl_log_get_config(void);
  * @note This function should only be called with a valid ring_buffer pointer.
  */
 static inline uint8_t
-sl_log_is_ring_buffer_empty(sl_log_ring_buffer_t *ring_buffer) {
+sl_log_is_ring_buffer_empty(const sl_log_ring_buffer_t *ring_buffer) {
   return (ring_buffer->event_count == 0);
 }
 
@@ -599,8 +609,8 @@ sl_log_is_ring_buffer_empty(sl_log_ring_buffer_t *ring_buffer) {
  * @note This function should only be called with a valid ring_buffer pointer.
  */
 static inline uint8_t
-sl_log_is_ring_buffer_full(sl_log_ring_buffer_t *ring_buffer) {
-  return ((ring_buffer->event_count == SL_LOG_NUMBER_OF_EVENTS));
+sl_log_is_ring_buffer_full(const sl_log_ring_buffer_t *ring_buffer) {
+  return (ring_buffer->event_count == SL_LOG_NUMBER_OF_EVENTS);
 }
 
 
@@ -647,7 +657,7 @@ void sli_log_assert_implementation(const char* string_value);
  * @note This function should be called before entering any sleep mode
  *       to ensure log data integrity and proper system behavior.
  */
-sl_status_t sl_log_pre_sleep_process(void * args);
+sl_status_t sl_log_pre_sleep_process(const void *args);
 
 /**
  * @brief Initialize logger after wake-up
@@ -665,7 +675,7 @@ sl_status_t sl_log_pre_sleep_process(void * args);
  * @note This function should be called immediately after waking from
  *       sleep mode to restore full logging functionality.
  */
-sl_status_t sl_log_post_sleep_process(void * args);
+sl_status_t sl_log_post_sleep_process(const void *args);
 
 /**
  * @brief Initialize the selected logging backend
@@ -703,7 +713,7 @@ sl_status_t sl_log_backend_init(void);
  * @note This function may be called multiple times for large event counts
  *       to handle ring buffer wraparound conditions efficiently.
  */
-sl_status_t sl_log_backend_write(sl_log_event_t *buffer, uint32_t read_index,
+sl_status_t sl_log_backend_write(const sl_log_event_t *buffer, uint32_t read_index,
                                  uint32_t event_count);
 
 
@@ -749,6 +759,20 @@ sl_status_t sl_log_platform_core_deinit(void);
 uint32_t sl_log_get_timestamp_count(uint8_t core_id);
 
 /**
+ * @brief Get the epoch (timestamp overflow count) paired with the last
+ *        @ref sl_log_get_timestamp_count call.
+ *
+ * The epoch is the high part of the 64-bit event time: the number of times the
+ * 32-bit timestamp counter has wrapped. It must be read immediately after
+ * @ref sl_log_get_timestamp_count for the same event so the two halves are
+ * consistent (the platform latches the epoch during the count read).
+ *
+ * @param[in] core_id Core identifier (0 = host core, >0 = captive cores)
+ * @return uint32_t Epoch value paired with the most recent timestamp read.
+ */
+uint32_t sl_log_get_timestamp_epoch(uint8_t core_id);
+
+/**
  * @brief Get timestamp timer frequency
  *
  * Returns the frequency in Hz of the timestamp timer used for the specified
@@ -781,7 +805,7 @@ uint32_t sl_log_get_timestamp_timer_frequency(uint8_t core_id);
  * @note The format and content of the args parameter depends on the
  *       specific core type and its configuration requirements.
  */
-sl_status_t sl_log_set_configurations(void *args, uint8_t core_id);
+sl_status_t sl_log_set_configurations(const void *args, uint8_t core_id);
 
 /**
  * @brief Get core-specific logger configurations
@@ -837,9 +861,9 @@ sl_log_ring_buffer_t *sl_log_get_ring_buffer_config(void);
 /* *INDENT-OFF* */
 /* THE REST OF THE FILE IS DOCUMENTATION ONLY! */
 /**************************************************************************//**
-* @addtogroup sl_log Silicon Labs Debug Logger
+* @addtogroup sl_log SL Log
 * @{
-* @details The Silicon Labs Debug Logger (sl_log) is the unified, platform-level
+* @details The Silicon Labs Debug Logger (SL Log) is the unified, platform-level
 * logging service. Its main purpose is to give application, driver, and stack
 * code a single, standardized logging API that replaces ad-hoc `printf` /
 * `DEBUGOUT` paths with predictable Flash/RAM cost, runtime-tunable verbosity,
@@ -875,8 +899,8 @@ sl_log_ring_buffer_t *sl_log_get_ring_buffer_config(void);
 * ## Selecting and configuring a backend
 *
 *   In Simplicity Studio (**Software Components** view), install **exactly one**
-*   backend. SL Log components ship with `quality: evaluation`, so they appear
-*   in the Software Components list when Evaluation quality is enabled.
+*   backend. SL Log components ship with `quality: production`, so they appear
+*   in the default Software Components list.
 *   The core (`log`), platform integration (`log_platform_specific`), and no-op
 *   (`log_none`) components are hidden and are pulled in automatically by the
 *   backend; never install them by hand. If the backend uses I/O Stream, also
@@ -915,7 +939,8 @@ sl_log_ring_buffer_t *sl_log_get_ring_buffer_config(void);
 *
 *   | Field | Type | Role |
 *   |-------|------|------|
-*   | `timestamp` | `uint32_t` | Raw counter ticks (wraps at 2^32) |
+*   | `timestamp` | `uint32_t` | Low 32 bits: raw counter ticks (wraps at 2^32) |
+*   | `epoch` | `uint32_t` | High 32 bits: wrap / epoch count |
 *   | `event_id` | `uint32_t` | Format-string pointer or numeric event ID |
 *   | `args[]` | `uint32_t[SL_LOG_CONFIG_ARG]` | Argument slots (UC `CONFIG_MAX_ARGS`) |
 *   | `arg_count` | `uint8_t` | Number of valid entries in `args` |
@@ -923,8 +948,8 @@ sl_log_ring_buffer_t *sl_log_get_ring_buffer_config(void);
 *   | `flags` | `uint8_t` | Bit 0: type (0 = format string, 1 = numeric); bits 1-7: log level |
 *   | `version` | `uint8_t` | Logger layout / component version |
 *
-*   Packed field order: `timestamp`, `event_id`, `args[]`, then the four
-*   trailing `uint8_t` fields. Raising `CONFIG_MAX_ARGS` enlarges every
+*   Packed field order: `timestamp`, `epoch`, `event_id`, `args[]`, then the
+*   four trailing `uint8_t` fields. Raising `CONFIG_MAX_ARGS` enlarges every
 *   ring-buffer slot and every compact wire record by four bytes per added
 *   argument.
 *
@@ -938,7 +963,7 @@ sl_log_ring_buffer_t *sl_log_get_ring_buffer_config(void);
 *   | UC field | Macro | Allowed values | Default |
 *   |----------|-------|----------------|---------|
 *   | LOG_LEVEL | `SL_LOG_CONFIG_LEVEL_COMPILE_TIME` | NONE / DEBUG / INFO / WARN / ERROR | ERROR |
-*   | CONFIG_MAX_ARGS | `SL_LOG_CONFIG_ARG` | ARG0..ARG10 (0..10) | 3 |
+*   | CONFIG_MAX_ARGS | `SL_LOG_CONFIG_ARG` | ARG3..ARG10 (3..10) | 3 |
 *   | No of Logs | `SL_LOG_NUMBER_OF_EVENTS` | 1..255 | 128 |
 *   | Enable Debug Assertions | `SL_LOG_DEBUG_ASSERT_ENABLE` | 0 / 1 | 0 |
 *
@@ -946,7 +971,9 @@ sl_log_ring_buffer_t *sl_log_get_ring_buffer_config(void);
 *   from the binary and cannot be recovered without a rebuild. `NONE` removes
 *   all log calls. `CONFIG_MAX_ARGS` sets the maximum arguments per call (each
 *   extra argument adds 4 bytes per event); calls that exceed it fail to build
-*   with a `_Static_assert`.
+*   with a `_Static_assert`. UC allows 3..10 only; values below 3 are rejected
+*   because `sl_log_event_t`, the arg1-arg3 send paths, and crash logging
+*   require at least three argument slots.
 *
 *   **Timer** (`sl_log_platform_core_config.h`):
 *
@@ -954,8 +981,10 @@ sl_log_ring_buffer_t *sl_log_get_ring_buffer_config(void);
 *   |----------|-------|----------------|---------|
 *   | TIMER Instance Used for timestamp counter | `SL_LOG_CONFIG_TIMER_INSTANCE` | 0..6 | 0 |
 *
-*   Select a 32-bit timer instance for the logger timestamp counter. Make sure
-*   the chosen TIMER instance is 32 bits (see the device datasheet).
+*   Select a 32-bit timer instance when the logger owns the timestamp counter.
+*   On some devices a wireless stack may own a shared long-running timer
+*   instead; in that case this UC does not select the live source (see
+*   Timestamp sources below).
 *
 *   **Compact output** (`sl_log_proprietary_config.h`, compact backend only):
 *
@@ -976,11 +1005,47 @@ sl_log_ring_buffer_t *sl_log_get_ring_buffer_config(void);
 *   | Formatted iostream: prefix timestamp | `SL_LOG_FORMATTED_IOSTREAM_PREFIX_TIMESTAMP` | 0 / 1 | 0 |
 *   | Formatted iostream: emit core ID | `SL_LOG_FORMATTED_IOSTREAM_APPEND_CORE_ID` | 0 / 1 | 0 |
 *
-*   When enabled, the timestamp prefix emits `[TTTTTTTT]` (32-bit `timestamp` as
-*   8 hex digits) before the formatted payload. The core-ID prefix emits `[CC]`
-*   (2 hex digits).
+*   When enabled, the timestamp prefix emits `[EEEEEEEE:TTTTTTTT]` (32-bit
+*   `epoch` and 32-bit `timestamp`, each as 8 hex digits, colon-separated)
+*   before the formatted payload. The core-ID prefix emits `[CC]` (2 hex
+*   digits). The formatted backend does not emit `[S]`/`[E]` log-type
+*   indicators.
 *
-*   Example (both options enabled): `[00005678] [00] App started`
+*   Example (both options enabled): `[00000000:00005678] [00] App started`
+*
+* ## Public timestamp APIs
+*
+*   Event time is 64-bit. Applications and host decoders use:
+*
+*   | API | Role |
+*   |-----|------|
+*   | `sl_log_get_timestamp_count(core_id)` | Low 32 bits (raw ticks) |
+*   | `sl_log_get_timestamp_epoch(core_id)` | High 32 bits (wrap / epoch count) |
+*   | `sl_log_get_timestamp_timer_frequency(core_id)` | Tick rate in Hz |
+*
+*   Read `epoch` immediately after `count` for the same sample so the halves
+*   stay paired (the platform latches epoch during the count read). Combine as
+*   `(uint64_t)epoch << 32 | timestamp`. Compact records store both fields on
+*   every event; formatted prefixes print both when the timestamp prefix is on.
+*
+* @code{.c}
+* uint32_t ticks = sl_log_get_timestamp_count(SL_LOG_HOST_CORE_ID);
+* uint32_t epoch = sl_log_get_timestamp_epoch(SL_LOG_HOST_CORE_ID);
+* uint32_t hz    = sl_log_get_timestamp_timer_frequency(SL_LOG_HOST_CORE_ID);
+* @endcode
+*
+* ## Timestamp sources
+*
+*   The logger always exposes the same public time model (`timestamp` + `epoch`
+*   and associated getter APIs). The hardware source is selected by the platform
+*   integration:
+*   - **Logger-owned timer** - a dedicated 32-bit timer instance from UC
+*     (`SL_LOG_CONFIG_TIMER_INSTANCE`). Epoch is a software wrap count; sleep
+*     compensation keeps counts monotonic across low-power transitions.
+*   - **Stack-owned shared timer** - when a wireless or radio stack already
+*     owns a long-running timer, the logger may read it (read-only) and derive
+*     frequency from the live clock. Epoch then comes from that timer's wrap
+*     count. The logger does not reconfigure that timer.
 *
 * ## Host vs captive-core formatted output
 *
@@ -1061,7 +1126,7 @@ sl_log_ring_buffer_t *sl_log_get_ring_buffer_config(void);
 *
 *   Example host console line (optional UC timestamp / core-ID prefixes on):
 * @code
-* [00005678] [00] App started, build=42
+* [00000000:00005678] [00] App started, build=42
 * @endcode
 *
 * ## Log levels
@@ -1125,10 +1190,10 @@ sl_log_ring_buffer_t *sl_log_get_ring_buffer_config(void);
 * ## Draining the buffer with sl_log_flush()
 *
 *   In compact **Host** mode (default), events accumulate in the ring buffer and
-*   must be drained by @ref sl_log_flush(). The call is blocking: it writes the
-*   pending events through the backend transport and returns when that write
-*   completes (`SL_STATUS_OK` = flushed, `SL_STATUS_EMPTY` = nothing to send,
-*   `SL_STATUS_BUSY` = previous transfer still in progress).
+*   must be drained by @ref sl_log_flush(). The call is asynchronous and
+*   non-blocking: it starts the next bulk UART/DMA transfer and returns
+*   immediately (`SL_STATUS_OK` = transfer started, `SL_STATUS_EMPTY` = nothing
+*   to send, `SL_STATUS_BUSY` = previous transfer still in flight).
 *   @ref sl_log_flush() is not required for the formatted backend or compact
 *   **Console** mode. With the formatted backend, host string output is rendered
 *   on target and written straight to the console stream; it does not use the
@@ -1207,14 +1272,14 @@ sl_log_ring_buffer_t *sl_log_get_ring_buffer_config(void);
 *   add these strings manually.
 *
 *   Always archive the application ELF with any release that produces those
-*   streams; offline decoders need it (and the `timestamp` field on compact
-*   records).
+*   streams; offline decoders need it (and the `epoch` + `timestamp` fields on
+*   compact records).
 *
 *   | Backend + transport | Host tool |
 *   |---------------------|-----------|
 *   | Formatted + RTT | SEGGER RTT Viewer / J-Link RTT terminal |
 *   | Formatted + UART/VCOM | Serial terminal at the configured baud |
-*   | Compact + RTT/UART | Host decoder + application ELF (`.log_fmt`); decode `timestamp` |
+*   | Compact + RTT/UART | Host decoder + application ELF (`.log_fmt`); decode `epoch`+`timestamp` |
 *   | SystemView | SEGGER SystemView; map messages using ELF `.log_fmt` |
 *
 * @} (end addtogroup sl_log)

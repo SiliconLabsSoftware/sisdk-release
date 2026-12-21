@@ -42,7 +42,13 @@
 #include "sl_se_manager_cipher.h"
 #include "sli_se_manager_internal.h"
 
+#include "sl_common.h"
+
+#include <stdint.h>
 #include <string.h>
+
+_Static_assert(PSA_AEAD_FINISH_OUTPUT_MAX_SIZE <= UINT8_MAX,
+               "SE multipart finish uses uint8_t output cap; update if PSA max exceeds 255");
 
 // -----------------------------------------------------------------------------
 // Static functions
@@ -338,7 +344,7 @@ static psa_status_t sli_se_driver_software_gcm(sl_se_command_context_t *cmd_ctx,
     }
   }
 
-cleanup:
+  cleanup:
   // Wipe every buffer that holds (or could hold) state derived from the
   // GCM hash subkey H = AES_K(0), regardless of how far execution got.
   sli_psec_zeroize(Ek, sizeof(Ek));
@@ -360,7 +366,7 @@ static psa_status_t aead_start(sli_se_driver_aead_operation_t *operation,
   // Ephemeral contexts
   sli_se_driver_aead_preinit_t preinit = operation->ctx.preinit;
 
-  sl_se_command_context_t cmd_ctx = { 0 };
+  sl_se_command_context_t cmd_ctx;
 
   sl_status_t status = sl_se_init_command_context(&cmd_ctx);
   if (status != SL_STATUS_OK) {
@@ -472,7 +478,7 @@ psa_status_t sli_se_driver_aead_encrypt_tag(
   }
 
   // Ephemeral contexts
-  sl_se_command_context_t cmd_ctx = { 0 };
+  sl_se_command_context_t cmd_ctx;
   sl_se_key_descriptor_t key_desc = { 0 };
 
   status = sl_se_init_command_context(&cmd_ctx);
@@ -687,7 +693,7 @@ psa_status_t sli_se_driver_aead_decrypt_tag(
   }
 
   // Ephemeral contexts
-  sl_se_command_context_t cmd_ctx = { 0 };
+  sl_se_command_context_t cmd_ctx;
   sl_se_key_descriptor_t key_desc = { 0 };
 
   status = sl_se_init_command_context(&cmd_ctx);
@@ -1271,7 +1277,7 @@ psa_status_t sli_se_driver_aead_update(sli_se_driver_aead_operation_t *operation
   sl_status_t status;
   size_t final_data_length = 0;
 
-  sl_se_command_context_t cmd_ctx = { 0 };
+  sl_se_command_context_t cmd_ctx;
   psa_status_t psa_status = PSA_ERROR_BAD_STATE;
 
   status = sl_se_init_command_context(&cmd_ctx);
@@ -1420,7 +1426,7 @@ psa_status_t sli_se_driver_aead_finish(sli_se_driver_aead_operation_t *operation
   sl_status_t status;
   psa_status_t psa_status;
 
-  sl_se_command_context_t cmd_ctx = { 0 };
+  sl_se_command_context_t cmd_ctx;
 
   if (operation == NULL) {
     return PSA_ERROR_INVALID_ARGUMENT;
@@ -1430,13 +1436,6 @@ psa_status_t sli_se_driver_aead_finish(sli_se_driver_aead_operation_t *operation
 
   if (tag_size < tag_len) {
     return PSA_ERROR_BUFFER_TOO_SMALL;
-  }
-
-  // The ciphertext size should not exceed 255 bytes which is the maximum size
-  // allowed by the sl_se_ccm_multipart_finish and sl_se_gcm_multipart_finish
-  // functions, since the output_size argument is of type uint8_t.
-  if (ciphertext_size > 255) {
-    return PSA_ERROR_INVALID_ARGUMENT;
   }
 
   if (ciphertext_length == NULL
@@ -1467,6 +1466,11 @@ psa_status_t sli_se_driver_aead_finish(sli_se_driver_aead_operation_t *operation
     return PSA_ERROR_HARDWARE_FAILURE;
   }
 
+  /* SE Manager finish APIs take uint8_t buffer/length; PSA uses size_t. Truncate
+   * to the PSA-documented maximum finish output (one block), which fits uint8_t. */
+  uint8_t se_output_size = (uint8_t) SL_MIN(ciphertext_size, (size_t)PSA_AEAD_FINISH_OUTPUT_MAX_SIZE);
+  uint8_t se_output_length = 0;
+
   switch (alg) {
     #if defined(SLI_PSA_DRIVER_FEATURE_GCM)
     case PSA_ALG_GCM:
@@ -1480,8 +1484,8 @@ psa_status_t sli_se_driver_aead_finish(sli_se_driver_aead_operation_t *operation
                                           tag,
                                           tag_len,
                                           ciphertext,
-                                          ciphertext_size,
-                                          (uint8_t *)ciphertext_length);
+                                          se_output_size,
+                                          &se_output_length);
       *tag_length = tag_len;
       break;
     #endif   // SLI_PSA_DRIVER_FEATURE_GCM
@@ -1498,8 +1502,8 @@ psa_status_t sli_se_driver_aead_finish(sli_se_driver_aead_operation_t *operation
                                           tag,
                                           tag_len,
                                           ciphertext,
-                                          ciphertext_size,
-                                          (uint8_t *)ciphertext_length);
+                                          se_output_size,
+                                          &se_output_length);
       *tag_length = operation->ctx.ccm.tag_len;
       break;
     #endif   // SLI_PSA_DRIVER_FEATURE_CCM
@@ -1518,6 +1522,7 @@ psa_status_t sli_se_driver_aead_finish(sli_se_driver_aead_operation_t *operation
       psa_status = PSA_ERROR_HARDWARE_FAILURE;
     }
   } else {
+    *ciphertext_length = se_output_length;
     psa_status = PSA_SUCCESS;
   }
 
@@ -1561,7 +1566,7 @@ psa_status_t sli_se_driver_aead_verify(sli_se_driver_aead_operation_t *operation
   sl_status_t status;
   psa_status_t psa_status;
 
-  sl_se_command_context_t cmd_ctx = { 0 };
+  sl_se_command_context_t cmd_ctx;
 
   if (operation == NULL || plaintext_length == NULL) {
     return PSA_ERROR_INVALID_ARGUMENT;
@@ -1571,13 +1576,6 @@ psa_status_t sli_se_driver_aead_verify(sli_se_driver_aead_operation_t *operation
 
   if (tag == NULL || tag_length == 0 ) {
     return PSA_ERROR_INVALID_SIGNATURE;
-  }
-
-  // The plaintext size should not exceed 255 bytes which is the maximum size
-  // allowed by the sl_se_ccm_multipart_finish and sl_se_gcm_multipart_finish
-  // functions, since the output_size argument is of type uint8_t.
-  if (plaintext_size > 255) {
-    return PSA_ERROR_INVALID_ARGUMENT;
   }
 
   psa_algorithm_t alg = PSA_ALG_AEAD_WITH_DEFAULT_LENGTH_TAG(operation->alg);
@@ -1600,6 +1598,9 @@ psa_status_t sli_se_driver_aead_verify(sli_se_driver_aead_operation_t *operation
     return PSA_ERROR_HARDWARE_FAILURE;
   }
 
+  uint8_t se_output_size = (uint8_t) SL_MIN(plaintext_size, (size_t)PSA_AEAD_FINISH_OUTPUT_MAX_SIZE);
+  uint8_t se_output_length = 0;
+
   switch (alg) {
     #if defined(SLI_PSA_DRIVER_FEATURE_GCM)
     case PSA_ALG_GCM:
@@ -1613,8 +1614,8 @@ psa_status_t sli_se_driver_aead_verify(sli_se_driver_aead_operation_t *operation
                                           (uint8_t *)tag,
                                           tag_length,
                                           plaintext,
-                                          plaintext_size,
-                                          (uint8_t *)plaintext_length);
+                                          se_output_size,
+                                          &se_output_length);
       break;
     #endif   // SLI_PSA_DRIVER_FEATURE_GCM
 
@@ -1636,8 +1637,8 @@ psa_status_t sli_se_driver_aead_verify(sli_se_driver_aead_operation_t *operation
                                           (uint8_t *)tag,
                                           tag_length,
                                           plaintext,
-                                          plaintext_size,
-                                          (uint8_t *)plaintext_length);
+                                          se_output_size,
+                                          &se_output_length);
       break;
     }
     #endif   // SLI_PSA_DRIVER_FEATURE_CCM
@@ -1656,6 +1657,7 @@ psa_status_t sli_se_driver_aead_verify(sli_se_driver_aead_operation_t *operation
       psa_status = PSA_ERROR_HARDWARE_FAILURE;
     }
   } else {
+    *plaintext_length = se_output_length;
     psa_status = PSA_SUCCESS;
   }
 

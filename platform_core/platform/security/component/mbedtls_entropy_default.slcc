@@ -25,7 +25,8 @@ recommends:
 - id: mbedtls_entropy_nvseed
   vendor: silabs
 documentation:
-  url: https://mbed-tls.readthedocs.io/projects/api/en/development/api/group/group__rng__module/
+  # Silicon Labs Default Entropy Source Plugin (TRNG / radio / NV-seed fallback)
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.MBEDTLS_PSA_DRIVER_GET_ENTROPY
 metadata:
   sbom:
     reference: mbedtls_sbom

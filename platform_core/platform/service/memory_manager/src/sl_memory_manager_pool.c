@@ -30,18 +30,15 @@
 
 #include "sl_memory_manager.h"
 #include "sli_memory_manager.h"
+#include "sli_memory_manager_log.h"
 #include "sl_memory_manager_config.h"
 
-#include "sl_assert.h"
+#include "sl_log_helper.h"
 #include "sl_core.h"
 #include "sl_bit.h"
 
 #if defined(SL_COMPONENT_CATALOG_PRESENT)
 #include "sl_component_catalog.h"
-#endif
-
-#if defined(SL_CATALOG_MEMORY_PROFILER_PRESENT)
-#include "sli_memory_profiler.h"
 #endif
 
 #if defined(SLI_MEMORY_MANAGER_ENABLE_SYSTEMVIEW)
@@ -66,6 +63,9 @@ static uint32_t sli_cmm_pool_id_available = 0;
 /*******************************************************************************
  ***************************   LOCAL FUNCTIONS   *******************************
  ******************************************************************************/
+
+static sl_status_t delete_pool(sl_memory_pool_t *pool_handle,
+                               bool force);
 
 #if (defined(SL_MEMORY_MANAGER_POOL_DOUBLE_FREE_PROTECTION_ENABLE) && (SL_MEMORY_MANAGER_POOL_DOUBLE_FREE_PROTECTION_ENABLE == 1))
 static inline bool value_looks_like_free_list_ptr(const sl_memory_pool_t *pool_handle,
@@ -102,51 +102,25 @@ sl_status_t sl_memory_create_pool_advanced(sl_memory_reservation_t *reservation,
                                            sl_memory_pool_t *pool_handle)
 {
   // Reservations are not supported in this implementation.
-  EFM_ASSERT(reservation == NULL);
+  SL_LOG_DEBUG_ASSERT(reservation == NULL);
+  (void)reservation;
   return sl_memory_heap_create_pool_advanced(&sli_general_purpose_heap, block_size, block_count, align, pool_handle);
 }
 
 /***************************************************************************//**
  * Deletes a memory pool.
- *
- * @note The pool_handle provided is neither freed or invalidated. It can be
- *       reused in a new call to sl_memory_create_pool() to create another pool.
  ******************************************************************************/
 sl_status_t sl_memory_delete_pool(sl_memory_pool_t *pool_handle)
 {
-  uint32_t free_block_count;
-  sl_status_t status;
+  return delete_pool(pool_handle, false);
+}
 
-  if (pool_handle == NULL) {
-    return SL_STATUS_NULL_POINTER;
-  }
-
-  // Verify that the pool was properly initialized.
-  if (pool_handle->block_address == NULL) {
-    return SL_STATUS_NULL_POINTER;
-  }
-
-  // Verify that no blocks are allocated.
-  free_block_count = sl_memory_pool_get_free_block_count(pool_handle);
-  if (free_block_count != pool_handle->block_count) {
-    return SL_STATUS_INVALID_STATE;
-  }
-
-#if defined(SL_CATALOG_MEMORY_PROFILER_PRESENT)
-  // Delete the memory tracker.
-  sli_memory_profiler_delete_tracker(pool_handle);
-#endif
-
-  // Free block.
-  status = sl_memory_free(pool_handle->block_address);
-
-#if defined(SLI_MEMORY_MANAGER_ENABLE_SYSTEMVIEW)
-  if (status == SL_STATUS_OK) {
-    SEGGER_SYSVIEW_PrintfHost("Pool @0x%08lX deleted", (unsigned long)(uintptr_t)pool_handle);
-  }
-#endif
-
-  return status;
+/***************************************************************************//**
+ * Force-deletes a memory pool regardless of outstanding block allocations.
+ ******************************************************************************/
+sl_status_t sl_memory_delete_pool_force(sl_memory_pool_t *pool_handle)
+{
+  return delete_pool(pool_handle, true);
 }
 
 /***************************************************************************//**
@@ -158,7 +132,7 @@ sl_status_t sl_memory_delete_pool(sl_memory_pool_t *pool_handle)
 sl_status_t sl_memory_delete_pool_no_unreserve(sl_memory_pool_t *pool_handle)
 {
   (void) pool_handle;
-  EFM_ASSERT(false); // This is not supported in this implementation.
+  SL_LOG_DEBUG_ASSERT(false); // This is not supported in this implementation.
                      // In the case that asserts are disabled, return an error.
   return SL_STATUS_NOT_SUPPORTED;
 }
@@ -169,12 +143,10 @@ sl_status_t sl_memory_delete_pool_no_unreserve(sl_memory_pool_t *pool_handle)
 sl_status_t sl_memory_pool_alloc(sl_memory_pool_t *pool_handle,
                                  void **block)
 {
-#if defined(SL_CATALOG_MEMORY_PROFILER_PRESENT)
-  void * volatile return_address = sli_memory_profiler_get_return_address();
-#endif
   CORE_DECLARE_IRQ_STATE;
 
   if ((pool_handle == NULL) || (block == NULL)) {
+    SLI_MEMORY_MANAGER_LOG_ERROR("pool_alloc() failed: handle or block=NULL");
     return SL_STATUS_NULL_POINTER;
   }
 
@@ -185,9 +157,7 @@ sl_status_t sl_memory_pool_alloc(sl_memory_pool_t *pool_handle,
 
   if ((size_t)pool_handle->block_free == SLI_MEM_POOL_OUT_OF_MEMORY) {
     CORE_EXIT_ATOMIC();
-#if defined(SL_CATALOG_MEMORY_PROFILER_PRESENT)
-    sli_memory_profiler_track_alloc_with_ownership(pool_handle, NULL, pool_handle->block_size, return_address);
-#endif
+    SLI_MEMORY_MANAGER_LOG_WARN("pool_alloc() failed: pool empty handle=%p", (uint32_t)pool_handle);
     return SL_STATUS_EMPTY;
   }
 
@@ -208,15 +178,14 @@ sl_status_t sl_memory_pool_alloc(sl_memory_pool_t *pool_handle,
 
   CORE_EXIT_ATOMIC();
 
-#if defined(SL_CATALOG_MEMORY_PROFILER_PRESENT)
-  sli_memory_profiler_track_alloc_with_ownership(pool_handle, block_addr, pool_handle->block_size, return_address);
-#endif
-
   *block = block_addr;
 
 #if defined(SLI_MEMORY_MANAGER_ENABLE_SYSTEMVIEW)
   SEGGER_SYSVIEW_HeapAllocEx(pool_handle, *block, pool_handle->block_size, 0);
 #endif
+
+  SLI_MEMORY_MANAGER_LOG_DEBUG("pool_alloc(): handle=%p addr=%p",
+                               (uint32_t)pool_handle, (uint32_t)*block);
 
   return SL_STATUS_OK;
 }
@@ -230,12 +199,14 @@ sl_status_t sl_memory_pool_free(sl_memory_pool_t *pool_handle,
   CORE_DECLARE_IRQ_STATE;
 
   if ((pool_handle == NULL) || (block == NULL)) {
+    SLI_MEMORY_MANAGER_LOG_ERROR("pool_free() failed: handle or block=NULL");
     return SL_STATUS_NULL_POINTER;
   }
 
   // Validate that the provided address is in the pool payload range.
   if ((block < pool_handle->block_address)
       || ((size_t)block >= ((size_t)pool_handle->block_address + (pool_handle->block_size * pool_handle->block_count)))) {
+    SLI_MEMORY_MANAGER_LOG_ERROR("pool_free() failed: addr=%p out of range", (uint32_t)block);
     return SL_STATUS_INVALID_PARAMETER;
   }
 
@@ -256,16 +227,13 @@ sl_status_t sl_memory_pool_free(sl_memory_pool_t *pool_handle,
     if (block_is_in_free_list(pool_handle, block)) {
       // Block is actually in the free list - this is a double-free.
       CORE_EXIT_ATOMIC();
+      SLI_MEMORY_MANAGER_LOG_ERROR("pool_free() failed: double free addr=%p", (uint32_t)block);
       return SL_STATUS_INVALID_PARAMETER;
     }
     // False positive: user data happened to look like a free list pointer.
     // Proceed with normal free.
   }
 #endif // (defined(SL_MEMORY_MANAGER_POOL_DOUBLE_FREE_PROTECTION_ENABLE) && (SL_MEMORY_MANAGER_POOL_DOUBLE_FREE_PROTECTION_ENABLE == 1))
-
-#if defined(SL_CATALOG_MEMORY_PROFILER_PRESENT)
-  sli_memory_profiler_track_free(pool_handle, block);
-#endif
 
   // Save the current free block address in this block and update free list head.
   *(size_t *)block = (size_t)pool_handle->block_free;
@@ -276,6 +244,9 @@ sl_status_t sl_memory_pool_free(sl_memory_pool_t *pool_handle,
 #if defined(SLI_MEMORY_MANAGER_ENABLE_SYSTEMVIEW)
   SEGGER_SYSVIEW_HeapFree(pool_handle, block);
 #endif
+
+  SLI_MEMORY_MANAGER_LOG_DEBUG("pool_free(): handle=%p addr=%p",
+                               (uint32_t)pool_handle, (uint32_t)block);
 
   return SL_STATUS_OK;
 }
@@ -329,19 +300,15 @@ sl_status_t sl_memory_heap_create_pool_advanced(sl_memory_heap_t *heap,
                                                 size_t align,
                                                 sl_memory_pool_t *pool_handle)
 {
-#if defined(SL_CATALOG_MEMORY_PROFILER_PRESENT)
-  void * volatile return_address = sli_memory_profiler_get_return_address();
-#endif
-
   // Check proper alignment characteristics.
-  EFM_ASSERT((align == SL_MEMORY_BLOCK_ALIGN_DEFAULT)
+  SL_LOG_DEBUG_ASSERT((align == SL_MEMORY_BLOCK_ALIGN_DEFAULT)
              || (SL_MATH_IS_PWR2(align)
                  && (align <= SL_MEMORY_BLOCK_ALIGN_512_BYTES)));
 
   // Check that the parameters are valid.
-  EFM_ASSERT(heap != NULL);
-  EFM_ASSERT(block_count > 0);
-  EFM_ASSERT(block_size > 0);
+  SL_LOG_DEBUG_ASSERT(heap != NULL);
+  SL_LOG_DEBUG_ASSERT(block_count > 0);
+  SL_LOG_DEBUG_ASSERT(block_size > 0);
 
   sl_status_t status = SL_STATUS_OK;
   uint8_t *block = NULL;
@@ -350,6 +317,7 @@ sl_status_t sl_memory_heap_create_pool_advanced(sl_memory_heap_t *heap,
   size_t block_align = (align == SL_MEMORY_BLOCK_ALIGN_DEFAULT) ? SLI_BLOCK_ALLOC_MIN_ALIGN : align;
 
   if (pool_handle == NULL) {
+    SLI_MEMORY_MANAGER_LOG_ERROR("create_pool_advanced() failed: handle=NULL");
     return SL_STATUS_NULL_POINTER;
   }
 
@@ -363,19 +331,9 @@ sl_status_t sl_memory_heap_create_pool_advanced(sl_memory_heap_t *heap,
   pool_size = pool_handle->block_size * pool_handle->block_count;
   status = sl_memory_heap_alloc_advanced(heap, pool_size, align, BLOCK_TYPE_LONG_TERM, (void **)&block);
 
-#if defined(SL_CATALOG_MEMORY_PROFILER_PRESENT)
-  sli_memory_profiler_track_ownership(SLI_INVALID_MEMORY_TRACKER_HANDLE, block, return_address);
-#endif
-
   if (status != SL_STATUS_OK) {
     return status;
   }
-
-#if defined(SL_CATALOG_MEMORY_PROFILER_PRESENT)
-  // Create the tracker for the pool with no description. The code that created
-  // the pool can add the tracker description if relevant.
-  sli_memory_profiler_create_pool_tracker(pool_handle, NULL, block, pool_size);
-#endif
 
   pool_handle->block_address = (void *)block;
 
@@ -406,6 +364,62 @@ sl_status_t sl_memory_heap_create_pool_advanced(sl_memory_heap_t *heap,
   SEGGER_SYSVIEW_NameResource((uint32_t)pool_handle, pool_name);
   SEGGER_SYSVIEW_PrintfHost("Pool %lu created", (unsigned long)pool_id);
 #endif
+
+  SLI_MEMORY_MANAGER_LOG_INFO("create_pool_advanced(): blk_size=%u blk_cnt=%u",
+                              (uint32_t)block_size,
+                              (uint32_t)block_count);
+
+  return status;
+}
+
+/***************************************************************************//**
+ * Deletes a memory pool. Shared implementation for sl_memory_delete_pool() and
+ * sl_memory_delete_pool_force().
+ *
+ * @param[in] pool_handle  Pointer to the memory pool handle.
+ * @param[in] force        When false, the pool is deleted only if all blocks
+ *                         have been freed. When true, the pool is deleted
+ *                         regardless of outstanding block allocations.
+ *
+ * @return  SL_STATUS_OK if successful. Error code otherwise.
+ ******************************************************************************/
+static sl_status_t delete_pool(sl_memory_pool_t *pool_handle,
+                               bool force)
+{
+  sl_status_t status;
+
+  if (pool_handle == NULL) {
+    SLI_MEMORY_MANAGER_LOG_ERROR("delete_pool() failed: handle=NULL");
+    return SL_STATUS_NULL_POINTER;
+  }
+
+  // Verify that the pool was properly initialized.
+  if (pool_handle->block_address == NULL) {
+    SLI_MEMORY_MANAGER_LOG_ERROR("delete_pool() failed: pool not init");
+    return SL_STATUS_NULL_POINTER;
+  }
+
+  // Verify that no blocks are allocated, unless a force-delete was requested.
+  if (!force) {
+    uint32_t free_block_count = sl_memory_pool_get_free_block_count(pool_handle);
+    if (free_block_count != pool_handle->block_count) {
+      SLI_MEMORY_MANAGER_LOG_ERROR("delete_pool() failed: blocks in use");
+      return SL_STATUS_INVALID_STATE;
+    }
+  }
+
+  // Free block.
+  status = sl_memory_free(pool_handle->block_address);
+
+#if defined(SLI_MEMORY_MANAGER_ENABLE_SYSTEMVIEW)
+  if (status == SL_STATUS_OK) {
+    SEGGER_SYSVIEW_PrintfHost("Pool @0x%08lX deleted", (unsigned long)(uintptr_t)pool_handle);
+  }
+#endif
+
+  if (status == SL_STATUS_OK) {
+    SLI_MEMORY_MANAGER_LOG_INFO("delete_pool(): pool=%p", (uint32_t)pool_handle);
+  }
 
   return status;
 }

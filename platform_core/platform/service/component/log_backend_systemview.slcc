@@ -1,5 +1,5 @@
 id: log_backend_systemview
-label: Log Segger Systemview
+label: Log Backend SystemView
 package: platform_core
 description: >
   The Debug Logger Systemview component provides a lightweight logging mechanism
@@ -8,7 +8,7 @@ description: >
   runtime overhead. The default log level is set to Error, and users can modify this
   configuration through the UC.
 category: Services|Log
-quality: evaluation
+quality: production
 metadata:
   sbom:
     license: Zlib
@@ -37,3 +37,6 @@ template_contribution:
   value: 1
 - name: component_catalog
   value: log_backend_systemview
+documentation:
+  docset: gecko-platform
+  document: platform-service/iostream

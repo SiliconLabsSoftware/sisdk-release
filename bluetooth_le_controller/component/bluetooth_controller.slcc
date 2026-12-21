@@ -17,6 +17,7 @@ provides:
 source:
 - path: src/sl_btctrl_init.c
 - path: src/sl_btctrl_init_tasklets.c
+- path: generated/src/sli_ll_context_tables.c
 - path: utils/baremetal/src/sl_btctrl_baremetal.c
   unless:
   - kernel
@@ -29,25 +30,42 @@ include:
   - path: sl_btctrl_linklayer.h
   - path: sl_btctrl_linklayer_defs.h
   - path: sl_btctrl_packets.h
+- path: generated/inc
+  file_list:
+  - path: sli_ll_context_declarations.h
 requires:
 - name: bluetooth_agents_controller
+- name: bluetooth_common
+- name: bluetooth_controller_crypto
 - name: bluetooth_controller_libraries
-- name: bluetooth_controller_libraries_xg2b
+- name: bluetooth_controller_libraries_x353
   condition:
-  - device_generic_family_efr32xg2b
+  - device_generic_family_sixx353
+- name: bluetooth_controller_libraries_x302
+  condition:
+  - device_generic_family_sixx302
+- name: bluetooth_controller_libraries_250
+  condition:
+  - device_sdid_250
 - name: bluetooth_controller_rtos_adaptation
   condition:
   - kernel
 - name: cmsis_rtos2
   condition:
   - kernel
+- name: device_supports_bluetooth
+- name: emlib_system
+  condition:
+  - device_series_2
+- name: hal_system
+  condition:
+  - device_series_3
+- name: rail_lib
+- name: sl_rail_util_compatible_pa
+- name: sl_rail_util_built_in_phys
 recommends:
 - id: bluetooth_controller_release_libraries
   vendor: silabs
-- id: bluetooth_controller_release_libraries_xg2b
-  vendor: silabs
-  condition:
-  - device_generic_family_efr32xg2b
 template_contribution:
 - name: event_handler
   value:
@@ -61,5 +79,5 @@ template_contribution:
   value: APPLICATION_TYPE_BLUETOOTH_APP
 metadata:
   sbom:
-    license: MSLA
+    license: Zlib AND MSLA
 root_path: bluetooth_le_controller

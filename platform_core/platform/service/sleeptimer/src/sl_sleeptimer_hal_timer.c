@@ -39,10 +39,13 @@
 #endif
 #include "sl_sleeptimer.h"
 #include "sli_sleeptimer_hal.h"
+#include "sli_sleeptimer_log.h"
 #include "sl_core.h"
 #include "sl_clock_manager.h"
 #include "sl_interrupt_manager.h"
 #include "sl_device_peripheral.h"
+
+#include "sl_log_helper.h"
 
 #if defined(SL_CATALOG_POWER_MANAGER_PRESENT)
 #include "sl_power_manager.h"
@@ -157,6 +160,8 @@ void sleeptimer_hal_init_timer(void)
 
   sl_interrupt_manager_clear_irq_pending(SLEEPTIMER_TIMER_IRQ);
   sl_interrupt_manager_enable_irq(SLEEPTIMER_TIMER_IRQ);
+
+  SLI_SLEEPTIMER_LOG_DEBUG("HAL initialized on TIMER");
 }
 
 /******************************************************************************
@@ -365,7 +370,7 @@ uint16_t sleeptimer_hal_get_clock_accuracy(void)
 uint32_t sleeptimer_hal_get_capture(void)
 {
   // Invalid for TIMER peripheral
-  EFM_ASSERT(0);
+  SL_LOG_DEBUG_ASSERT(0);
   return 0;
 }
 
@@ -376,7 +381,7 @@ uint32_t sleeptimer_hal_get_capture(void)
 void sleeptimer_hal_reset_prs_signal(void)
 {
   // Invalid for TIMER peripheral
-  EFM_ASSERT(0);
+  SL_LOG_DEBUG_ASSERT(0);
 }
 
 /***************************************************************************//**

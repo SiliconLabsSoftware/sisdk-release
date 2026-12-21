@@ -30,7 +30,6 @@
 
 #include "sl_hal_dcdc_coulomb_counter.h"
 #if defined(DCDC_COUNT) && (DCDC_COUNT > 0) && defined(DCDC_CCCTRL_CCEN)
-#include "sl_assert.h"
 #include "em_bus.h"
 #include "em_prs.h"
 
@@ -53,6 +52,8 @@ static int prs_channel = -1;
  ******************************************************************************/
 void sl_hal_dcdc_coulomb_counter_init(const sl_hal_dcdc_coulomb_counter_init_t *init)
 {
+  SL_LOG_DEBUG_ASSERT(init != NULL);
+
   if (DCDC->CCCTRL & _DCDC_CCCTRL_CCEN_MASK) {
     /* Disable COULOMB_COUNTER_INTERNAL module. */
     sl_hal_dcdc_coulomb_counter_disable();
@@ -63,6 +64,10 @@ void sl_hal_dcdc_coulomb_counter_init(const sl_hal_dcdc_coulomb_counter_init_t *
   /* interval for the coulomb counter hardware. */
   DCDC->CCTHR = ((uint32_t)(init->counter_threshold_em0) << _DCDC_CCTHR_EM0CNT_SHIFT)
                 | ((uint32_t)(init->counter_threshold_em2) << _DCDC_CCTHR_EM2CNT_SHIFT);
+
+  SL_PRINT_STRING_DEBUG("DCDC_CC: thr_em0=%lu em2=%lu\r\n",
+                        (unsigned long)init->counter_threshold_em0,
+                        (unsigned long)init->counter_threshold_em2);
 }
 
 /***************************************************************************//**
@@ -116,7 +121,7 @@ void sl_hal_dcdc_coulomb_counter_cal_init(sl_hal_dcdc_coulomb_counter_calibratio
     /* Channel number >= 0 if an unused PRS channel was found. */
     /* If no free PRS channel was found then -1 is returned. */
     if (prs_channel == -1) {
-      EFM_ASSERT(false);
+      SL_LOG_DEBUG_ASSERT(false);
     }
 
     /* Configure an asynchronous PRS channel */
@@ -134,6 +139,10 @@ void sl_hal_dcdc_coulomb_counter_cal_init(sl_hal_dcdc_coulomb_counter_calibratio
   /* Enable the desired calibration load. */
   sl_hal_dcdc_coulomb_counter_set_cal_load_level(init.cal_emode, init.cal_load_level);
   sl_hal_dcdc_coulomb_counter_enable_cal_load();
+
+  SL_PRINT_STRING_DEBUG("DCDC_CC: cal_count=%lu ref=%d\r\n",
+                        (unsigned long)init.cal_count,
+                        (int)init.reference_clk);
 
   /* Wait for at least one DC-DC pulse to settle DC-DC. */
   DCDC->IF_CLR = DCDC_IF_REGULATION;
@@ -183,6 +192,10 @@ void sl_hal_dcdc_coulomb_counter_set_cal_load_level(sl_hal_dcdc_coulomb_counter_
   } else {
     DCDC->CCCALCTRL_CLR = DCDC_CCCALCTRL_CCCALEM2;
   }
+
+  SL_PRINT_STRING_DEBUG("DCDC_CC: emode=%d load=%d\r\n",
+                        (int)emode,
+                        (int)load_level);
 }
 
 /***************************************************************************//**
@@ -251,11 +264,11 @@ uint16_t sl_hal_dcdc_coulomb_counter_get_cal_load_current(sl_hal_dcdc_coulomb_co
       break;
 
     default:
-      EFM_ASSERT(false);
+      SL_LOG_DEBUG_ASSERT(false);
   }
 
   /* Make sure calibration load setting was measured during production test. */
-  EFM_ASSERT(ccload < (_DEVINFO_CCLOAD10_CCLOAD0_MASK >> _DEVINFO_CCLOAD10_CCLOAD0_SHIFT));
+  SL_LOG_DEBUG_ASSERT(ccload < (_DEVINFO_CCLOAD10_CCLOAD0_MASK >> _DEVINFO_CCLOAD10_CCLOAD0_SHIFT));
 
   return ccload;
 }
@@ -304,7 +317,7 @@ uint32_t sl_hal_dcdc_coulomb_counter_get_cal_reference_freq(void)
 
     case _CMU_CALCTRL_UPSEL_DISABLED:
     default:
-      EFM_ASSERT(false);
+      SL_LOG_DEBUG_ASSERT(false);
   }
 
   return freq;

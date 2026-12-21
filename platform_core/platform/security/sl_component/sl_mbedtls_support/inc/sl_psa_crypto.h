@@ -32,6 +32,9 @@
 #define SL_PSA_CRYPTO_H
 
 #include "psa/crypto.h"
+#if defined(MBEDTLS_PSA_DRIVER_GET_ENTROPY)
+#include "psa/crypto_driver_random.h"
+#endif
 
 #include "sl_psa_values.h"
 
@@ -48,6 +51,58 @@ extern "C" {
  * \addtogroup sl_psa_key_management
  * \{
  ******************************************************************************/
+
+/***************************************************************************//**
+ * @brief
+ *   Initialize the Silicon Labs platform integration of PSA Crypto.
+ *
+ * @return
+ *   This function must be called by an application before using any
+ *   PSA Crypto functions. This function will make sure that the platform hooks
+ *   PSA Crypto are configured to ensure correct runtime behavior.
+ ******************************************************************************/
+void sl_psa_crypto_init(void);
+
+#if defined(MBEDTLS_PSA_DRIVER_GET_ENTROPY)
+/***************************************************************************//**
+ * \brief       User defined callback function that is used from the entropy
+ *              module to gather entropy data from some hardware device.
+ *
+ * \param flags                 A mask of `PSA_DRIVER_GET_ENTROPY_xxx` flags.
+ *                              As of TF-PSA-Crypto 1.0, this is always \c 0.
+ * \param[out] estimate_bits    Measure of the entropy content (in bits) of the
+ *                              data written in the \p output buffer.
+ * \param[out] output           Output buffer where the entropy data will be
+ *                              stored.
+ * \param output_size           Size of the \p output buffer in bytes.
+ *
+ * \retval 0
+ *         Success.
+ * \retval #PSA_ERROR_INSUFFICIENT_ENTROPY
+ *         The entropy source failed.
+ * \retval #PSA_ERROR_NOT_SUPPORTED
+ *         The value of \p flags is not supported.
+ *
+ * \warning     For the time being TF-PSA-Crypto only supports implementations
+ *              that return a maximum entropy output on each call, i.e.
+ *              \p estimate_bits = `8 * output_size`. Returning a smaller
+ *              entropy content is the same as returning
+ *              #PSA_ERROR_INSUFFICIENT_ENTROPY so the hardware polling will
+ *              fail.
+ *              In the future TF-PSA-Crypto will be smarter and capable to cope
+ *              with entropy sources with lower entropy content (i.e.
+ *              0 < \p estimate_bits < 8 * output_size) by calling the callback
+ *              function in loop.
+ *
+ * \note        This function is not meant to be called by application code, and
+ *              it is not guaranteed that this function will exist or will behave
+ *              in the same way in future versions of the library. Applications
+ *              should call psa_generate_random() to obtain random data.
+ ******************************************************************************/
+ int mbedtls_platform_get_entropy(psa_driver_get_entropy_flags_t flags,
+  size_t *estimate_bits,
+  unsigned char *output, size_t output_size);
+#endif
 
 /***************************************************************************//**
  * @brief
@@ -172,6 +227,45 @@ psa_status_t sl_psa_key_derivation_single_shot(
   mbedtls_svc_key_id_t *key_out);
 
 /** @} */ // end defgroup sl_psa_key_derivation
+
+/***************************************************************************//**
+ * \defgroup sl_psa_pake PAKE
+ *  @brief PAKE extensions to the PSA Crypto API
+ *  @{
+ ******************************************************************************/
+
+/**
+ * \brief Derive the EC J-PAKE TLS premaster secret from a completed PAKE
+ *        operation (Silicon Labs extension).
+ *
+ * Direct export of the Secure Engine implicit key for callers that cannot use
+ * the #PSA_ALG_TLS12_ECJPAKE_TO_PMS key-derivation path (e.g. TF-M veneers).
+ * TLS uses the standard KDF path; on devices with a transparent SE PAKE
+ * driver the key-derivation passthrough returns the 32-byte material without
+ * SHA-256.
+ *
+ * \note Available when the transparent SE PAKE driver is built
+ *       (#SLI_MBEDTLS_DEVICE_HSE and #SLI_PSA_DRIVER_FEATURE_PAKE). The
+ *       implementation lives on Secure / trustzone_unaware; TrustZone
+ *       non-secure clients call the TF-M NS veneer which dispatches here.
+ *
+ * \param[in,out] operation  Active PAKE operation in the computation stage
+ *                           after a finished J-PAKE exchange. Aborted on
+ *                           return.
+ * \param[out] key_buf       Buffer for the premaster secret.
+ * \param key_length         Size of \p key_buf in bytes (must be 32).
+ *
+ * \retval #PSA_SUCCESS
+ * \retval #PSA_ERROR_INVALID_ARGUMENT
+ * \retval #PSA_ERROR_BAD_STATE
+ * \retval #PSA_ERROR_NOT_SUPPORTED
+ * \retval #PSA_ERROR_HARDWARE_FAILURE
+ */
+psa_status_t psa_pake_derive_secret(psa_pake_operation_t *operation,
+                                    uint8_t *key_buf,
+                                    size_t key_length);
+
+/** @} */ // end defgroup sl_psa_pake
 /** @} */ // end defgroup sl_psa_crypto
 
 #ifdef __cplusplus

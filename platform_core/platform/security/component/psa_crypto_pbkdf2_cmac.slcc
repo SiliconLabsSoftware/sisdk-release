@@ -11,6 +11,8 @@ provides:
 
 requires:
 - name: psa_crypto
+  # Unaccelerated PBKDF2-AES-CMAC-PRF-128 depends on AES and CMAC.
+- name: psa_crypto_aes
 - name: psa_crypto_cmac
 
 template_contribution:
@@ -19,6 +21,9 @@ template_contribution:
 
 - name: psa_crypto_builtin_config
   value: "MBEDTLS_PSA_BUILTIN_ALG_PBKDF2_AES_CMAC_PRF_128 1"
+documentation:
+  # PSA_WANT_ALG_PBKDF2_AES_CMAC_PRF_128
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.PSA_WANT_ALG_PBKDF2_AES_CMAC_PRF_128
 metadata:
   sbom:
     reference: mbedtls_sbom

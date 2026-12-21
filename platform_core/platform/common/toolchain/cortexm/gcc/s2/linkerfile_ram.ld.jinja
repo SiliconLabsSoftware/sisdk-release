@@ -237,11 +237,12 @@ SECTIONS
     *(.noinit*);
   } > RAM :ram_pre_code
 
-{%- if crash_manager_enable and crash_manager_backend_ram %}
-  /* Crash Manager: dedicated RAM output section; objects use input section .ram_crash_data.noinit */
-  .ram_crash_data (NOLOAD) : ALIGN({{ram_code_alignment}})
+
+{%- if sl_diag_enable %}
+  /* SL Diagnostic: retained RAM output section; objects use input section .sl_diag_retained.noinit */
+  .sl_diag_retained (NOLOAD) : ALIGN({{ram_code_alignment}})
   {
-    KEEP(*(.ram_crash_data.noinit))
+    KEEP(*(.sl_diag_retained.noinit))
   } > RAM :ram_pre_code
 {%- endif %}
 
@@ -401,6 +402,18 @@ SECTIONS
   ASSERT((__data_start__ % 4) == 0, "Data section needs to be word-aligned in VMA")
   ASSERT((__data_end__ % 4) == 0, "Data section needs to be word-multiple sized")
 
+{#-
+  Compact / SystemView place .log_fmt in the 0xF0000000 INFO window below.
+  Non-compact formatted builds still keep strings in RAM readonly.
+#}
+{%- if log_section_enable %}
+{%- if not log_compact_output_enable %}
+  .log_fmt : {
+    KEEP(*(.log_fmt*))
+  } > RAM :readonly
+{%- endif %}
+{%- endif %}
+
 /* Calculate heap size based on RAM limits. */
 heap_limit = ORIGIN(RAM) + LENGTH(RAM);  /* End of RAM */
 heap_size = heap_limit - __HeapBase;
@@ -454,15 +467,24 @@ heap_size = heap_limit - __HeapBase;
     KEEP(*(.simee*))
   } > DUMMY :dummy_seg
 
+  .uts (NOLOAD) : {
+    KEEP(*(.upgradable_tokens*))
+  } > DUMMY :dummy_seg
+
+
+{#-
+  Formatted logging never places strings in .log_fmt; only compact /
+  SystemView use this section (via sl_printf_common).
+#}
 {%- if log_section_enable %}
 {%- if log_compact_output_enable %}
-  .log_fmt (NOLOAD) : {
+  /* Keep compact format strings in the ELF for host decode, but do not load
+   * them into flash (INFO section at a fixed non-device address). */
+  .log_fmt 0xF0000000 (INFO) :
+  {
+    __start_log_fmt = ABSOLUTE(.);
     KEEP(*(.log_fmt*))
-  } > RAM :empty
-{%- else %}
-  .log_fmt : {
-    KEEP(*(.log_fmt*))
-  } > RAM :readonly
+  }
 {%- endif %}
 {%- endif %}
 
@@ -474,11 +496,15 @@ heap_size = heap_limit - __HeapBase;
   linker_zwave_nvm_end = linker_nvm_begin;
   linker_zwave_nvm_begin = linker_zwave_nvm_end - SIZEOF(.zwave_nvm);
   linker_zwave_nvm_size = SIZEOF(.zwave_nvm);
-  linker_storage_end = linker_zwave_nvm_begin;
+
+  linker_upgradable_tokens_end = linker_zwave_nvm_begin;
+  linker_upgradable_tokens_begin = linker_upgradable_tokens_end - SIZEOF(.uts);
   {%- else %}
-  linker_storage_end = linker_nvm_begin;
+  linker_upgradable_tokens_end = linker_nvm_begin;
+  linker_upgradable_tokens_begin = linker_upgradable_tokens_end - SIZEOF(.uts);
   {%- endif %}
   __nvm3Base = linker_nvm_begin;
+  linker_storage_end = linker_upgradable_tokens_begin;
 {%- else %} {#- trustzone_secure #}
   linker_storage_end = __main_flash_end__;
 {%- endif %} {#- trustzone_secure #}
@@ -491,6 +517,11 @@ heap_size = heap_limit - __HeapBase;
 {% if trustzone_secure is not defined %}
   {%- if app_flash_start and app_flash_size %}
   HIDDEN(app_flash_end = 0x{{ '%0x' % (app_flash_start) }} + 0x{{ '%0x' % (app_flash_size) }});
+  {%- if linker_zwave_nvm is defined %}
+  ASSERT( (linker_upgradable_tokens_begin + SIZEOF(.uts)) <= linker_zwave_nvm_begin, "Upgradable token storage overlaps with NVM3 storage !")
+  {%- else %}
+  ASSERT( (linker_upgradable_tokens_begin + SIZEOF(.uts)) <= linker_nvm_begin, "Upgradable token storage overlaps with NVM3 storage !")
+  {%- endif %}
   ASSERT( (linker_nvm_begin + SIZEOF(.nvm)) <= app_flash_end, "NVM3 is excessing the flash size !")
   {%- endif %}
 {%- endif %} {#- trustzone_secure #}

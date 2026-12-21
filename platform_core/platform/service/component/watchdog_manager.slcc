@@ -5,7 +5,7 @@ description: >
   Watchdog Manager service provides software watchdog management for monitoring
   code execution. It manages a hardware watchdog peripheral and provides multiple
   virtual software watchdogs that can be created, fed, enabled, and disabled
-  independently.
+  independently. Software watchdog UIDs are used for debug and reset attribution.
 category: Services|Watch Dog Manager
 quality: evaluation
 metadata:
@@ -20,6 +20,8 @@ source:
 - path: src/sl_watchdog_manager_power.c
   condition: [power_manager]
 - path: src/sl_watchdog_manager_platform.c
+- path: src/sl_watchdog_manager_cli.c
+  condition: [cli]
 include:
 - path: inc
   file_list:
@@ -28,9 +30,11 @@ include:
 - path: src
   file_list:
   - path: sli_watchdog_manager_hal.h
+  - path: sli_watchdog_manager_hal_clock_config.h
 provides:
 - name: watchdog_manager
 requires:
+- name: log_none
 - name: status
 - name: hal_wdog
 - name: hal_emu
@@ -38,6 +42,7 @@ requires:
 - name: sl_core
 - name: device
 - name: device_has_wdog
+- name: interrupt_manager
 template_contribution:
 - name: event_handler
   value:
@@ -65,6 +70,45 @@ template_contribution:
   condition: ["!kernel"]
 - name: component_catalog
   value: watchdog_manager
+- name: cli_group
+  value:
+    name: wd
+    help: Watchdog Manager commands
+  condition: [cli]
+- name: cli_command
+  value:
+    group: wd
+    name: timeout-get
+    handler: sl_watchdog_manager_cli_timeout_get
+    help: Get hardware watchdog timeout period (0-15)
+  condition: [cli]
+- name: cli_command
+  value:
+    group: wd
+    name: timeout-set
+    handler: sl_watchdog_manager_cli_timeout_set
+    help: Set hardware watchdog timeout period (0-15, 15 = max)
+    argument:
+    - type: uint8
+      help: Timeout period index (0-15)
+  condition: [cli]
+- name: cli_command
+  value:
+    group: wd
+    name: clock-get
+    handler: sl_watchdog_manager_cli_clock_get
+    help: Get hardware watchdog clock source
+  condition: [cli]
+- name: cli_command
+  value:
+    group: wd
+    name: clock-set
+    handler: sl_watchdog_manager_cli_clock_set
+    help: Set watchdog clock (hclk, lfrco, ulfrco, lfxo)
+    argument:
+    - type: string
+      help: Clock source name
+  condition: [cli]
 documentation:
   docset: gecko-platform
   document: service/watchdog_manager

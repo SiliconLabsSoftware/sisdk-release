@@ -34,7 +34,7 @@
 #include "sli_memory_manager_retention_control.h"
 #include "sli_code_classification.h"
 #include "em_device.h"
-#include "sl_assert.h"
+#include "sl_log_helper.h"
 
 #if !defined(DMEM_MEM_BASE)
 #define DMEM_MEM_BASE  SRAM_BASE
@@ -103,7 +103,7 @@ uint32_t sli_memory_manager_get_bank_id_by_addr(const sl_memory_heap_t *heap,
                                                 void *addr)
 {
   // Validate given address.
-  EFM_ASSERT((addr >= heap->base_addr) && (addr <= (void *)((uint8_t *)heap->base_addr + heap->size)));
+  SL_LOG_DEBUG_ASSERT((addr >= heap->base_addr) && (addr <= (void *)((uint8_t *)heap->base_addr + heap->size)));
   uint32_t bank_id;
   sli_retention_control_t *retention_control = (sli_retention_control_t *)heap->retention_control;
 
@@ -124,74 +124,8 @@ uintptr_t sli_memory_manager_get_bank_start_address_by_id(const sl_memory_heap_t
   sli_retention_control_t *retention_control =
     (sli_retention_control_t *)heap->retention_control;
 
-  EFM_ASSERT(retention_control != NULL);
+  SL_LOG_DEBUG_ASSERT(retention_control != NULL);
   return retention_control->get_bank_start_address_by_id(bank_id);
-}
-
-/***************************************************************************//**
- * Increments Bank Counters between a start bank ID and an end bank ID.
- ******************************************************************************/
-SL_CODE_CLASSIFY(SL_CODE_COMPONENT_MEMORY_MANAGER, SL_CODE_CLASS_TIME_CRITICAL)
-void sli_memory_manager_increment_bank_counter(sl_memory_heap_t *heap,
-                                               uint32_t start_id,
-                                               uint32_t end_id)
-{
-  EFM_ASSERT(start_id <= end_id);
-  sli_retention_control_t *retention_control = (sli_retention_control_t *)heap->retention_control;
-
-  for (uint32_t id = start_id; id <= end_id; id++) {
-    retention_control->banks_counter[id]++;
-    retention_control->enable_retention(id);
-  }
-}
-
-/***************************************************************************//**
- * Decrements Bank Counters between a start bank ID and an end bank ID.
- ******************************************************************************/
-SL_CODE_CLASSIFY(SL_CODE_COMPONENT_MEMORY_MANAGER, SL_CODE_CLASS_TIME_CRITICAL)
-void sli_memory_manager_decrement_bank_counter(sl_memory_heap_t *heap,
-                                               uint32_t start_id,
-                                               uint32_t end_id)
-{
-  EFM_ASSERT(start_id <= end_id);
-  sli_retention_control_t *retention_control = (sli_retention_control_t *)heap->retention_control;
-
-  for (uint32_t id = start_id; id <= end_id; id++) {
-    retention_control->banks_counter[id]--;
-    if (!retention_control->banks_counter[id]) {
-      retention_control->disable_retention(id);
-    }
-  }
-}
-
-/***************************************************************************//**
- * Adds size_bytes to retained_size (retention statistics). No-op when disabled.
- ******************************************************************************/
-SL_CODE_CLASSIFY(SL_CODE_COMPONENT_MEMORY_MANAGER, SL_CODE_CLASS_TIME_CRITICAL)
-void sli_memory_manager_retention_add_size(sl_memory_heap_t *heap,
-                                           size_t size_bytes)
-{
-  (void)heap;
-  (void)size_bytes;
-}
-
-/***************************************************************************//**
- * Subtracts size_bytes from retained_size (retention statistics). No-op when disabled.
- ******************************************************************************/
-SL_CODE_CLASSIFY(SL_CODE_COMPONENT_MEMORY_MANAGER, SL_CODE_CLASS_TIME_CRITICAL)
-void sli_memory_manager_retention_subtract_size(sl_memory_heap_t *heap,
-                                                size_t size_bytes)
-{
-  (void)heap;
-  (void)size_bytes;
-}
-
-/***************************************************************************//**
- * Updates the retained high watermark from the current retained_size. No-op when disabled.
- ******************************************************************************/
-void sli_memory_manager_retention_update_high_watermark(const sl_memory_heap_t *heap)
-{
-  (void)heap;
 }
 
 /*******************************************************************************
@@ -262,4 +196,18 @@ static sli_bank_coverage_t memory_manager_dmem_get_block_bank_coverage(void *sta
   block_coverage.end = (((uintptr_t)start_addr + block_size - 1) - (uintptr_t)DMEM_MEM_BASE) / DMEM_BANK0_SIZE;
 
   return block_coverage;
+}
+
+/***************************************************************************//**
+ * Apply memory-manager retention policy immediately before entering EM2/EM3.
+ ******************************************************************************/
+void sli_memory_manager_retention_em23_presleep(void)
+{
+}
+
+/***************************************************************************//**
+ * Restore memory-manager retention policy immediately after exiting EM2/EM3.
+ ******************************************************************************/
+void sli_memory_manager_retention_em23_postsleep(void)
+{
 }

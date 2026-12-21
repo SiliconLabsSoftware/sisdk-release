@@ -47,6 +47,9 @@
 #define USTIMER_TIMER4 4
 #define USTIMER_TIMER5 5
 #define USTIMER_TIMER6 6
+#define USTIMER_TIMER7 7
+#define USTIMER_TIMER8 8
+#define USTIMER_TIMER9 9
 
 #define USTIMER_WTIMER0 10
 #define USTIMER_WTIMER1 11
@@ -98,6 +101,24 @@
   #define TIMER_CLK         cmuClock_TIMER6
   #define TIMER_IRQ         TIMER6_IRQn
   #define TIMER_IRQHandler  TIMER6_IRQHandler
+
+#elif (USTIMER_TIMER == USTIMER_TIMER7) && (TIMER_COUNT >= 8)
+  #define TIMER_DEV         TIMER7
+  #define TIMER_CLK         cmuClock_TIMER7
+  #define TIMER_IRQ         TIMER7_IRQn
+  #define TIMER_IRQHandler  TIMER7_IRQHandler
+
+#elif (USTIMER_TIMER == USTIMER_TIMER8) && (TIMER_COUNT >= 9)
+  #define TIMER_DEV         TIMER8
+  #define TIMER_CLK         cmuClock_TIMER8
+  #define TIMER_IRQ         TIMER8_IRQn
+  #define TIMER_IRQHandler  TIMER8_IRQHandler
+
+#elif (USTIMER_TIMER == USTIMER_TIMER9) && (TIMER_COUNT >= 10)
+  #define TIMER_DEV         TIMER9
+  #define TIMER_CLK         cmuClock_TIMER9
+  #define TIMER_IRQ         TIMER9_IRQn
+  #define TIMER_IRQHandler  TIMER9_IRQHandler
 
 #elif (USTIMER_TIMER == USTIMER_WTIMER0) && (WTIMER_COUNT >= 1)
   #define TIMER_DEV         WTIMER0

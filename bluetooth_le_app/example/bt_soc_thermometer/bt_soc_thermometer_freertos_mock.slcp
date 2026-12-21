@@ -23,6 +23,8 @@ component:
   - id: gatt_configuration
   - id: gatt_service_device_information_override
   - id: bluetooth_feature_legacy_advertiser
+  - id: bluetooth_feature_extended_advertiser
+  - id: bluetooth_feature_connection_phy_update
   - id: bluetooth_feature_connection_role_peripheral
   - id: bluetooth_feature_gatt_server
   - id: bluetooth_feature_sm
@@ -63,6 +65,7 @@ config_file:
       file_id: gatt_configuration_file_id
     path: gatt_configuration.btconf
     directory: btconf
+  - path: config/app_config.h
 
 other_file:
   - path: image/readme_img0.png
@@ -104,10 +107,6 @@ template_contribution:
       help: "hello"
     condition:
       - cli
-
-post_build:
-  - path: ../../postbuild_profile/bt_common_s2.slpb
-    condition: [device_series_2, bootloader_app_properties]
 
 tag:
   - hwfilter:device:device_supports_bluetooth

@@ -3,13 +3,18 @@ package: platform_core
 label: ASN.1 Parsing
 description: >-
   This component provides support for ASN.1 parsing and writing using Mbed TLS.
+  This component is DEPRECATED and is replaced by a set of components including
+  mbedtls_asn1_parse and mbedtls_asn1_write.
 category: Platform|Security|Mbed TLS|Upper Layer
-quality: production
+quality: deprecated
 provides:
 - name: mbedtls_asn1
 requires:
 - name: mbedtls_asn1_parse
 - name: mbedtls_asn1_write
+documentation:
+  # Asn1_module — Functions to parse ASN.1 data structures
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/asn1_8h/
 metadata:
   sbom:
     reference: mbedtls_sbom

@@ -83,6 +83,7 @@ extern "C" {
 #define ECODE_NVM3_ERR_INT_TEST                       (SL_STATUS_FAIL)                                   ///< Internal Test error
 #define ECODE_NVM3_ERR_NVM_ACCESS                     (SL_STATUS_NVM3_NVM_ACCESS)                        ///< A NVM function call was failing
 #define ECODE_NVM3_ERR_ADDRESS_RANGE                  (SL_STATUS_NVM3_INVALID_ADDR)                      ///< Address and size is out of range of available NVM
+#define ECODE_NVM3_ERR_NOT_PERMITTED                  (SL_STATUS_PERMISSION)                             ///< Operation not allowed per permissions (e.g. reserved key range)
 
 /***************************************************************************//**
  *  @brief Definitions of NVM3 constraints.

@@ -11,6 +11,8 @@ ui_hints:
 
 provides:
 - name: psa_crypto_rsa
+- name: psa_public_key
+  allow_multiple: true
 
 requires:
 - name: psa_crypto_rsa_size
@@ -31,6 +33,9 @@ template_contribution:
 recommends:
 - id: psa_crypto_rsa_2048
   vendor: silabs
+documentation:
+  # PSA_WANT_KEY_TYPE_RSA_PUBLIC_KEY
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.PSA_WANT_KEY_TYPE_RSA_PUBLIC_KEY
 metadata:
   sbom:
     reference: mbedtls_sbom

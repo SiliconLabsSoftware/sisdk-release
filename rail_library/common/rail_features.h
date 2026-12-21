@@ -106,7 +106,7 @@ extern "C" {
 /// Boolean to indicate whether the selected chip supports OFDM PA.
 /// See also runtime refinement \ref RAIL_SupportsOFDMPA().
 /// @deprecated RAIL 2.x synonym of \ref SL_RAIL_SUPPORTS_OFDM_PA.
-#if (_SILICON_LABS_32B_SERIES_2_CONFIG == 5)
+#if (_SILICON_LABS_32B_SERIES_2_CONFIG == 5 || _SILICON_LABS_32B_SERIES_2_CONFIG == 10)
 #define RAIL_SUPPORTS_OFDM_PA 1
 #else
 #define RAIL_SUPPORTS_OFDM_PA 0
@@ -216,8 +216,11 @@ extern "C" {
   || (_SILICON_LABS_32B_SERIES_2_CONFIG == 7)  \
   || (_SILICON_LABS_32B_SERIES_2_CONFIG == 8)  \
   || (_SILICON_LABS_32B_SERIES_2_CONFIG == 9)  \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 10) \
   || (_SILICON_LABS_32B_SERIES_2_CONFIG == 11) \
-  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 13))
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 13) \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 14) \
+  || (_SILICON_LABS_32B_SERIES_3_CONFIG == 353))
 #define RAIL_SUPPORTS_EXTERNAL_THERMISTOR 1
 #else
 #define RAIL_SUPPORTS_EXTERNAL_THERMISTOR 0
@@ -229,7 +232,9 @@ extern "C" {
 /// Boolean to indicate whether the selected chip supports HFXO compensation.
 /// See also runtime refinement \ref RAIL_SupportsHFXOCompensation().
 /// @deprecated RAIL 2.x synonym of \ref SL_RAIL_SUPPORTS_HFXO_COMPENSATION.
-#if (_SILICON_LABS_32B_SERIES_2_CONFIG == 5)
+#if ((_SILICON_LABS_32B_SERIES_2_CONFIG == 5)  \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 10) \
+  || (_SILICON_LABS_32B_SERIES_3_CONFIG == 353))
 #define RAIL_SUPPORTS_HFXO_COMPENSATION RAIL_SUPPORTS_EXTERNAL_THERMISTOR
 #else
 #define RAIL_SUPPORTS_HFXO_COMPENSATION 0
@@ -244,8 +249,10 @@ extern "C" {
   || (_SILICON_LABS_32B_SERIES_2_CONFIG == 7)  \
   || (_SILICON_LABS_32B_SERIES_2_CONFIG == 8)  \
   || (_SILICON_LABS_32B_SERIES_2_CONFIG == 9)  \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 10) \
   || (_SILICON_LABS_32B_SERIES_2_CONFIG == 11) \
-  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 13))
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 13) \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 14))
 #define RAIL_SUPPORTS_AUXADC 1
 #else
 #define RAIL_SUPPORTS_AUXADC 0
@@ -260,7 +267,8 @@ extern "C" {
   || (_SILICON_LABS_32B_SERIES_2_CONFIG == 7)  \
   || (_SILICON_LABS_32B_SERIES_2_CONFIG == 9)  \
   || (_SILICON_LABS_32B_SERIES_2_CONFIG == 11) \
-  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 13))
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 13) \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 14))
 #define RAIL_SUPPORTS_PRECISION_LFRCO 1
 #else
 #define RAIL_SUPPORTS_PRECISION_LFRCO 0
@@ -279,11 +287,12 @@ extern "C" {
 /// RF Sense Energy Detection Mode.
 /// See also runtime refinement \ref RAIL_SupportsRfSenseEnergyDetection().
 /// @deprecated RAIL 2.x synonym of \ref SL_RAIL_SUPPORTS_RF_SENSE_ENERGY_DETECTION.
-#if ((_SILICON_LABS_32B_SERIES == 1)          \
-  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 2) \
-  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 7) \
-  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 9) \
-  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 11))
+#if ((_SILICON_LABS_32B_SERIES == 1)           \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 2)  \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 7)  \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 9)  \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 11) \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 14))
 #define RAIL_SUPPORTS_RFSENSE_ENERGY_DETECTION 1
 #else
 #define RAIL_SUPPORTS_RFSENSE_ENERGY_DETECTION 0
@@ -293,10 +302,11 @@ extern "C" {
 /// RF Sense Selective(OOK) Mode.
 /// See also runtime refinement \ref RAIL_SupportsRfSenseSelectiveOok().
 /// @deprecated RAIL 2.x synonym of \ref SL_RAIL_SUPPORTS_RF_SENSE_SELECTIVE_OOK.
-#if ((_SILICON_LABS_32B_SERIES_2_CONFIG == 2) \
-  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 7) \
-  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 9) \
-  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 11))
+#if ((_SILICON_LABS_32B_SERIES_2_CONFIG == 2)  \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 7)  \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 9)  \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 11) \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 14))
 #define RAIL_SUPPORTS_RFSENSE_SELECTIVE_OOK 1
 #else
 #define RAIL_SUPPORTS_RFSENSE_SELECTIVE_OOK 0
@@ -310,7 +320,7 @@ extern "C" {
 /// VDET voltage measurement feature.
 /// See also runtime refinement \ref RAIL_SupportsVdet().
 /// @deprecated RAIL 2.x synonym of \ref SL_RAIL_SUPPORTS_VDET.
-#if (_SILICON_LABS_32B_SERIES_2_CONFIG == 5)
+#if (_SILICON_LABS_32B_SERIES_2_CONFIG == 5) || (_SILICON_LABS_32B_SERIES_2_CONFIG == 10)
 #define RAIL_SUPPORTS_VDET 1
 #else
 #define RAIL_SUPPORTS_VDET 0
@@ -381,9 +391,10 @@ extern "C" {
 /// Angle-of-Departure transmits.
 /// See also runtime refinement \ref RAIL_BLE_SupportsAntennaSwitching().
 /// @deprecated RAIL 2.x synonym of \ref SL_RAIL_BLE_SUPPORTS_ANTENNA_SWITCHING.
-#if ((_SILICON_LABS_32B_SERIES_2_CONFIG == 2) \
-  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 4) \
-  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 6) \
+#if ((_SILICON_LABS_32B_SERIES_2_CONFIG == 2)  \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 4)  \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 6)  \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 11) \
   || (_SILICON_LABS_32B_SERIES_3_CONFIG >= 300))
 #define RAIL_BLE_SUPPORTS_ANTENNA_SWITCHING RAIL_SUPPORTS_PROTOCOL_BLE
 #else
@@ -401,6 +412,7 @@ extern "C" {
   || (_SILICON_LABS_32B_SERIES_2_CONFIG == 7)  \
   || (_SILICON_LABS_32B_SERIES_2_CONFIG == 9)  \
   || (_SILICON_LABS_32B_SERIES_2_CONFIG == 11) \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 14) \
   || (_SILICON_LABS_32B_SERIES_3_CONFIG >= 300))
 #define RAIL_BLE_SUPPORTS_CODED_PHY RAIL_SUPPORTS_PROTOCOL_BLE
 #else
@@ -420,6 +432,7 @@ extern "C" {
   || (_SILICON_LABS_32B_SERIES_2_CONFIG == 7)  \
   || (_SILICON_LABS_32B_SERIES_2_CONFIG == 9)  \
   || (_SILICON_LABS_32B_SERIES_2_CONFIG == 11) \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 14) \
   || (_SILICON_LABS_32B_SERIES_3_CONFIG >= 300))
 #define RAIL_BLE_SUPPORTS_SIMULSCAN_PHY RAIL_SUPPORTS_PROTOCOL_BLE
 #else
@@ -437,6 +450,7 @@ extern "C" {
   || (_SILICON_LABS_32B_SERIES_2_CONFIG == 7)  \
   || (_SILICON_LABS_32B_SERIES_2_CONFIG == 9)  \
   || (_SILICON_LABS_32B_SERIES_2_CONFIG == 11) \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 14) \
   || (_SILICON_LABS_32B_SERIES_3_CONFIG >= 300))
 #define RAIL_BLE_SUPPORTS_CTE RAIL_SUPPORTS_PROTOCOL_BLE
 #else
@@ -447,10 +461,11 @@ extern "C" {
 /// Quuppa PHY.
 /// See also runtime refinement \ref RAIL_BLE_SupportsQuuppa().
 /// @deprecated RAIL 2.x synonym of \ref SL_RAIL_BLE_SUPPORTS_QUUPPA.
-#if ((_SILICON_LABS_32B_SERIES_2_CONFIG == 2) \
-  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 7) \
-  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 9) \
-  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 11))
+#if ((_SILICON_LABS_32B_SERIES_2_CONFIG == 2)  \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 7)  \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 9)  \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 11) \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 14))
 #define RAIL_BLE_SUPPORTS_QUUPPA RAIL_SUPPORTS_PROTOCOL_BLE
 #else
 #define RAIL_BLE_SUPPORTS_QUUPPA 0
@@ -485,8 +500,9 @@ extern "C" {
 /// Boolean to indicate whether the selected chip supports BLE
 /// CS (Channel Sounding).
 /// @deprecated RAIL 2.x synonym of \ref SL_RAIL_BLE_SUPPORTS_CS.
-#if ((_SILICON_LABS_32B_SERIES_2_CONFIG == 4) \
-  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 11))
+#if ((_SILICON_LABS_32B_SERIES_2_CONFIG == 4)  \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 11) \
+  || (_SILICON_LABS_32B_SERIES_3_CONFIG == 353))
 #define RAIL_BLE_SUPPORTS_CS RAIL_SUPPORTS_PROTOCOL_BLE
 #else
 #define RAIL_BLE_SUPPORTS_CS 0
@@ -543,7 +559,7 @@ extern "C" {
 #if ((_SILICON_LABS_32B_SERIES_2_CONFIG == 1) \
   || (_SILICON_LABS_32B_SERIES_2_CONFIG == 4) \
   || (_SILICON_LABS_32B_SERIES_2_CONFIG == 6) \
-  || (_SILICON_LABS_32B_SERIES_3_CONFIG == 301))
+  || (_SILICON_LABS_32B_SERIES == 3))
 #define RAIL_IEEE802154_SUPPORTS_RX_CHANNEL_SWITCHING (RAIL_SUPPORTS_IEEE802154_BAND_2P4)
 #else
 #define RAIL_IEEE802154_SUPPORTS_RX_CHANNEL_SWITCHING 0
@@ -552,7 +568,9 @@ extern "C" {
 /// Boolean to indicate whether the selected chip supports a front end module.
 /// See also runtime refinement \ref RAIL_IEEE802154_SupportsFemPhy().
 /// @deprecated RAIL 2.x synonym of \ref SL_RAIL_IEEE802154_SUPPORTS_FEM_PHY.
-#if (_SILICON_LABS_32B_SERIES_2_CONFIG != 8)
+/// Margay (config 8 / xg28) and Curl (config 11 / xg2b) have no 15.4 FEM PHYs.
+#if ((_SILICON_LABS_32B_SERIES_2_CONFIG != 8) \
+  && (_SILICON_LABS_32B_SERIES_2_CONFIG != 11))
 #define RAIL_IEEE802154_SUPPORTS_FEM_PHY (RAIL_SUPPORTS_IEEE802154_BAND_2P4)
 #else
 #define RAIL_IEEE802154_SUPPORTS_FEM_PHY 0
@@ -639,7 +657,8 @@ extern "C" {
 /// RAIL_IEEE802154_SupportsGModeSwitch().
 /// @deprecated RAIL 2.x synonym of \ref SL_RAIL_IEEE802154_SUPPORTS_G_MODE_SWITCH.
 #if ((_SILICON_LABS_32B_SERIES_2_CONFIG == 5) \
-  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 8))
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 8) \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 10))
 #define RAIL_IEEE802154_SUPPORTS_G_MODESWITCH \
   RAIL_IEEE802154_SUPPORTS_G_SUBSET_GB868  // limit to Sub-GHz for now
 #else
@@ -723,7 +742,7 @@ extern "C" {
 /// or concurrent mode.
 /// See also runtime refinement \ref RAIL_IEEE802154_SupportsDualPaConfig().
 /// @deprecated RAIL 2.x synonym of \ref SL_RAIL_IEEE802154_SUPPORTS_DUAL_PA_CONFIG.
-#if (_SILICON_LABS_32B_SERIES_2_CONFIG == 5)
+#if (_SILICON_LABS_32B_SERIES_2_CONFIG == 5 || _SILICON_LABS_32B_SERIES_2_CONFIG == 10)
 #define RAIL_IEEE802154_SUPPORTS_DUAL_PA_CONFIG 1
 #else
 #define RAIL_IEEE802154_SUPPORTS_DUAL_PA_CONFIG 0
@@ -731,7 +750,8 @@ extern "C" {
 
 /// Boolean to indicate whether the selected chip supports the pa power setting table.
 /// @deprecated RAIL 2.x synonym of \ref SL_RAIL_SUPPORTS_DBM_POWERSETTING_MAPPING_TABLE.
-#if ((_SILICON_LABS_32B_SERIES_2_CONFIG == 5) \
+#if ((_SILICON_LABS_32B_SERIES_2_CONFIG == 5)  \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 10) \
   || (_SILICON_LABS_32B_SERIES_3_CONFIG >= 300))
 #define RAIL_SUPPORTS_DBM_POWERSETTING_MAPPING_TABLE 1
 #else
@@ -793,8 +813,9 @@ extern "C" {
 /// See also runtime refinement \ref
 /// RAIL_SupportsProtocolWiSUN().
 /// @deprecated RAIL 2.x synonym of \ref SL_RAIL_SUPPORTS_PROTOCOL_WI_SUN.
-#if ((_SILICON_LABS_32B_SERIES_2_CONFIG == 5) \
-  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 8) \
+#if ((_SILICON_LABS_32B_SERIES_2_CONFIG == 5)  \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 8)  \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 10) \
   || (_SILICON_LABS_32B_SERIES_2_CONFIG == 13))
 #define RAIL_SUPPORTS_PROTOCOL_WI_SUN 1
 #else
@@ -854,6 +875,7 @@ extern "C" {
 #if (((_SILICON_LABS_32B_SERIES_2_CONFIG >= 3) \
   && (_SILICON_LABS_32B_SERIES_2_CONFIG != 7)  \
   && (_SILICON_LABS_32B_SERIES_2_CONFIG != 9)) \
+  && (_SILICON_LABS_32B_SERIES_2_CONFIG != 14) \
   || (_SILICON_LABS_32B_SERIES_3_CONFIG >= 300))
 #define RAIL_SUPPORTS_SQ_PHY 1
 #else
@@ -947,15 +969,20 @@ extern "C" {
 /// Boolean to indicate whether the selected chip supports BTC.
 /// See also runtime refinement \ref RAIL_SupportsProtocolBTC().
 /// @deprecated RAIL 2.x synonym of \ref SL_RAIL_SUPPORTS_PROTOCOL_BTC.
+#if (_SILICON_LABS_32B_SERIES_3_CONFIG == 353)
+#define RAIL_SUPPORTS_PROTOCOL_BTC RAIL_SUPPORTS_2P4GHZ_BAND
+#else
 #define RAIL_SUPPORTS_PROTOCOL_BTC (0U)
+#endif
 #endif//DOXYGEN_UNDOCUMENTED
 
 /// Boolean to indicate whether the selected chip supports
 /// configurable RSSI threshold set by \ref RAIL_SetRssiDetectThreshold().
 /// See also runtime refinement \ref RAIL_SupportsRssiDetectThreshold().
 /// @deprecated RAIL 2.x synonym of \ref SL_RAIL_SUPPORTS_RSSI_DETECT_THRESHOLD.
-#if ((_SILICON_LABS_32B_SERIES_2_CONFIG == 3) \
-  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 5) \
+#if ((_SILICON_LABS_32B_SERIES_2_CONFIG == 3)  \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 5)  \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 10) \
   || (_SILICON_LABS_32B_SERIES_2_CONFIG == 13))
 #define RAIL_SUPPORTS_RSSI_DETECT_THRESHOLD (1U)
 #else
@@ -966,7 +993,7 @@ extern "C" {
 /// thermal protection set by \ref RAIL_ConfigThermalProtection().
 /// See also runtime refinement \ref RAIL_SupportsThermalProtection().
 /// @deprecated RAIL 2.x synonym of \ref SL_RAIL_SUPPORTS_THERMAL_PROTECTION.
-#if (_SILICON_LABS_32B_SERIES_2_CONFIG == 5)
+#if (_SILICON_LABS_32B_SERIES_2_CONFIG == 5 || _SILICON_LABS_32B_SERIES_2_CONFIG == 10)
   #define RAIL_SUPPORTS_THERMAL_PROTECTION  (1U)
 #else
   #define RAIL_SUPPORTS_THERMAL_PROTECTION  (0U)
@@ -986,7 +1013,7 @@ extern "C" {
 /// enabled by \ref RAIL_RX_OPTION_ENABLE_COLLISION_DETECTION
 /// See also runtime refinement \ref RAIL_SupportsCollisionDetection().
 /// @deprecated RAIL 2.x synonym of \ref SL_RAIL_SUPPORTS_COLLISION_DETECTION.
-#if (_SILICON_LABS_32B_SERIES_2_CONFIG == 5)
+#if (_SILICON_LABS_32B_SERIES_2_CONFIG == 5 || _SILICON_LABS_32B_SERIES_2_CONFIG == 10)
   #define RAIL_SUPPORTS_COLLISION_DETECTION  (1U)
 #else
   #define RAIL_SUPPORTS_COLLISION_DETECTION  (0U)
@@ -1019,7 +1046,7 @@ extern "C" {
 /// bypass for external FEM.
 /// See also runtime refinement \ref RAIL_SupportsPrsLnaBypass().
 /// @deprecated RAIL 2.x synonym of \ref SL_RAIL_SUPPORTS_PRS_LNA_BYPASS.
-#if (_SILICON_LABS_32B_SERIES_2_CONFIG == 5)
+#if (_SILICON_LABS_32B_SERIES_2_CONFIG == 5 || _SILICON_LABS_32B_SERIES_2_CONFIG == 10)
   #define RAIL_SUPPORTS_PRS_LNA_BYPASS (1U)
 #else
   #define RAIL_SUPPORTS_PRS_LNA_BYPASS (0U)

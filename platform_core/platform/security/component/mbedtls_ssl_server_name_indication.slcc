@@ -13,7 +13,8 @@ template_contribution:
 - name: mbedtls_config
   value: MBEDTLS_SSL_SERVER_NAME_INDICATION
 documentation:
-  url: https://mbed-tls.readthedocs.io/projects/api/en/development/api/file/mbedtls__config_8h/#c.MBEDTLS_SSL_SERVER_NAME_INDICATION
+  # MBEDTLS_SSL_SERVER_NAME_INDICATION
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/mbedtls__config_8h/#c.MBEDTLS_SSL_SERVER_NAME_INDICATION
 metadata:
   sbom:
     reference: mbedtls_sbom

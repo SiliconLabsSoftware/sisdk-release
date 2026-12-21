@@ -47,6 +47,9 @@ template_contribution:
 - name: psa_crypto_config
   value: MBEDTLS_PSA_CRYPTO_EXTERNAL_RNG
 
+documentation:
+  # MBEDTLS_PSA_CRYPTO_EXTERNAL_RNG
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.MBEDTLS_PSA_CRYPTO_EXTERNAL_RNG
 metadata:
   sbom:
     license: Zlib

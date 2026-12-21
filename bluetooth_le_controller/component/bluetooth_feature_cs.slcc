@@ -12,6 +12,7 @@ requires:
 - name: "bluetooth_controller"
 - name: "bluetooth_feature_cs_link"
 - name: "device_supports_bluetooth_cs"
+- name: "sl_rail_util_ble_cs"
 recommends:
 - id: "bluetooth_feature_cs_connection"
   condition:

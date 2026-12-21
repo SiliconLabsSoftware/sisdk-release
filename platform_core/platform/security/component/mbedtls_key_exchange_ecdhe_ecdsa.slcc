@@ -19,6 +19,9 @@ requires:
 template_contribution:
 - name: mbedtls_config
   value: MBEDTLS_KEY_EXCHANGE_ECDHE_ECDSA_ENABLED
+documentation:
+  # Key Exchange — ECDH (basis for ECDHE-ECDSA TLS key exchange)
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/mbedtls__config_8h/#c.MBEDTLS_KEY_EXCHANGE_ECDHE_ECDSA_ENABLED
 metadata:
   sbom:
     reference: mbedtls_sbom

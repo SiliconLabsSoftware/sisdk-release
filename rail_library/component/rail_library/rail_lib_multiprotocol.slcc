@@ -17,6 +17,10 @@ requires:
 - name: sl_rail_util_mp_transition_time
   condition:
   - device_series_3
+  # Drain HWSCHED deferred START/FAIL/RESUME from process_action / RTOS worker.
+- name: sl_rail_util_scheduler
+  condition:
+  - device_has_hwsched
 recommends:
 - id: rail_lib_multiprotocol_alpha_chips
   vendor: silabs
@@ -363,6 +367,43 @@ library:
   condition:
   - toolchain_llvm
   - device_sdid_240
+  - device_is_module
+
+- path: autogen/librail_release/librail_multiprotocol_efr32xg2e_iar_release.a
+  condition:
+  - toolchain_iar
+  - device_sdid_265
+  unless:
+  - device_is_module
+- path: autogen/librail_release/librail_multiprotocol_efr32xg2e_gcc_release.a
+  condition:
+  - toolchain_gcc
+  - device_sdid_265
+  unless:
+  - device_is_module
+  - toolchain_llvm
+- path: autogen/librail_release/librail_multiprotocol_efr32xg2e_llvm_release.a
+  condition:
+  - toolchain_llvm
+  - device_sdid_265
+  unless:
+  - device_is_module
+- path: autogen/librail_release/librail_multiprotocol_module_efr32xg2e_iar_release.a
+  condition:
+  - toolchain_iar
+  - device_sdid_265
+  - device_is_module
+- path: autogen/librail_release/librail_multiprotocol_module_efr32xg2e_gcc_release.a
+  condition:
+  - toolchain_gcc
+  - device_sdid_265
+  - device_is_module
+  unless:
+  - toolchain_llvm
+- path: autogen/librail_release/librail_multiprotocol_module_efr32xg2e_llvm_release.a
+  condition:
+  - toolchain_llvm
+  - device_sdid_265
   - device_is_module
 
 - path: autogen/librail_release/librail_multiprotocol_efr32xg2d_iar_release.a

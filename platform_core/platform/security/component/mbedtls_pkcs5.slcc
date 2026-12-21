@@ -6,17 +6,17 @@ description: >-
   This component enables the implementation of PBES2- and PBKDF2 algorithms from
   RSA Labratories' PKCS #5 specification.
 category: Platform|Security|Mbed TLS|Password-Based Cryptography
+ui_hints:
+  visibility: never
 
 provides:
 - name: mbedtls_pkcs5
 
 requires:
-- name: mbedtls_core
-- name: mbedtls_error
 - name: mbedtls_cipher
 - name: mbedtls_hmac
-- name: mbedtls_asn1
-- name: mbedtls_oid
+- name: mbedtls_asn1_parse
+- name: mbedtls_asn1_write
 
 # This module uses the MD and Cipher abstraction layers that have not been 'Use
 # PSA' enabled.
@@ -24,8 +24,11 @@ conflicts:
 - name: tz_secure_key_library_ns
 
 template_contribution:
-- name: mbedtls_config
+- name: psa_crypto_builtin_config
   value: MBEDTLS_PKCS5_C
+documentation:
+  # Builtin primitive (mbedtls/private/pkcs5.h)
+  url: https://github.com/Mbed-TLS/TF-PSA-Crypto/blob/v1.1.1/drivers/builtin/include/mbedtls/private/pkcs5.h
 metadata:
   sbom:
     reference: mbedtls_sbom

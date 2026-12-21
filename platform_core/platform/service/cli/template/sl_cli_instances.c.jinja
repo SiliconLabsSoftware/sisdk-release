@@ -8,7 +8,7 @@
 #if defined(SL_CATALOG_KERNEL_PRESENT) && SL_CLI_TICK_ENABLE
 #include "cmsis_os2.h"
 #include "sl_cmsis_os2_common.h"
-#include "sl_assert.h"
+#include "sl_log_helper.h"
 #endif // defined(SL_CATALOG_KERNEL_PRESENT)
 
 {% for instance in cli_instances %}#include "sl_cli_config_{{ instance }}.h"
@@ -37,7 +37,6 @@ extern sl_cli_command_group_t *SL_CLI_{{ instance  | upper }}_COMMAND_GROUP;
 #if defined(SL_CATALOG_KERNEL_PRESENT) && SL_CLI_TICK_ENABLE
 __ALIGNED(8) static uint8_t {{ instance }}_task_stack[(SL_CLI_{{ instance  | upper }}_TASK_STACK_SIZE * sizeof(void *)) & 0xFFFFFFF8u];
 __ALIGNED(4) static uint8_t {{ instance }}_thread_cb[osThreadCbSize];
-static osThreadId_t {{ instance }}_thread_id;
 #endif
 static sl_cli_t sl_cli_{{ instance }};
 sl_cli_handle_t sl_cli_{{ instance }}_handle = &sl_cli_{{ instance }};
@@ -77,11 +76,10 @@ void sl_cli_instances_init(void)
 #endif
   instance_parameters.default_command_group = sl_cli_default_command_group;
 #if defined(SL_CATALOG_KERNEL_PRESENT) && SL_CLI_TICK_ENABLE
-  instance_parameters.thread_id = &{{ instance }}_thread_id;
   instance_parameters.thread_cb = {{ instance }}_thread_cb;
   instance_parameters.stack = {{ instance }}_task_stack;
   instance_parameters.stack_size = (SL_CLI_{{ instance  | upper }}_TASK_STACK_SIZE * sizeof(void *)) & 0xFFFFFFF8u;
-  EFM_ASSERT(SL_CLI_{{ instance  | upper }}_TASK_PRIORITY < osPriorityISR);
+  SL_LOG_DEBUG_ASSERT(SL_CLI_{{ instance  | upper }}_TASK_PRIORITY < osPriorityISR);
   instance_parameters.prio = (osPriority_t)SL_CLI_{{ instance  | upper }}_TASK_PRIORITY;
   instance_parameters.start_delay_ms = SL_CLI_{{ instance  | upper }}_TASK_START_DELAY_MS;
   instance_parameters.loop_delay_ms = SL_CLI_{{ instance  | upper }}_TASK_LOOP_DELAY_MS;

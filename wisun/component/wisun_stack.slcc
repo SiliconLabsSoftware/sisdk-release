@@ -34,8 +34,10 @@ requires:
 
 recommends:
 - id: "wisun_stack_library"
+  unless: [wisun_dc_client_library]
   vendor: silabs
 - id: "wisun_stack_ffn"
+  unless: [wisun_dc_client_library]
   vendor: silabs
 - id: "rail_lib_singleprotocol"
   vendor: silabs
@@ -45,6 +47,9 @@ recommends:
 provides:
 - name: "wisun_stack"
 - name: "a_wisun_stack"
+
+define:
+- name: DEBUG_EFM
 
 template_contribution:
 - name: "event_handler"
@@ -70,6 +75,7 @@ include:
   - path: "sl_wisun_trace_api.h"
   - path: "sl_wisun_alloc.h"
   - path: "sli_wisun_internal_api.h"
+  - path: "sli_wisun_timer_group.h"
   - path: "sli_wisun_timer_service.h"
   - path: "sl_wisun_connection_params_api.h"
   - path: "sl_wisun_lfn_params_api.h"

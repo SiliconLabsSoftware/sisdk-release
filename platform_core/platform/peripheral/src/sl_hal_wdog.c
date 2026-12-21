@@ -41,6 +41,8 @@ extern __INLINE void sl_hal_wdog_lock(WDOG_TypeDef *wdog);
 extern __INLINE void sl_hal_wdog_wait_sync(WDOG_TypeDef *wdog);
 extern __INLINE void sl_hal_wdog_wait_ready(WDOG_TypeDef *wdog);
 extern __INLINE void sl_hal_wdog_unlock(WDOG_TypeDef *wdog);
+extern __INLINE void sl_hal_wdog_enable_reset(WDOG_TypeDef *wdog);
+extern __INLINE void sl_hal_wdog_disable_reset(WDOG_TypeDef *wdog);
 extern __INLINE void sl_hal_wdog_clear_interrupts(WDOG_TypeDef *wdog,
                                                   uint32_t flags);
 extern __INLINE void sl_hal_wdog_disable_interrupts(WDOG_TypeDef *wdog,
@@ -59,10 +61,11 @@ extern __INLINE bool sl_hal_wdog_is_locked(WDOG_TypeDef *wdog);
  ******************************************************************************/
 void sl_hal_wdog_enable(WDOG_TypeDef *wdog)
 {
-  EFM_ASSERT(SL_HAL_WDOG_REF_VALID(wdog));
+  SL_LOG_DEBUG_ASSERT(SL_HAL_WDOG_REF_VALID(wdog));
 
   // SYNCBUSY may stall when locked.
   if ((wdog->STATUS & _WDOG_STATUS_LOCK_MASK) == WDOG_STATUS_LOCK_LOCKED) {
+    SL_PRINT_STRING_WARN("WDOG: locked, enable ignored\r\n");
     return;
   }
 
@@ -74,10 +77,11 @@ void sl_hal_wdog_enable(WDOG_TypeDef *wdog)
  ******************************************************************************/
 void sl_hal_wdog_disable(WDOG_TypeDef *wdog)
 {
-  EFM_ASSERT(SL_HAL_WDOG_REF_VALID(wdog));
+  SL_LOG_DEBUG_ASSERT(SL_HAL_WDOG_REF_VALID(wdog));
 
   // SYNCBUSY may stall when locked.
   if ((wdog->STATUS & _WDOG_STATUS_LOCK_MASK) == WDOG_STATUS_LOCK_LOCKED) {
+    SL_PRINT_STRING_WARN("WDOG: locked, disable ignored\r\n");
     return;
   }
 
@@ -91,7 +95,7 @@ void sl_hal_wdog_disable(WDOG_TypeDef *wdog)
  ******************************************************************************/
 void sl_hal_wdog_feed(WDOG_TypeDef *wdog)
 {
-  EFM_ASSERT(SL_HAL_WDOG_REF_VALID(wdog));
+  SL_LOG_DEBUG_ASSERT(SL_HAL_WDOG_REF_VALID(wdog));
 
   // WDOG should not be fed while it is disabled.
   if ((wdog->EN & WDOG_EN_EN) == 0U) {
@@ -116,7 +120,7 @@ void sl_hal_wdog_feed(WDOG_TypeDef *wdog)
 void sl_hal_wdog_init(WDOG_TypeDef *wdog,
                       const sl_hal_wdog_init_t *init)
 {
-  EFM_ASSERT(SL_HAL_WDOG_REF_VALID(wdog));
+  SL_LOG_DEBUG_ASSERT(SL_HAL_WDOG_REF_VALID(wdog));
 
   sl_hal_wdog_disable(wdog);
   sl_hal_wdog_wait_ready(wdog);
@@ -157,6 +161,12 @@ void sl_hal_wdog_init(WDOG_TypeDef *wdog,
     sl_hal_wdog_lock(wdog);
     sl_hal_wdog_wait_sync(wdog);
   }
+  SL_PRINT_STRING_DEBUG("WDOG: period=%d window=%d\r\n",
+                        (int)init->period_select,
+                        (int)init->window_time_select);
+  SL_PRINT_STRING_DEBUG("WDOG: warning=%d lock=%d\r\n",
+                        (int)init->warning_time_select,
+                        (int)init->lock);
 }
 
 #endif /* defined(WDOG_COUNT) && (WDOG_COUNT > 0) */

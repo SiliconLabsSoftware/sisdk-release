@@ -41,7 +41,7 @@ include:
 - path: platform/service/legacy_hal/inc/
   file_list:
   - path: crc.h
-  - path: random.h
+  - path: sl_zigbee_random.h
   - path: hal.h
   - path: hal/hal.h
   - path: micro_host.h
@@ -70,6 +70,9 @@ include:
 template_contribution:
 - name: component_catalog
   value: zigbee_host_unix_library
+documentation:
+  docset: zigbee
+  document: zigbee-af-api/host-framework-common
 metadata:
   sbom:
     license: MSLA AND Zlib

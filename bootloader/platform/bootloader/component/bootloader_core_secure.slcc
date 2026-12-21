@@ -148,9 +148,15 @@ template_contribution:
   value: 0x08000000
   condition:
   - device_sdid_250     # XG2B
+- name: bootloader_flash_addr
+  value: 0x08000000
+  condition:
+  - device_sdid_265     # XG2E
 - name: bootloader_main_size
   value: 0x5000
 
+- name: default_stack_size_override
+  value: 2048
 toolchain_settings:
 - option: gcc_compiler_option
   value: -std=gnu99
@@ -166,6 +172,8 @@ toolchain_settings:
   # to override toolchain_lto's 'enabled' for the secure project specifically.
 - option: link_time_optimization
   value: disabled
+documentation:
+  url: https://docs.silabs.com/mcu-bootloader/latest/bootloader-user-guide-gsdk-4/10-gecko-bootloader-and-trustzone
 metadata:
   sbom:
     license: MSLA

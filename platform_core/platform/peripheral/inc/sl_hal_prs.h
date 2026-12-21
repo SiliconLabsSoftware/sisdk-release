@@ -40,7 +40,7 @@ extern "C" {
 #endif
 #include <stdbool.h>
 #include <stddef.h>
-#include "sl_assert.h"
+#include "sl_log_helper.h"
 #include "sl_status.h"
 #include "sl_device_gpio.h"
 #include "sl_enum.h"
@@ -216,8 +216,10 @@ sl_status_t sl_hal_prs_get_free_channel(uint8_t *channel,
  * @details
  *   This function searches for the first available async PRS channel,
  *   optionally considering GPIO port constraints. Some devices can only route
- *   specific PRS channels to certain GPIO ports (e.g., async channels 0-5 to
- *   GPIO ports A and B, channels 6-11 to GPIO ports C and D).
+ *   specific PRS channels to certain GPIO ports (e.g., async channels
+ *   SL_HAL_PRS_FIRST_ASYNC_CHANNEL_GPIO_PAB .. SL_HAL_PRS_FIRST_ASYNC_CHANNEL_GPIO_PCD-1
+ *   to GPIO ports A and B, and channels SL_HAL_PRS_FIRST_ASYNC_CHANNEL_GPIO_PCD ..
+ *   SL_HAL_PRS_ASYNC_CHAN_COUNT-1 to GPIO ports C and D).
  *
  *   If gpio_port_pin is provided, the function considers GPIO routing constraints
  *   and returns a channel that can be routed to the specified GPIO port.
@@ -283,8 +285,9 @@ void sl_hal_prs_connect_channel_consumer(uint8_t channel,
  *  There are certain restrictions to where a PRS channel can be routed. Consult
  *  the datasheet of the device to see if the selected @p channel is routable
  *  to the requested gpio @p port . Some devices for instance can only route
- *  the async channels 0-5 on GPIO pins PAx and PBx while async channels 6-11
- *  can only be routed to GPIO pins PCx and PDx. It applies for sync/async
+ *  async channels below SL_HAL_PRS_FIRST_ASYNC_CHANNEL_GPIO_PCD on GPIO pins
+ *  PAx and PBx while higher async channels (through SL_HAL_PRS_ASYNC_CHAN_COUNT-1) can
+ *  only be routed to GPIO pins PCx and PDx. It applies for sync/async
  *  channels.
  *
  * @param[in] channel
@@ -325,7 +328,7 @@ void sl_hal_prs_pin_output(uint8_t channel,
 __INLINE void sl_hal_prs_async_set_channel_swlevel(uint8_t channel,
                                                    bool level)
 {
-  EFM_ASSERT(channel < SL_HAL_PRS_ASYNC_CHAN_COUNT);
+  SL_LOG_DEBUG_ASSERT(channel < SL_HAL_PRS_ASYNC_CHAN_COUNT);
 
   level ? (PRS->ASYNC_SWLEVEL_SET = 0x1 << channel) \
   : (PRS->ASYNC_SWLEVEL_CLR = 0x1 << channel);
@@ -343,7 +346,7 @@ __INLINE void sl_hal_prs_async_set_channel_swlevel(uint8_t channel,
  ******************************************************************************/
 __INLINE bool sl_hal_prs_async_get_channel_swlevel(uint8_t channel)
 {
-  EFM_ASSERT(channel < SL_HAL_PRS_ASYNC_CHAN_COUNT);
+  SL_LOG_DEBUG_ASSERT(channel < SL_HAL_PRS_ASYNC_CHAN_COUNT);
 
   return (PRS->ASYNC_SWLEVEL >> channel) & _PRS_ASYNC_SWLEVEL_CH0LEVEL_MASK;
 }
@@ -366,11 +369,11 @@ __INLINE bool sl_hal_prs_get_channel_value(uint8_t channel,
                                            sl_hal_prs_channel_type_t channel_type)
 {
   if (channel_type == SL_HAL_PRS_TYPE_ASYNC) {
-    EFM_ASSERT(channel < SL_HAL_PRS_ASYNC_CHAN_COUNT);
+    SL_LOG_DEBUG_ASSERT(channel < SL_HAL_PRS_ASYNC_CHAN_COUNT);
 
     return (PRS->ASYNC_PEEK >> channel) & _PRS_ASYNC_PEEK_CH0VAL_MASK;
   } else {
-    EFM_ASSERT(channel < SL_HAL_PRS_SYNC_CHAN_COUNT);
+    SL_LOG_DEBUG_ASSERT(channel < SL_HAL_PRS_SYNC_CHAN_COUNT);
 
     return (PRS->SYNC_PEEK >> channel) & _PRS_SYNC_PEEK_CH0VAL_MASK;
   }
@@ -391,7 +394,7 @@ __INLINE bool sl_hal_prs_get_channel_value(uint8_t channel,
  ******************************************************************************/
 __INLINE void sl_hal_prs_async_set_channel_swpulse(uint8_t channel)
 {
-  EFM_ASSERT(channel < SL_HAL_PRS_ASYNC_CHAN_COUNT);
+  SL_LOG_DEBUG_ASSERT(channel < SL_HAL_PRS_ASYNC_CHAN_COUNT);
 
   PRS->ASYNC_SWPULSE_SET = 0x1 << channel;
 }
@@ -411,7 +414,7 @@ __INLINE void sl_hal_prs_async_set_channel_swpulse(uint8_t channel)
 __INLINE void sl_hal_prs_async_connect_channel_producer(uint8_t channel,
                                                         sl_hal_prs_async_producer_signal_t producer_signal)
 {
-  EFM_ASSERT(channel < SL_HAL_PRS_ASYNC_CHAN_COUNT);
+  SL_LOG_DEBUG_ASSERT(channel < SL_HAL_PRS_ASYNC_CHAN_COUNT);
 
   PRS->ASYNC_CH[channel].CTRL &= ~(_PRS_ASYNC_CH_CTRL_SIGSEL_MASK | _PRS_ASYNC_CH_CTRL_SOURCESEL_MASK);
   PRS->ASYNC_CH[channel].CTRL |= producer_signal;
@@ -432,7 +435,7 @@ __INLINE void sl_hal_prs_async_connect_channel_producer(uint8_t channel,
 __INLINE void sl_hal_prs_sync_connect_channel_producer(uint8_t channel,
                                                        sl_hal_prs_sync_producer_signal_t producer_signal)
 {
-  EFM_ASSERT(channel < SL_HAL_PRS_SYNC_CHAN_COUNT);
+  SL_LOG_DEBUG_ASSERT(channel < SL_HAL_PRS_SYNC_CHAN_COUNT);
 
   PRS->SYNC_CH[channel].CTRL &= ~(_PRS_SYNC_CH_CTRL_SIGSEL_MASK | _PRS_SYNC_CH_CTRL_SOURCESEL_MASK);
   PRS->SYNC_CH[channel].CTRL |= producer_signal;
@@ -453,7 +456,8 @@ __INLINE void sl_hal_prs_sync_connect_channel_producer(uint8_t channel,
  *          This output is used as the output of channel A.
  *
  * @param[in] channel_a PRS Channel for the A input.
- * @param[in] channel_b PRS Channel for the B input.
+ * @param[in] channel_b PRS Channel for the B input, or
+ *                      `_PRS_ASYNC_CH_CTRL_AUXSEL_DEFAULT` when no aux input is used.
  * @param[in] logic The logic function to use when combining the Channel A and Channel B.
  *                  The output of the logic function is the output of Channel A.
  *                  Function like AND, OR, XOR, NOT and more are available.
@@ -462,10 +466,11 @@ __INLINE void sl_hal_prs_async_combine_signals(uint8_t channel_a,
                                                uint8_t channel_b,
                                                sl_hal_prs_logic_t logic)
 {
-  EFM_ASSERT(channel_a < SL_HAL_PRS_ASYNC_CHAN_COUNT);
+  SL_LOG_DEBUG_ASSERT(channel_a < SL_HAL_PRS_ASYNC_CHAN_COUNT);
 
 #if defined(_PRS_ASYNC_CH_CTRL_AUXSEL_MASK)
-  EFM_ASSERT(channel_b < SL_HAL_PRS_ASYNC_CHAN_COUNT);
+  SL_LOG_DEBUG_ASSERT((channel_b < SL_HAL_PRS_ASYNC_CHAN_COUNT)
+                      || (channel_b == (uint8_t)_PRS_ASYNC_CH_CTRL_AUXSEL_DEFAULT));
 
   PRS->ASYNC_CH[channel_a].CTRL = (PRS->ASYNC_CH[channel_a].CTRL
                                    & ~(_PRS_ASYNC_CH_CTRL_FNSEL_MASK
@@ -473,7 +478,8 @@ __INLINE void sl_hal_prs_async_combine_signals(uint8_t channel_a,
                                   | ((uint32_t)logic << _PRS_ASYNC_CH_CTRL_FNSEL_SHIFT)
                                   | ((uint32_t)channel_b << _PRS_ASYNC_CH_CTRL_AUXSEL_SHIFT);
 #else
-  EFM_ASSERT(channel_a == ((channel_b + 1) % SL_HAL_PRS_ASYNC_CHAN_COUNT));
+  SL_LOG_DEBUG_ASSERT(channel_a == ((channel_b + 1) % SL_HAL_PRS_ASYNC_CHAN_COUNT));
+  (void)channel_b;
 
   PRS->ASYNC_CH[channel_a].CTRL = (PRS->ASYNC_CH[channel_a].CTRL
                                    & ~(_PRS_ASYNC_CH_CTRL_FNSEL_MASK))

@@ -2,7 +2,7 @@
  * @brief RAIL Configuration
  * @details
  *   WARNING: Auto-Generated Radio Config  -  DO NOT EDIT
- *   Radio Configurator Version: 2604.2.0
+ *   Radio Configurator Version: 2604.3.0rc4
  *   RAIL Adapter Version: 2.4.33
  *   RAIL Compatibility: 2.x
  *******************************************************************************
@@ -78,7 +78,7 @@ static RAIL_ChannelConfigEntryAttr_t channelConfigEntryAttr = {
 };
 
 static const uint32_t phyInfo_0[] = {
-  21UL,
+  22UL,
   0x000332BAUL, // 3.1981568
   (uint32_t) NULL,
   (uint32_t) irCalConfig,
@@ -101,10 +101,11 @@ static const uint32_t phyInfo_0[] = {
   (uint32_t) 0UL,
   (uint32_t) 128UL,
   (uint32_t) 32UL,
+  (uint32_t) 0UL,
 };
 
 static const uint32_t phyInfo_1[] = {
-  21UL,
+  22UL,
   0x00666601UL, // 102.39845438699305
   (uint32_t) NULL,
   (uint32_t) irCalConfig,
@@ -127,10 +128,11 @@ static const uint32_t phyInfo_1[] = {
   (uint32_t) 0UL,
   (uint32_t) 128UL,
   (uint32_t) 32UL,
+  (uint32_t) 0UL,
 };
 
 static const uint32_t phyInfo_2[] = {
-  21UL,
+  22UL,
   0x00666601UL, // 102.39845438699305
   (uint32_t) NULL,
   (uint32_t) irCalConfig,
@@ -153,6 +155,7 @@ static const uint32_t phyInfo_2[] = {
   (uint32_t) 0UL,
   (uint32_t) 128UL,
   (uint32_t) 32UL,
+  (uint32_t) 0UL,
 };
 
 const uint32_t sl_rail_ieee802154_phy_2G4Hz_40MHz_modemConfigBase[] = {

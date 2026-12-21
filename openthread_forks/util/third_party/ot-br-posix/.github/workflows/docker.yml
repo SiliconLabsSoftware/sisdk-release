@@ -1,0 +1,135 @@
+#
+#  Copyright (c) 2020, The OpenThread Authors.
+#  All rights reserved.
+#
+#  Redistribution and use in source and binary forms, with or without
+#  modification, are permitted provided that the following conditions are met:
+#  1. Redistributions of source code must retain the above copyright
+#     notice, this list of conditions and the following disclaimer.
+#  2. Redistributions in binary form must reproduce the above copyright
+#     notice, this list of conditions and the following disclaimer in the
+#     documentation and/or other materials provided with the distribution.
+#  3. Neither the name of the copyright holder nor the
+#     names of its contributors may be used to endorse or promote products
+#     derived from this software without specific prior written permission.
+#
+#  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+#  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+#  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+#  ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+#  LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+#  CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+#  SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+#  INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+#  CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+#  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+#  POSSIBILITY OF SUCH DAMAGE.
+#
+
+name: Docker
+
+on:
+  push:
+    branches-ignore:
+      - 'dependabot/**'
+  pull_request:
+    branches:
+      - 'main'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.repository == 'openthread/ot-br-posix' && github.run_id) || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+
+  docker-check:
+    runs-on: ubuntu-24.04
+    env:
+      OTBR_COVERAGE: 1
+      VERBOSE: 1
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        submodules: recursive
+        persist-credentials: false
+    - name: Bootstrap
+      env:
+        BUILD_TARGET: "docker-check"
+      run: tests/scripts/bootstrap.sh
+    - name: Check
+      run: tests/scripts/check-docker
+
+  buildx:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image_tag: "latest"
+            base_image: "ubuntu:bionic"
+            build_args: ""
+            platforms: "linux/amd64,linux/arm/v7,linux/arm64"
+            push: yes
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        submodules: recursive
+        persist-credentials: false
+
+    - name: Prepare
+      id: prepare
+      run: |
+        DOCKER_IMAGE=openthread/otbr
+        DOCKER_PLATFORMS=${{ matrix.platforms }}
+        VERSION=${{ matrix.image_tag }}
+
+        TAGS="--tag ${DOCKER_IMAGE}:${VERSION}"
+
+        echo "docker_image=${DOCKER_IMAGE}" >> $GITHUB_OUTPUT
+        echo "version=${VERSION}" >> $GITHUB_OUTPUT
+        echo "buildx_args=--platform ${DOCKER_PLATFORMS} \
+          --build-arg BASE_IMAGE=${{ matrix.base_image }} \
+          --build-arg VERSION=${VERSION} \
+          --build-arg BUILD_DATE=$(date -u +'%Y-%m-%dT%H:%M:%SZ') \
+          --build-arg VCS_REF=${GITHUB_SHA::8} \
+          ${{ matrix.build_args }} \
+          ${TAGS} --file etc/docker/test/Dockerfile ." >> $GITHUB_OUTPUT
+
+    - name: Set up QEMU
+      uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      with:
+        image: tonistiigi/binfmt:qemu-v8.1.5
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+    - name: Docker Buildx (build)
+      run: |
+        docker buildx build --output "type=image,push=false" ${STEPS_PREPARE_OUTPUTS_BUILDX_ARGS}
+      env:
+        STEPS_PREPARE_OUTPUTS_BUILDX_ARGS: ${{ steps.prepare.outputs.buildx_args }}
+
+    - name: Login to DockerHub
+      if: success() && github.repository == 'openthread/ot-br-posix' && github.event_name != 'pull_request' && matrix.push
+      uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+      with:
+        username: ${{ secrets.DOCKER_USERNAME }}
+        password: ${{ secrets.DOCKER_PASSWORD }}
+
+    - name: Docker Buildx (push)
+      if: success() && github.repository == 'openthread/ot-br-posix' && github.event_name != 'pull_request' && matrix.push
+      run: |
+        docker buildx build --output "type=image,push=true" ${STEPS_PREPARE_OUTPUTS_BUILDX_ARGS}
+      env:
+        STEPS_PREPARE_OUTPUTS_BUILDX_ARGS: ${{ steps.prepare.outputs.buildx_args }}
+
+    - name: Inspect Image
+      if: always() && github.repository == 'openthread/ot-br-posix' && github.event_name != 'pull_request' && matrix.push
+      run: |
+        docker buildx imagetools inspect ${STEPS_PREPARE_OUTPUTS_DOCKER_IMAGE}:${STEPS_PREPARE_OUTPUTS_VERSION}
+      env:
+        STEPS_PREPARE_OUTPUTS_DOCKER_IMAGE: ${{ steps.prepare.outputs.docker_image }}
+        STEPS_PREPARE_OUTPUTS_VERSION: ${{ steps.prepare.outputs.version }}

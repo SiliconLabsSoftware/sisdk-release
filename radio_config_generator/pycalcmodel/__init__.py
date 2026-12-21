@@ -1,4 +1,1 @@
-
-from pycalcmodel._version import __version__
-# from pycalcmodel.core import *
-
+from pycalcmodel._version import __version__ as __version__

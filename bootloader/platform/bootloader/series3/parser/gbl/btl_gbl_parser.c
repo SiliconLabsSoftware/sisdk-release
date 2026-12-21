@@ -34,10 +34,14 @@
 
 MISRAC_DISABLE
 #include "em_device.h"
+#include "btl_driver_cmu.h"
 MISRAC_ENABLE
 
 #ifdef BOOTLOADER_SUPPORT_STORAGE
 #include "sl_clock_manager_init.h"
+#if defined(DCDC_PRESENT)
+#include "sl_device_init_dcdc.h"
+#endif
 #include "btl_storage_cfg.h"
 #include "storage/btl_storage.h"
 #include "debug/btl_debug.h"
@@ -86,6 +90,12 @@ void handleMemorySectionSHA(ParserContext_t *ctx, const uint8_t* data, size_t le
    | ((uint32_t)((array)[(offset) + 2]) << 16)         \
    | ((uint32_t)((array)[(offset) + 1]) << 8)          \
    | ((uint32_t)((array)[(offset) + 0]) << 0))
+
+// The parser is also linked into applications (bootloader_verifyImage), which
+// cannot know the bootloader's compression support, so only bootloaders check.
+#if defined(BOOTLOADER_SUPPORT_STORAGE) || defined(BOOTLOADER_SUPPORT_COMMUNICATION)
+#define BTL_PARSER_CHECK_COMPRESSION_SUPPORT
+#endif
 
 #define FLASH_WRITE_BUFFER_SIZE 2048
 #define BLOB_BUFFER_SIZE 2048
@@ -242,18 +252,21 @@ void handleMemorySectionSHA(ParserContext_t *ctx, const uint8_t* data, size_t le
 
 static void cleanup_parser_memory(ParserContext_t *ctx)
 {
+#ifndef BOOTLOADER_SUPPORT_STORAGE
   MemSectionInfo_t *currentInstance = &ctx->memorySectionInfo;
 
+  // Retained only in streaming builds for per-segment hash verify (parse_blobFromStreamingBuf).
   if (currentInstance->ListOfBlockOfHashes != NULL) {
     free(currentInstance->ListOfBlockOfHashes);
     currentInstance->ListOfBlockOfHashes = NULL;
   }
 
-#ifndef BOOTLOADER_SUPPORT_STORAGE
   if (ctx->segmentBuffer != NULL) {
     free(ctx->segmentBuffer);
     ctx->segmentBuffer = NULL;
   }
+#else
+  (void)ctx;
 #endif
 }
 
@@ -425,17 +438,20 @@ static int32_t handleCompressionInit(ParserContext_t *ctx)
 {
   if (ctx->compression_scheme == COMPRESSION_LZMA || ctx->compression_scheme == COMPRESSION_LZ4) {
     ctx->programmingAddress = ctx->currentUpdateMemorySection.updateMemorySection.targetAddr;
-    if (gbl_isCustomTag(ctx->compression_scheme)) {
-      const GblCustomTag_t *customTag = gbl_getCustomTagProperties(ctx->compression_scheme);
-      if (!customTag) {
-        return BOOTLOADER_ERROR_PARSER_UNEXPECTED;
-      }
+    // Reject images compressed with a scheme this bootloader was not built with.
+    if (!gbl_isCustomTag(ctx->compression_scheme)) {
+      return BOOTLOADER_ERROR_PARSER_FILETYPE;
+    }
 
-      if ((ctx->flags & PARSER_FLAG_PARSE_CUSTOM_TAGS) && (customTag->enterTag)) {
-        int32_t retval = customTag->enterTag(ctx);
-        if (retval != BOOTLOADER_OK) {
-          return retval;
-        }
+    const GblCustomTag_t *customTag = gbl_getCustomTagProperties(ctx->compression_scheme);
+    if (!customTag) {
+      return BOOTLOADER_ERROR_PARSER_UNEXPECTED;
+    }
+
+    if ((ctx->flags & PARSER_FLAG_PARSE_CUSTOM_TAGS) && (customTag->enterTag)) {
+      int32_t retval = customTag->enterTag(ctx);
+      if (retval != BOOTLOADER_OK) {
+        return retval;
       }
     }
   }
@@ -839,10 +855,10 @@ int32_t parse_manifestStateDone(ParserContext_t *ctx, InputBuffer_t *input)
   return BOOTLOADER_ERROR_PARSER_PARSED;
 }
 
-int32_t parse_memorySection(ParserContext_t *ctx, InputBuffer_t *input)
+// Erase the code region that the memory section being installed is written to.
+static int32_t eraseMemorySectionRegion(ParserContext_t *ctx)
 {
   volatile uint8_t regionId;
-  (void)input;
 
   if (ctx->imageProperties->instructions != 0) {
     sl_status_t status;
@@ -858,7 +874,7 @@ int32_t parse_memorySection(ParserContext_t *ctx, InputBuffer_t *input)
 
       if (ctx->imageProperties->instructions & instruction_mask) {
         // Disable LFRCO.
-        CMU->CLKEN0_SET = CMU_CLKEN0_LFRCO;
+        btl_driver_enable_lfrco_clock();
         LFRCO->CTRL_SET = LFRCO_CTRL_DISONDEMAND;
         LFRCO->CTRL_CLR = LFRCO_CTRL_FORCEEN;
         while ((LFRCO->STATUS & LFRCO_STATUS_ENS) != 0U) {
@@ -870,7 +886,7 @@ int32_t parse_memorySection(ParserContext_t *ctx, InputBuffer_t *input)
 
         // Clear disable on-demand.
         LFRCO->CTRL_CLR = LFRCO_CTRL_DISONDEMAND;
-        CMU->CLKEN0_CLR = CMU_CLKEN0_LFRCO;
+        btl_driver_disable_lfrco_clock();
 
         uint32_t runningSEVersion = 0xFFFFFFFFUL;
         if (!bootload_getSeVersion(&runningSEVersion)) {
@@ -890,7 +906,10 @@ int32_t parse_memorySection(ParserContext_t *ctx, InputBuffer_t *input)
 #ifdef BOOTLOADER_SUPPORT_STORAGE
         //Increase CPU clock frequency before proceeding with the upgrades
         if (BOOTLOADER_ENFORCE_FAST_UPGRADES) {
-          //Faster upgrades are enabled. Configure CPU to run at higher frequencies
+          // Faster upgrades: bring up DVDD then configure HF clocks.
+#if defined(DCDC_PRESENT)
+          sl_device_init_dcdc();
+#endif
           sl_clock_manager_init();
           BTL_DEBUG_INIT();
         }
@@ -898,6 +917,23 @@ int32_t parse_memorySection(ParserContext_t *ctx, InputBuffer_t *input)
       }
       ctx->programmingAddress = 0;
     }
+  }
+  return BOOTLOADER_OK;
+}
+
+#if defined(BTL_PARSER_CHECK_COMPRESSION_SUPPORT)
+static bool isCompressionSchemeSupported(uint8_t compressionScheme);
+#endif
+
+int32_t parse_memorySection(ParserContext_t *ctx, InputBuffer_t *input)
+{
+  (void)input;
+
+  // Defer the erase to parse_memorySectionInfo(), once the image's compression
+  // scheme has been validated. Erasing here would destroy the running
+  // application even if the image is then rejected.
+  if (ctx->imageProperties->instructions != 0) {
+    ctx->flags |= PARSER_FLAG_ERASE_PENDING;
   }
 #ifndef BOOTLOADER_SUPPORT_STORAGE
   ctx->hashInterface.init(ctx->shaContextMemInfo, &ctx->cmd_ctx);
@@ -949,9 +985,31 @@ int32_t parse_memorySectionInfo(ParserContext_t *ctx, InputBuffer_t *input)
   }
 #endif
 
+#if defined(BTL_PARSER_CHECK_COMPRESSION_SUPPORT)
+  // Reject unsupported compression, including unknown scheme values, before
+  // anything is erased.
+  if (!isCompressionSchemeSupported(currentInstance->memorySection.memSectionInfo.compressionScheme)) {
+    ctx->internalState = ParserStateError;
+    return BOOTLOADER_ERROR_PARSER_FILETYPE;
+  }
+#endif
+
+  // The memory section being installed is erased only after validation.
+  if (ctx->flags & PARSER_FLAG_ERASE_PENDING) {
+    ctx->flags &= (uint8_t)~PARSER_FLAG_ERASE_PENDING;
+    int32_t eraseRetval = eraseMemorySectionRegion(ctx);
+    if (eraseRetval != BOOTLOADER_OK) {
+      return eraseRetval;
+    }
+  }
+
 #if defined(BTL_PARSER_SUPPORT_CUSTOM_TAGS)
   ctx->compression_scheme = currentInstance->memorySection.memSectionInfo.compressionScheme;
-  handleCompressionInit(ctx);
+  int32_t compressionRetval = handleCompressionInit(ctx);
+  if (compressionRetval != BOOTLOADER_OK) {
+    ctx->internalState = ParserStateError;
+    return compressionRetval;
+  }
 #endif // defined(BTL_PARSER_SUPPORT_CUSTOM_TAGS)
   int32_t  retval = setUpProgrammingAddress(ctx);
   if (retval != BOOTLOADER_OK) {
@@ -959,14 +1017,24 @@ int32_t parse_memorySectionInfo(ParserContext_t *ctx, InputBuffer_t *input)
   }
 
   currentInstance->totalHashBytes = currentInstance->memorySection.memSectionInfo.numBlocks * 32;
-
+#ifndef BOOTLOADER_SUPPORT_STORAGE
+  // Re-parsing a memory section must not leak the previous section's hash list.
+  if (currentInstance->ListOfBlockOfHashes != NULL) {
+    free(currentInstance->ListOfBlockOfHashes);
+    currentInstance->ListOfBlockOfHashes = NULL;
+  }
+#endif
   if (currentInstance->totalHashBytes != 0) {
+#ifndef BOOTLOADER_SUPPORT_STORAGE
+    // Storage upgrade: hash bytes are checked as they arrive;no buffer needed.
+    // Streaming OTA: save all block hashes here, verify each flash chunk later.
     currentInstance->ListOfBlockOfHashes = (uint8_t *)malloc(currentInstance->totalHashBytes);
     if (currentInstance->ListOfBlockOfHashes == NULL) {
       ctx->internalState = ParserStateError;
       return BOOTLOADER_ERROR_PARSER_UNEXPECTED;
     }
     memset(currentInstance->ListOfBlockOfHashes, 0, currentInstance->totalHashBytes);
+#endif
     ctx->internalState = ParserStateReceiveBlockOfHashes;
   } else {
 #ifndef BOOTLOADER_SUPPORT_STORAGE
@@ -989,12 +1057,27 @@ int32_t parse_rcvBlockOfHashes(ParserContext_t *ctx, InputBuffer_t *input)
 {
   MemSectionInfo_t *currentInstance = &ctx->memorySectionInfo;
   size_t neededBytes = currentInstance->totalHashBytes - ctx->destTLVBufOffset;
+  size_t bytesCopied;
 
-  size_t bytesCopied = streamToBufferTransfer(ctx,
-                                              currentInstance->ListOfBlockOfHashes,
-                                              currentInstance->totalHashBytes,
-                                              input,
-                                              neededBytes);
+#ifdef BOOTLOADER_SUPPORT_STORAGE
+  // Storage: no hash-list buffer. Consume hash bytes from input (discard); SHA via
+  // updateSHAContextBasedOnTag below. Do not use padBuffer/streamToBufferTransfer —
+  // padBuffer is 3 bytes and cannot drain numBlocks * 32 hash stream.
+  {
+    size_t avail = input->length - input->offset;
+    bytesCopied = neededBytes;
+    if (bytesCopied > avail) {
+      bytesCopied = avail;
+    }
+    ctx->destTLVBufOffset += bytesCopied;
+  }
+#else
+  bytesCopied = streamToBufferTransfer(ctx,
+                                       currentInstance->ListOfBlockOfHashes,
+                                       currentInstance->totalHashBytes,
+                                       input,
+                                       neededBytes);
+#endif
 
   updateSHAContextBasedOnTag(ctx, input->buffer + input->offset, bytesCopied);
   input->offset += bytesCopied;
@@ -1091,7 +1174,11 @@ static int32_t parse_blobFromStorageBuf(ParserContext_t *ctx, InputBuffer_t *inp
 #if defined(BTL_PARSER_SUPPORT_CUSTOM_TAGS)
     /* Provided Compressed Image and Compression component installed */
     if (ctx->compression_scheme == COMPRESSION_LZMA || ctx->compression_scheme == COMPRESSION_LZ4) {
-      parse_customTag(ctx, blobBuffer, ctx->destTLVBufOffset, callbacks);
+      int32_t customTagRetval = parse_customTag(ctx, blobBuffer, ctx->destTLVBufOffset, callbacks);
+      if (customTagRetval != BOOTLOADER_ERROR_PARSER_PARSED) {
+        ctx->internalState = ParserStateError;
+        return customTagRetval;
+      }
     } else
 #endif
     {
@@ -1208,7 +1295,13 @@ static int32_t parse_blobFromStreamingBuf(ParserContext_t *ctx, InputBuffer_t *i
 #if defined(BTL_PARSER_SUPPORT_CUSTOM_TAGS)
   /* Provided Compressed Image and Compression component installed*/
   if (ctx->compression_scheme == COMPRESSION_LZMA || ctx->compression_scheme == COMPRESSION_LZ4) {
-    parse_customTag(ctx, ctx->segmentBuffer, ctx->destTLVBufOffset, callbacks);
+    int32_t customTagRetval = parse_customTag(ctx, ctx->segmentBuffer, ctx->destTLVBufOffset, callbacks);
+    if (customTagRetval != BOOTLOADER_ERROR_PARSER_PARSED) {
+      ctx->internalState = ParserStateError;
+      free(ctx->segmentBuffer);
+      ctx->segmentBuffer = NULL;
+      return customTagRetval;
+    }
   } else
 #endif
   {
@@ -1348,6 +1441,10 @@ int32_t parser_init(void *context,
                     uint8_t flags)
 {
   ParserContext_t* ctx = (ParserContext_t*)context;
+
+  // parser_init may run again on the same context after a failed or partial parse.
+  cleanup_parser_memory(ctx);
+
   ctx->hashInterface = sha256Interface;
   ctx->flashWriteInterface = flashWrite;
   ctx->flashCodeRegionInterface = flashCodeRegion;
@@ -1479,6 +1576,9 @@ int32_t parse_seBlob(ParserContext_t* ctx, InputBuffer_t *input, const Bootloade
     }
     if ((ctx->imageProperties->instructions & BTL_IMAGE_INSTRUCTION_SE) && (callbacks->bootloaderCallback != NULL)) {
       callbacks->bootloaderCallback(ctx->programmingAddress, blobBuffer, ctx->destTLVBufOffset, 0, ctx);
+      if (ctx->retCode != BOOTLOADER_OK) {
+        return BOOTLOADER_ERROR_PARSER_UNEXPECTED;
+      }
     }
 
     ctx->offsetInTLV += ctx->destTLVBufOffset;
@@ -1596,15 +1696,34 @@ int32_t parser_error(ParserContext_t *ctx, InputBuffer_t *input)
 {
   (void)input;
   
-  /* Ensure parser-allocated memory is always cleaned up.
-   * ListOfBlockOfHashes is freed for both storage and streaming builds.
-   * segmentBuffer is freed only for streaming builds inside cleanup_parser_memory().
+  /* Clean up parser memory on error.
+   * Only streaming builds allocate ListOfBlockOfHashes and segmentBuffer.
+   * Storage builds skip this cleanup.
    */
   cleanup_parser_memory(ctx);
 
   ctx->imageProperties->imageVerified = false;
   return BOOTLOADER_ERROR_PARSER_EOF;
 }
+
+#if defined(BTL_PARSER_CHECK_COMPRESSION_SUPPORT)
+// Offset of compressionScheme within the memory section payload: the
+// MemorySectionInfo tag header (ID + LEN) comes first, as assumed by
+// memSectionMetaDataLength in parse_memorySectionInfo().
+#define MEM_SECTION_COMPRESSION_SCHEME_OFFSET (sizeof(TagHeader_t))
+
+static bool isCompressionSchemeSupported(uint8_t compressionScheme)
+{
+  if (compressionScheme == NO_COMPRESSION) {
+    return true;
+  }
+#if defined(BTL_PARSER_SUPPORT_CUSTOM_TAGS)
+  return gbl_isCustomTag(compressionScheme);
+#else
+  return false;
+#endif
+}
+#endif // defined(BTL_PARSER_CHECK_COMPRESSION_SUPPORT)
 
 int32_t parse_completeMemorySection(ParserContext_t *ctx, InputBuffer_t *input)
 {
@@ -1614,6 +1733,20 @@ int32_t parse_completeMemorySection(ParserContext_t *ctx, InputBuffer_t *input)
     size_t dataAvailable = input->length - input->offset;
     size_t dataNeeded = ctx->lengthOfTLV - ctx->offsetInTLV;
     size_t bytesToProcess = (dataAvailable < dataNeeded) ? dataAvailable : dataNeeded;
+
+#if defined(BTL_PARSER_CHECK_COMPRESSION_SUPPORT)
+    // Reject unsupported compression during verification, before any
+    // install pass erases the target region.
+    if ((ctx->offsetInTLV <= MEM_SECTION_COMPRESSION_SCHEME_OFFSET)
+        && (MEM_SECTION_COMPRESSION_SCHEME_OFFSET < ctx->offsetInTLV + bytesToProcess)) {
+      uint8_t compressionScheme =
+        input->buffer[input->offset + (MEM_SECTION_COMPRESSION_SCHEME_OFFSET - ctx->offsetInTLV)];
+      if (!isCompressionSchemeSupported(compressionScheme)) {
+        ctx->internalState = ParserStateError;
+        return BOOTLOADER_ERROR_PARSER_FILETYPE;
+      }
+    }
+#endif
 
     handleMemorySectionSHA(ctx, input->buffer + input->offset, bytesToProcess);
 

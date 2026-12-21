@@ -55,6 +55,14 @@ config_file:
   condition:
   - device_series_2
   - device_sdid_240
+- path: plugin/sl_rail_util_protocol/config/efr32xg2a/sl_rail_util_protocol_config.h
+  condition:
+  - device_series_2
+  - device_sdid_245
+- path: plugin/sl_rail_util_protocol/config/efr32xg2e/sl_rail_util_protocol_config.h
+  condition:
+  - device_series_2
+  - device_sdid_265
 - path: plugin/sl_rail_util_protocol/config/efr32xg2b/sl_rail_util_protocol_config.h
   condition:
   - device_series_2
@@ -67,6 +75,12 @@ config_file:
   condition:
   - device_series_3
   - device_generic_family_sixx301
+- path: plugin/sl_rail_util_protocol/config/siwx353/sl_rail_util_protocol_config.h
+  condition:
+  - device_series_3
+  - device_generic_family_sixx353
+  unless:
+  - fpga
 include:
 - path: plugin/sl_rail_util_protocol
   file_list:

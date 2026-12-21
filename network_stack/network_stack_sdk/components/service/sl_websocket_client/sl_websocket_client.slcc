@@ -1,0 +1,33 @@
+id: sl_websocket_client
+package: network_stack_sdk
+description: >
+  The WebSocket Client provides an API to create a WebSocket client, connect to a WebSocket server, and send/receive messages.
+label: WebSocket Client
+category: Service
+quality: production
+metadata:
+  sbom:
+    license: MSLA
+provides:
+- name: sl_websocket_client
+source:
+- path: src/sl_websocket_client.c
+- path: src/sli_websocket_client_sync.c
+include:
+- path: inc
+- path: inc
+  file_list:
+  - path: sl_websocket_client.h
+  - path: sl_websocket_client_types.h
+  - path: sli_websocket_client_sync.h
+  - path: sl_websocket_client_log_helper.h
+
+requires:
+- name: bsd_socket
+- name: sl_si91x_asynchronous_socket
+- name: log_none
+  condition: ["device_si91x"]
+
+documentation:
+  url: https://docs.silabs.com/wiseconnect/latest/wiseconnect-api-reference-guide-websocket-client/
+root_path: network_stack/network_stack_sdk/./components/service/sl_websocket_client

@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="ASCII"?>
+<model:MDescriptors xmlns:model="http://www.silabs.com/ss/Studio.ecore">
+  <descriptors name="cpc_echo_sdio_device_secondary" label="cpc_echo_sdio_device_secondary" description="Secondary (co-processor) echo application using the CPC transport layer.
+Pairs with cpc_echo_sdio_host_primary on a Host MCU and echoes payloads on endpoint 90.
+">
+    <properties key="namespace" value="template.uc"/>
+    <properties key="keywords" value="universal\ configurator"/>
+    <properties key="solutionReferenceId" value="cpc_ng_app.cpc_echo.cpc_echo_sdio_device_secondary.slcp"/>
+    <properties key="projectFilePaths" value="cpc_echo/cpc_echo_sdio_device_secondary.slcp"/>
+    <properties key="readmeFiles" value="cpc_echo/README.md"/>
+    <properties key="boardCompatibility" value="com.silabs.board.none"/>
+    <properties key="partCompatibility" value=""/>
+    <properties key="ideCompatibility" value="generic-template iar-embedded-workbench makefile-ide simplicity-ide visual-studio-code"/>
+    <properties key="toolchainCompatibility" value="gcc iar"/>
+    <properties key="category" value="Examples|CPC-NG"/>
+    <properties key="quality" value="EXPERIMENTAL"/>
+    <properties key="stockConfigCompatibility" value="com.silabs.ss.framework.project.toolchain.core.default"/>
+    <properties key="filters" value=""/>
+  </descriptors>
+  <descriptors name="cpc_echo_sdio_host_primary" label="cpc_echo_sdio_host_primary" description="Primary (Host MCU) echo client using the CPC transport layer.
+Connects to cpc_echo_sdio_device_secondary on endpoint 90 and ping-pongs a fixed payload.
+">
+    <properties key="namespace" value="template.uc"/>
+    <properties key="keywords" value="universal\ configurator"/>
+    <properties key="solutionReferenceId" value="cpc_ng_app.cpc_echo.cpc_echo_sdio_host_primary.slcp"/>
+    <properties key="projectFilePaths" value="cpc_echo/cpc_echo_sdio_host_primary.slcp"/>
+    <properties key="readmeFiles" value="cpc_echo/README.md"/>
+    <properties key="boardCompatibility" value="com.silabs.board.none"/>
+    <properties key="partCompatibility" value=""/>
+    <properties key="ideCompatibility" value="generic-template iar-embedded-workbench makefile-ide simplicity-ide visual-studio-code"/>
+    <properties key="toolchainCompatibility" value="gcc iar"/>
+    <properties key="category" value="Examples|CPC-NG"/>
+    <properties key="quality" value="EXPERIMENTAL"/>
+    <properties key="stockConfigCompatibility" value="com.silabs.ss.framework.project.toolchain.core.default"/>
+    <properties key="filters" value=""/>
+  </descriptors>
+  <descriptors name="cpc_echo_spi_controller_eusart_primary" label="cpc_echo_spi_controller_eusart_primary" description="Primary (Host MCU) echo client using the CPC transport layer.
+Connects to cpc_echo_spi_peripheral_secondary on endpoint 90 and ping-pongs a fixed payload.
+">
+    <properties key="namespace" value="template.uc"/>
+    <properties key="keywords" value="universal\ configurator"/>
+    <properties key="solutionReferenceId" value="cpc_ng_app.cpc_echo.cpc_echo_spi_controller_eusart_primary.slcp"/>
+    <properties key="projectFilePaths" value="cpc_echo/cpc_echo_spi_controller_eusart_primary.slcp"/>
+    <properties key="readmeFiles" value="cpc_echo/README.md"/>
+    <properties key="boardCompatibility" value="com.silabs.board.none"/>
+    <properties key="partCompatibility" value=""/>
+    <properties key="ideCompatibility" value="generic-template iar-embedded-workbench makefile-ide simplicity-ide visual-studio-code"/>
+    <properties key="toolchainCompatibility" value="gcc iar"/>
+    <properties key="category" value="Examples|CPC-NG"/>
+    <properties key="quality" value="EXPERIMENTAL"/>
+    <properties key="stockConfigCompatibility" value="com.silabs.ss.framework.project.toolchain.core.default"/>
+    <properties key="filters" value=""/>
+  </descriptors>
+  <descriptors name="cpc_echo_spi_controller_usart_primary" label="cpc_echo_spi_controller_usart_primary" description="Primary (Host MCU) echo client using the CPC transport layer.
+Connects to cpc_echo_spi_peripheral_(e)usart_secondary on endpoint 90 and ping-pongs a fixed payload.
+">
+    <properties key="namespace" value="template.uc"/>
+    <properties key="keywords" value="universal\ configurator"/>
+    <properties key="solutionReferenceId" value="cpc_ng_app.cpc_echo.cpc_echo_spi_controller_usart_primary.slcp"/>
+    <properties key="projectFilePaths" value="cpc_echo/cpc_echo_spi_controller_usart_primary.slcp"/>
+    <properties key="readmeFiles" value="cpc_echo/README.md"/>
+    <properties key="boardCompatibility" value="com.silabs.board.none"/>
+    <properties key="partCompatibility" value=""/>
+    <properties key="ideCompatibility" value="generic-template iar-embedded-workbench makefile-ide simplicity-ide visual-studio-code"/>
+    <properties key="toolchainCompatibility" value="gcc iar"/>
+    <properties key="category" value="Examples|CPC-NG"/>
+    <properties key="quality" value="EXPERIMENTAL"/>
+    <properties key="stockConfigCompatibility" value="com.silabs.ss.framework.project.toolchain.core.default"/>
+    <properties key="filters" value=""/>
+  </descriptors>
+  <descriptors name="cpc_echo_spi_peripheral_eusart_secondary" label="cpc_echo_spi_peripheral_eusart_secondary" description="Secondary (co-processor) echo application using the CPC transport layer.
+Pairs with cpc_echo_spi_controller_(e)usart_primary on a Host MCU and echoes payloads on endpoint 90.
+">
+    <properties key="namespace" value="template.uc"/>
+    <properties key="keywords" value="universal\ configurator"/>
+    <properties key="solutionReferenceId" value="cpc_ng_app.cpc_echo.cpc_echo_spi_peripheral_eusart_secondary.slcp"/>
+    <properties key="projectFilePaths" value="cpc_echo/cpc_echo_spi_peripheral_eusart_secondary.slcp"/>
+    <properties key="readmeFiles" value="cpc_echo/README.md"/>
+    <properties key="boardCompatibility" value="com.silabs.board.none"/>
+    <properties key="partCompatibility" value=""/>
+    <properties key="ideCompatibility" value="generic-template iar-embedded-workbench makefile-ide simplicity-ide visual-studio-code"/>
+    <properties key="toolchainCompatibility" value="gcc iar"/>
+    <properties key="category" value="Examples|CPC-NG"/>
+    <properties key="quality" value="EXPERIMENTAL"/>
+    <properties key="stockConfigCompatibility" value="com.silabs.ss.framework.project.toolchain.core.default"/>
+    <properties key="filters" value=""/>
+  </descriptors>
+  <descriptors name="cpc_echo_spi_peripheral_usart_secondary" label="cpc_echo_spi_peripheral_usart_secondary" description="Secondary (co-processor) echo application using the CPC transport layer.
+Pairs with cpc_echo_spi_controller_(e)usart_primary on a Host MCU and echoes payloads on endpoint 90.
+">
+    <properties key="namespace" value="template.uc"/>
+    <properties key="keywords" value="universal\ configurator"/>
+    <properties key="solutionReferenceId" value="cpc_ng_app.cpc_echo.cpc_echo_spi_peripheral_usart_secondary.slcp"/>
+    <properties key="projectFilePaths" value="cpc_echo/cpc_echo_spi_peripheral_usart_secondary.slcp"/>
+    <properties key="readmeFiles" value="cpc_echo/README.md"/>
+    <properties key="boardCompatibility" value="com.silabs.board.none"/>
+    <properties key="partCompatibility" value=""/>
+    <properties key="ideCompatibility" value="generic-template iar-embedded-workbench makefile-ide simplicity-ide visual-studio-code"/>
+    <properties key="toolchainCompatibility" value="gcc iar"/>
+    <properties key="category" value="Examples|CPC-NG"/>
+    <properties key="quality" value="EXPERIMENTAL"/>
+    <properties key="stockConfigCompatibility" value="com.silabs.ss.framework.project.toolchain.core.default"/>
+    <properties key="filters" value=""/>
+  </descriptors>
+  <descriptors name="cpc_echo_uart_eusart_primary" label="cpc_echo_uart_eusart_primary" description="Primary (Host MCU) echo client using the CPC transport layer.
+Connects to cpc_echo_uart_eusart_secondary on endpoint 90 and ping-pongs a fixed payload.
+">
+    <properties key="namespace" value="template.uc"/>
+    <properties key="keywords" value="universal\ configurator"/>
+    <properties key="solutionReferenceId" value="cpc_ng_app.cpc_echo.cpc_echo_uart_eusart_primary.slcp"/>
+    <properties key="projectFilePaths" value="cpc_echo/cpc_echo_uart_eusart_primary.slcp"/>
+    <properties key="readmeFiles" value="cpc_echo/README.md"/>
+    <properties key="boardCompatibility" value="com.silabs.board.none"/>
+    <properties key="partCompatibility" value=""/>
+    <properties key="ideCompatibility" value="generic-template iar-embedded-workbench makefile-ide simplicity-ide visual-studio-code"/>
+    <properties key="toolchainCompatibility" value="gcc iar"/>
+    <properties key="category" value="Examples|CPC-NG"/>
+    <properties key="quality" value="EXPERIMENTAL"/>
+    <properties key="stockConfigCompatibility" value="com.silabs.ss.framework.project.toolchain.core.default"/>
+    <properties key="filters" value=""/>
+  </descriptors>
+  <descriptors name="cpc_echo_uart_eusart_secondary" label="cpc_echo_uart_eusart_secondary" description="Secondary (co-processor) echo application using the CPC transport layer.
+Pairs with cpc_echo_uart_eusart_primary on a Host MCU and echoes payloads on endpoint 90.
+">
+    <properties key="namespace" value="template.uc"/>
+    <properties key="keywords" value="universal\ configurator"/>
+    <properties key="solutionReferenceId" value="cpc_ng_app.cpc_echo.cpc_echo_uart_eusart_secondary.slcp"/>
+    <properties key="projectFilePaths" value="cpc_echo/cpc_echo_uart_eusart_secondary.slcp"/>
+    <properties key="readmeFiles" value="cpc_echo/README.md"/>
+    <properties key="boardCompatibility" value="com.silabs.board.none"/>
+    <properties key="partCompatibility" value=""/>
+    <properties key="ideCompatibility" value="generic-template iar-embedded-workbench makefile-ide simplicity-ide visual-studio-code"/>
+    <properties key="toolchainCompatibility" value="gcc iar"/>
+    <properties key="category" value="Examples|CPC-NG"/>
+    <properties key="quality" value="EXPERIMENTAL"/>
+    <properties key="stockConfigCompatibility" value="com.silabs.ss.framework.project.toolchain.core.default"/>
+    <properties key="filters" value=""/>
+  </descriptors>
+  <descriptors name="cpc_echo_uart_usart_primary" label="cpc_echo_uart_usart_primary" description="Primary (Host MCU) echo client using the CPC transport layer.
+Connects to cpc_echo_uart_usart_secondary on endpoint 90 and ping-pongs a fixed payload.
+">
+    <properties key="namespace" value="template.uc"/>
+    <properties key="keywords" value="universal\ configurator"/>
+    <properties key="solutionReferenceId" value="cpc_ng_app.cpc_echo.cpc_echo_uart_usart_primary.slcp"/>
+    <properties key="projectFilePaths" value="cpc_echo/cpc_echo_uart_usart_primary.slcp"/>
+    <properties key="readmeFiles" value="cpc_echo/README.md"/>
+    <properties key="boardCompatibility" value="com.silabs.board.none"/>
+    <properties key="partCompatibility" value=""/>
+    <properties key="ideCompatibility" value="generic-template iar-embedded-workbench makefile-ide simplicity-ide visual-studio-code"/>
+    <properties key="toolchainCompatibility" value="gcc iar"/>
+    <properties key="category" value="Examples|CPC-NG"/>
+    <properties key="quality" value="EXPERIMENTAL"/>
+    <properties key="stockConfigCompatibility" value="com.silabs.ss.framework.project.toolchain.core.default"/>
+    <properties key="filters" value=""/>
+  </descriptors>
+  <descriptors name="cpc_echo_uart_usart_secondary" label="cpc_echo_uart_usart_secondary" description="Secondary (co-processor) echo application using the CPC transport layer.
+Pairs with cpc_echo_uart_usart_primary on a Host MCU and echoes payloads on endpoint 90.
+">
+    <properties key="namespace" value="template.uc"/>
+    <properties key="keywords" value="universal\ configurator"/>
+    <properties key="solutionReferenceId" value="cpc_ng_app.cpc_echo.cpc_echo_uart_usart_secondary.slcp"/>
+    <properties key="projectFilePaths" value="cpc_echo/cpc_echo_uart_usart_secondary.slcp"/>
+    <properties key="readmeFiles" value="cpc_echo/README.md"/>
+    <properties key="boardCompatibility" value="com.silabs.board.none"/>
+    <properties key="partCompatibility" value=""/>
+    <properties key="ideCompatibility" value="generic-template iar-embedded-workbench makefile-ide simplicity-ide visual-studio-code"/>
+    <properties key="toolchainCompatibility" value="gcc iar"/>
+    <properties key="category" value="Examples|CPC-NG"/>
+    <properties key="quality" value="EXPERIMENTAL"/>
+    <properties key="stockConfigCompatibility" value="com.silabs.ss.framework.project.toolchain.core.default"/>
+    <properties key="filters" value=""/>
+  </descriptors>
+</model:MDescriptors>

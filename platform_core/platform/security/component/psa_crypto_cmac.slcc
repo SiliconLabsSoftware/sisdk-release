@@ -19,7 +19,8 @@ template_contribution:
   value: "MBEDTLS_PSA_BUILTIN_ALG_CMAC 1"
   condition: [mbedtls_cmac]
 documentation:
-  url: https://armmbed.github.io/mbed-crypto/html/api/ops/macs.html#c.PSA_ALG_CMAC
+  # PSA_WANT_ALG_CMAC
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.PSA_WANT_ALG_CMAC
 metadata:
   sbom:
     reference: mbedtls_sbom

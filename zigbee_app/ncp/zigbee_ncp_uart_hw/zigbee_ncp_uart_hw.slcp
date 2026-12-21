@@ -1,6 +1,6 @@
 project_name: zigbee_ncp_uart_hw
 label: Zigbee - NCP UART HW
-package: zigbee
+package: zigbee_app
 category: Zigbee Application
 quality: production
 description: NCP for host over UART with hardware flow control. Extensible for init, events, and messaging. For SE ECC, add EmberZnet-Smart-Energy side-package (CBKE 163k1/283k1).
@@ -9,6 +9,7 @@ author: Silicon Laboratories, Inc.
 
 component:
   - id: sl_main
+  - id: watchdog_manager
   - id: iostream_usart
     instance:
       - vcom
@@ -117,3 +118,10 @@ filter:
     value: [NCP]
   - name: Project Difficulty
     value: [Advanced]
+
+#-------------- Template Contribution ----------------
+template_contribution:
+  - name: default_stack_size_override
+    value: 4096
+    condition:
+      - cmsis_rtos2

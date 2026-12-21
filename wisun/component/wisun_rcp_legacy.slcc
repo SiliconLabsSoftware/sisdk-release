@@ -1,0 +1,44 @@
+id: wisun_rcp_legacy
+label: Wi-SUN RCP (SiSDK migration helper)
+description: Wi-SUN RCP component for SiSDK migration.
+package: wisun
+category: "Wi-SUN|Application|Wi-SUN RCP"
+quality: production
+root_path: wisun/app/wisun_rcp
+
+ui_hints:
+  visibility: never
+
+provides:
+- name: wisun_rcp_legacy
+
+# FIXME: SiSDK migration scripts cannot add source nor header files to the
+# project. This dummy component is used to work around this limitation. This
+# causes some source files to be exported in both the wisun and wisun_rcp_app
+# packages.
+
+define:
+- name: DEBUG_EFM_USER
+
+source:
+- path: sl_wsrcp.c
+- path: sl_ring.c
+- path: sl_wsrcp_btl_interface.c
+
+include:
+- path: .
+  file_list:
+  - path: sl_wsrcp.h
+  - path: sl_ring.h
+  - path: sl_wsrcp_btl_interface.h
+
+template_contribution:
+- name: event_handler
+  value:
+    event: internal_app_init
+    include: sl_wsrcp.h
+    handler: wisun_rcp_init
+
+metadata:
+  sbom:
+    license: MSLA

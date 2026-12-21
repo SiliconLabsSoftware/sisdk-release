@@ -12,14 +12,15 @@ ui_hints:
 provides:
 - name: mbedtls_hash
 requires:
-- name: mbedtls_hash_function
-- name: mbedtls_core
+- name: psa_hash_function
 recommends:
-- id: mbedtls_sha256
+- id: psa_crypto_sha256
   vendor: silabs
 template_contribution:
-- name: mbedtls_config
+- name: psa_crypto_config
   value: MBEDTLS_MD_C
+documentation:
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.MBEDTLS_MD_C
 metadata:
   sbom:
     reference: mbedtls_sbom

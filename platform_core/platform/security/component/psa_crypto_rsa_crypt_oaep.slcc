@@ -18,7 +18,10 @@ requires:
 
 template_contribution:
 - name: psa_crypto_config
-  value: PSA_WANT_ALG_RSA_OEAP 1
+  value: PSA_WANT_ALG_RSA_OAEP 1
+documentation:
+  # PSA_WANT_ALG_RSA_OAEP
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.PSA_WANT_ALG_RSA_OAEP
 metadata:
   sbom:
     reference: mbedtls_sbom

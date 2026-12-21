@@ -9,6 +9,9 @@ metadata:
     id: rail_util_coex_cli
     name: RAIL Utility, Coexistence CLI
     license: Zlib
+documentation:
+  docset: rail
+  document: rail-api/rail-util-coex-cli
 requires:
 - name: cli
 - name: rail_util_coex

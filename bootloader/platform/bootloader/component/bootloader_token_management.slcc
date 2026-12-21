@@ -11,10 +11,14 @@ include:
 - path: platform/bootloader/security
   file_list:
   - path: btl_security_tokens.h
+requires:
+- name: se_manager_mailbox
 provides:
 - name: bootloader_token_management
 - name: bootloader_nonsecure_incompatible
   condition: [bootloader_core_nonsecure]
+documentation:
+  url: https://docs.silabs.com/mcu-bootloader/latest/gecko-bootloader-api/tokens
 metadata:
   sbom:
     license: MSLA

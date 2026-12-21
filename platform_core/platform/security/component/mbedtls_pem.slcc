@@ -2,14 +2,21 @@ id: mbedtls_pem
 package: platform_core
 label: PEM Parsing and Writing
 description: >-
-  This component provides support for reading and writing PEM formatted keys and certificates in Mbed TLS.
+  This component provides support for reading and writing standard PEM formatted
+  keys and certificates in Mbed TLS. Password-encrypted PEM is not included,
+  add mbedtls_pem_rfc1421 for that.
+  This component is DEPRECATED and is replaced by new set of components
+  including mbedtls_pem_parse, mbedtls_pem_write.
 category: Platform|Security|Mbed TLS|Upper Layer
-quality: production
+quality: deprecated
 provides:
 - name: mbedtls_pem
 requires:
 - name: mbedtls_pem_parse
 - name: mbedtls_pem_write
+documentation:
+  # PEM reading and writing (pem.h)
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/pem_8h/
 metadata:
   sbom:
     reference: mbedtls_sbom

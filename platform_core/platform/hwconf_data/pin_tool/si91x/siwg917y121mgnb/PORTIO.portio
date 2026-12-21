@@ -216,7 +216,6 @@
         <enumValue value="2"/>
         <enumValue value="3"/>
         <enumValue value="4"/>
-        <enumValue value="25"/>
       </enumProperty>
       <enumProperty label="TX" id="portio.uart1.enable.tx" description="" defaultValueIndex="0">
         <enumValue value="Disabled"/>
@@ -227,7 +226,6 @@
         <enumValue value="6"/>
         <enumValue value="7"/>
         <enumValue value="8"/>
-        <enumValue value="24"/>
       </enumProperty>
       <enumProperty label="RX" id="portio.uart1.enable.rx" description="" defaultValueIndex="0">
         <enumValue value="Disabled"/>
@@ -240,7 +238,6 @@
         <enumValue value="13"/>
         <enumValue value="14"/>
         <enumValue value="15"/>
-        <enumValue value="23"/>
       </enumProperty>
       <enumProperty label="CTS" id="portio.uart1.enable.cts" description="" defaultValueIndex="0">
         <enumValue value="Disabled"/>
@@ -253,7 +250,6 @@
         <enumValue value="19"/>
         <enumValue value="20"/>
         <enumValue value="21"/>
-        <enumValue value="22"/>
       </enumProperty>
       <enumProperty label="RTS" id="portio.uart1.enable.rts" description="" defaultValueIndex="0">
         <enumValue value="Disabled"/>
@@ -2569,7 +2565,6 @@
             <location number="2" portBankIndex="1" pinIndex="5"/>
             <location number="3" portBankIndex="1" pinIndex="9"/>
             <location number="4" portBankIndex="1" pinIndex="11"/>
-            <location number="25" portBankIndex="0" pinIndex="34"/>
           </route>
         </selector>
         <selector name="UART1_RX" locationPropertyId="portio.uart1.location.rx">
@@ -2578,7 +2573,6 @@
             <location number="6" portBankIndex="0" pinIndex="29"/>
             <location number="7" portBankIndex="1" pinIndex="4"/>
             <location number="8" portBankIndex="1" pinIndex="8"/>
-            <location number="24" portBankIndex="0" pinIndex="33"/>
           </route>
         </selector>
         <selector name="UART1_CTS" locationPropertyId="portio.uart1.location.cts">
@@ -2589,7 +2583,6 @@
             <location number="13" portBankIndex="1" pinIndex="1"/>
             <location number="14" portBankIndex="1" pinIndex="7"/>
             <location number="15" portBankIndex="1" pinIndex="9"/>
-            <location number="23" portBankIndex="0" pinIndex="32"/>
           </route>
         </selector>
         <selector name="UART1_RTS" locationPropertyId="portio.uart1.location.rts">
@@ -2600,7 +2593,6 @@
             <location number="19" portBankIndex="1" pinIndex="0"/>
             <location number="20" portBankIndex="1" pinIndex="6"/>
             <location number="21" portBankIndex="1" pinIndex="8"/>
-            <location number="22" portBankIndex="0" pinIndex="31"/>
           </route>
         </selector>
         <selector name="UART1_RS485_RE" locationPropertyId="portio.uart1.location.rs485_re">

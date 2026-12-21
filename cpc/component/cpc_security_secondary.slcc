@@ -32,10 +32,12 @@ requires:
 - name: psa_crypto_sha256
 - name: psa_crypto_ecdh
 - name: psa_crypto_ecc_curve25519
-- name: mbedtls_mpi
 template_contribution:
 - name: component_catalog
   value: cpc_security
 validation_helper:
 - path: cpc_configuration_security_validation.lua
+documentation:
+  docset: gecko-platform
+  document: platform-cpc/cpc-security
 root_path: cpc

@@ -74,11 +74,13 @@
 #if defined(DMA_PRESENT) && (DMA_COUNT == 1)
 #define SPI_DMA_IRQ   DMA_IRQn
 
-#elif defined(LDMA_PRESENT) && (LDMA_COUNT == 1)
-#if defined(_SILICON_LABS_32B_SERIES_2)
+#elif defined(LDMA_PRESENT) && (LDMA_COUNT >= 1)
+#if defined(_SILICON_LABS_32B_SERIES_2) && (LDMA_COUNT == 1)
 #define SPI_DMA_IRQ   LDMA_IRQn
-#else
+#elif (_SILICON_LABS_32B_SERIES > 2)
 #define SPI_DMA_IRQ   LDMA0_CHNL0_IRQn
+#else
+#error "No valid SPIDRV DMA engine defined."
 #endif
 
 #else
@@ -175,11 +177,11 @@ static void     StartTransmitDMA(SPIDRV_Handle_t handle,
                                  SPIDRV_Callback_t callback);
 
 static Ecode_t  TransferApiPrologue(SPIDRV_Handle_t handle,
-                                    void *buffer,
+                                    const void *buffer,
                                     int count);
 
 static Ecode_t  TransferApiBlockingPrologue(SPIDRV_Handle_t handle,
-                                            void *buffer,
+                                            const void *buffer,
                                             int count);
 
 static void     WaitForTransferCompletion(SPIDRV_Handle_t handle);
@@ -220,7 +222,7 @@ static void em1RequestAdd(SPIDRV_Handle_t handle)
 
 static void em1RequestRemove(SPIDRV_Handle_t handle)
 {
-  EFM_ASSERT(handle->em1RequestCount > 0);
+  SL_LOG_DEBUG_ASSERT(handle->em1RequestCount > 0);
 #if defined(SL_CATALOG_POWER_MANAGER_PRESENT)
   CORE_DECLARE_IRQ_STATE;
   CORE_ENTER_ATOMIC();
@@ -1218,7 +1220,7 @@ Ecode_t SPIDRV_MTransfer(SPIDRV_Handle_t handle,
     return ECODE_EMDRV_SPIDRV_MODE_ERROR;
   }
 
-  if ((retVal = TransferApiPrologue(handle, (void*)txBuffer, count))
+  if ((retVal = TransferApiPrologue(handle, txBuffer, count))
       != ECODE_EMDRV_SPIDRV_OK) {
     return retVal;
   }
@@ -1264,7 +1266,7 @@ Ecode_t SPIDRV_MTransferB(SPIDRV_Handle_t handle,
     return ECODE_EMDRV_SPIDRV_MODE_ERROR;
   }
 
-  if ((retVal = TransferApiBlockingPrologue(handle, (void*)txBuffer, count))
+  if ((retVal = TransferApiBlockingPrologue(handle, txBuffer, count))
       != ECODE_EMDRV_SPIDRV_OK) {
     return retVal;
   }
@@ -1364,7 +1366,7 @@ Ecode_t SPIDRV_MTransmit(SPIDRV_Handle_t handle,
     return ECODE_EMDRV_SPIDRV_MODE_ERROR;
   }
 
-  if ((retVal = TransferApiPrologue(handle, (void*)buffer, count))
+  if ((retVal = TransferApiPrologue(handle, buffer, count))
       != ECODE_EMDRV_SPIDRV_OK) {
     return retVal;
   }
@@ -1403,7 +1405,7 @@ Ecode_t SPIDRV_MTransmitB(SPIDRV_Handle_t handle,
     return ECODE_EMDRV_SPIDRV_MODE_ERROR;
   }
 
-  if ((retVal = TransferApiBlockingPrologue(handle, (void*)buffer, count))
+  if ((retVal = TransferApiBlockingPrologue(handle, buffer, count))
       != ECODE_EMDRV_SPIDRV_OK) {
     return retVal;
   }
@@ -1745,7 +1747,7 @@ Ecode_t SPIDRV_STransfer(SPIDRV_Handle_t handle,
     return ECODE_EMDRV_SPIDRV_MODE_ERROR;
   }
 
-  if ((retVal = TransferApiPrologue(handle, (void*)txBuffer, count))
+  if ((retVal = TransferApiPrologue(handle, txBuffer, count))
       != ECODE_EMDRV_SPIDRV_OK) {
     return retVal;
   }
@@ -1805,7 +1807,7 @@ Ecode_t SPIDRV_STransferB(SPIDRV_Handle_t handle,
     return ECODE_EMDRV_SPIDRV_MODE_ERROR;
   }
 
-  if ((retVal = TransferApiBlockingPrologue(handle, (void*)txBuffer, count))
+  if ((retVal = TransferApiBlockingPrologue(handle, txBuffer, count))
       != ECODE_EMDRV_SPIDRV_OK) {
     return retVal;
   }
@@ -1864,7 +1866,7 @@ Ecode_t SPIDRV_STransmit(SPIDRV_Handle_t handle,
     return ECODE_EMDRV_SPIDRV_MODE_ERROR;
   }
 
-  if ((retVal = TransferApiPrologue(handle, (void*)buffer, count))
+  if ((retVal = TransferApiPrologue(handle, buffer, count))
       != ECODE_EMDRV_SPIDRV_OK) {
     return retVal;
   }
@@ -1918,7 +1920,7 @@ Ecode_t SPIDRV_STransmitB(SPIDRV_Handle_t handle,
     return ECODE_EMDRV_SPIDRV_MODE_ERROR;
   }
 
-  if ((retVal = TransferApiBlockingPrologue(handle, (void*)buffer, count))
+  if ((retVal = TransferApiBlockingPrologue(handle, buffer, count))
       != ECODE_EMDRV_SPIDRV_OK) {
     return retVal;
   }
@@ -2168,11 +2170,11 @@ static void PrepareDMATransfer(SPIDRV_Handle_t handle,
                                sl_dma_ctrl_size_t *outSize,
                                size_t *outByteCount)
 {
-  EFM_ASSERT(handle);
-  EFM_ASSERT(outRxPort);
-  EFM_ASSERT(outTxPort);
-  EFM_ASSERT(outSize);
-  EFM_ASSERT(outByteCount);
+  SL_LOG_DEBUG_ASSERT(handle);
+  SL_LOG_DEBUG_ASSERT(outRxPort);
+  SL_LOG_DEBUG_ASSERT(outTxPort);
+  SL_LOG_DEBUG_ASSERT(outSize);
+  SL_LOG_DEBUG_ASSERT(outByteCount);
 
   handle->blockingCompleted  = false;
   handle->transferCount      = count;
@@ -2343,7 +2345,7 @@ static void StartTransmitDMA(SPIDRV_Handle_t handle,
  * @brief Parameter checking function for blocking transfer API functions.
  ******************************************************************************/
 static Ecode_t TransferApiBlockingPrologue(SPIDRV_Handle_t handle,
-                                           void *buffer,
+                                           const void *buffer,
                                            int count)
 {
   if (handle == NULL) {
@@ -2370,7 +2372,7 @@ static Ecode_t TransferApiBlockingPrologue(SPIDRV_Handle_t handle,
  * @brief Parameter checking function for non-blocking transfer API functions.
  ******************************************************************************/
 static Ecode_t TransferApiPrologue(SPIDRV_Handle_t handle,
-                                   void *buffer,
+                                   const void *buffer,
                                    int count)
 {
   if (handle == NULL) {
@@ -2413,8 +2415,11 @@ static void WaitForTransferCompletion(SPIDRV_Handle_t handle)
     while (handle->blockingCompleted == false) {
       sli_dma_channel_process_completed(&handle->rxDMACh);
     }
+    // TX descriptors also need reclaiming when the DMA IRQ cannot run.
+    sli_dma_channel_process_completed(&handle->txDMACh);
   } else {
     while (handle->blockingCompleted == false) {
+      // Busy-wait: the DMA IRQ drives the completion callback that sets the flag.
     }
   }
 }
@@ -2660,6 +2665,7 @@ static Ecode_t spidrvCheckDuplicateHandle(SPIDRV_Handle_t handle)
    @verbatim
 #include "spidrv.h"
 
+#include "sl_log_helper.h"
 SPIDRV_HandleData_t handleData;
 SPIDRV_Handle_t handle = &handleData;
 

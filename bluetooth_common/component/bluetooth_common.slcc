@@ -19,8 +19,8 @@ source:
 - path: "src/sli_bgcommon_debug_efr32.c"
 - path: "src/sli_bluetooth_common_config.c"
 requires:
-- name: memory_profiler_api
 - name: bluetooth_common_libraries
+- name: memory_manager
 recommends:
 - id: "bluetooth_common_libraries_release"
   vendor: silabs
@@ -29,6 +29,5 @@ template_contribution:
   value: bluetooth_common
 metadata:
   sbom:
-    license: MSLA
-
+    license: Zlib AND MSLA
 root_path: bluetooth_common

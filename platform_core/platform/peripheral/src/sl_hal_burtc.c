@@ -34,7 +34,7 @@
 
 #include <stddef.h>
 
-#include "sl_assert.h"
+#include "sl_log_helper.h"
 #include "sl_common.h"
 
 /***************************************************************************//**
@@ -68,7 +68,7 @@ __STATIC_INLINE uint32_t div_to_log2(uint32_t div)
   uint32_t log2;
 
   /* Prescaler accepts an argument of 32768 or less, valid values being 2^n. */
-  EFM_ASSERT((div > 0UL) && (div <= 32768UL));
+  SL_LOG_DEBUG_ASSERT((div > 0UL) && (div <= 32768UL));
 
   /* Count leading zeroes and "reverse" result, Cortex-M3 intrinsic. */
   log2 = (31UL - __CLZ(div));
@@ -82,7 +82,7 @@ __STATIC_INLINE uint32_t div_to_log2(uint32_t div)
  ******************************************************************************/
 void sl_hal_burtc_init(const sl_hal_burtc_init_t *init)
 {
-  EFM_ASSERT(init != NULL);
+  SL_LOG_DEBUG_ASSERT(init != NULL);
 
   uint32_t presc;
 
@@ -96,6 +96,15 @@ void sl_hal_burtc_init(const sl_hal_burtc_init_t *init)
 
   BURTC->EM4WUEN = ((init->em4_comparator ? 1UL : 0UL) << _BURTC_EM4WUEN_COMPEM4WUEN_SHIFT)
                    | ((init->em4_overflow ? 1UL : 0UL) << _BURTC_EM4WUEN_OFEM4WUEN_SHIFT);
+
+  SL_PRINT_STRING_DEBUG("BURTC: clock_divider=%lu\r\n",
+                        (unsigned long)init->clock_divider);
+  SL_PRINT_STRING_DEBUG("BURTC: compare0_top=%d debug_run=%d\r\n",
+                        (int)init->compare0_top,
+                        (int)init->debug_run);
+  SL_PRINT_STRING_DEBUG("BURTC: em4_comparator=%d em4_overflow=%d\r\n",
+                        (int)init->em4_comparator,
+                        (int)init->em4_overflow);
 }
 
 /***************************************************************************//**

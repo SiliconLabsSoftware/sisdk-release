@@ -27,6 +27,7 @@ requires:
 - name: device_gpio
 - name: component_catalog
 - name: code_classification
+- name: log_none
 template_contribution:
 - name: event_handler
   value:
@@ -40,3 +41,6 @@ template_contribution:
 define:
 - name: SL_CODE_COMPONENT_GPIO
   value: gpio
+documentation:
+  docset: gecko-platform
+  document: platform-driver/gpio

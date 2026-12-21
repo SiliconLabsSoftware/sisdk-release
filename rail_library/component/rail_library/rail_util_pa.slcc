@@ -111,6 +111,20 @@ config_file:
   unless:
   - fpga
   file_id: rail_util_pa_config
+- path: plugin/pa-conversions/efr32xg2a/config/sl_rail_util_pa_config.h
+  condition:
+  - device_series_2
+  - device_sdid_245
+  unless:
+  - fpga
+  file_id: rail_util_pa_config
+- path: plugin/pa-conversions/efr32xg2e/config/sl_rail_util_pa_config.h
+  condition:
+  - device_series_2
+  - device_sdid_265
+  unless:
+  - fpga
+  file_id: rail_util_pa_config
 - path: plugin/pa-conversions/efr32xg2b/config/sl_rail_util_pa_config.h
   condition:
   - device_series_2
@@ -129,6 +143,12 @@ config_file:
   condition:
   - device_series_3
   - device_generic_family_sixx301
+  unless:
+  - fpga
+  file_id: rail_util_pa_config
+- path: plugin/pa-conversions/siwx353/config/sl_rail_util_pa_config.h
+  condition:
+  - device_generic_family_sixx353
   unless:
   - fpga
   file_id: rail_util_pa_config
@@ -181,6 +201,13 @@ include:
   condition:
   - device_series_2
   - device_sdid_220
+- path: plugin/pa-conversions/efr32xg2a
+  file_list:
+  - path: sl_rail_util_pa_curves.h
+  - path: sl_rail_util_pa_dbm_powersetting_mapping_table.h
+  condition:
+  - device_series_2
+  - device_sdid_245
 - path: plugin/pa-conversions/efr32xg26
   file_list:
   - path: sl_rail_util_pa_curves_10dbm.h
@@ -212,6 +239,13 @@ include:
   condition:
   - device_series_2
   - device_sdid_240
+- path: plugin/pa-conversions/efr32xg2e
+  file_list:
+  - path: sl_rail_util_pa_curves_qfn.h
+  - path: sl_rail_util_pa_curves_csp.h
+  condition:
+  - device_series_2
+  - device_sdid_265
 - path: plugin/pa-conversions/efr32xg2d
   file_list:
   - path: sl_rail_util_pa_curves_14dbm.h

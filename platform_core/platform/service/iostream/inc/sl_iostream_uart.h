@@ -44,6 +44,7 @@ extern "C" {
 #include "em_device.h"
 
 #include "sl_hal_ldma.h"
+#include "sl_common.h"
 #include "sl_iostream.h"
 #include "sl_slist.h"
 #include "sl_status.h"
@@ -159,7 +160,14 @@ extern "C" {
 #define IOSTREAM_LDMA_DESCRIPTOR_SINGLE_M2P_BYTE(src, dst, cnt) SL_HAL_LDMA_DESCRIPTOR_SINGLE_M2P(SL_HAL_LDMA_CTRL_SIZE_BYTE, src, dst, cnt)
 
 #define uartFlowControlNone  0                     ///< uart flow control none
-#define uartFlowControlSoftware    0xFFFF          ///< uart flow control software
+enum {
+  SLI_IOSTREAM_UART_FLOW_CONTROL_SOFTWARE = 0xFFFF,
+#if defined(__IAR_SYSTEMS_ICC__)
+  uartFlowControlSoftware = SLI_IOSTREAM_UART_FLOW_CONTROL_SOFTWARE ///< uart flow control software (DEPRECATED)
+#else
+  uartFlowControlSoftware SL_DEPRECATED_API_SDK_2026_12 = SLI_IOSTREAM_UART_FLOW_CONTROL_SOFTWARE ///< uart flow control software
+#endif
+};
 #define UARTXON     0x11                           ///< uartx on
 #define UARTXOFF    0x13                           ///< uartx off
 
@@ -216,6 +224,9 @@ typedef struct {
   IRQn_Type rx_irq_number;                  ///< Receive IRQ Number
 #if defined(SL_CATALOG_POWER_MANAGER_PRESENT)
   IRQn_Type tx_irq_number;                  ///< Transmit IRQ Number
+  sl_status_t (*suspend)(const void *context);   ///< Suspend UART hardware before EM2
+  sl_status_t (*resume)(const void *context);    ///< Resume UART hardware after sleep
+  void (*unlatch_pins)(const void *context);     ///< Unlatch GPIO pins after EM0 restore
 #endif
 } sli_iostream_uart_periph_t;
 
@@ -262,6 +273,7 @@ typedef struct {
   bool em_req_added;                        ///< em_req_added. Available only when Power Manager present.
   bool rx_enable;                           ///< Enables reception while sleeping and keeps the clock enabled in deep sleep
   bool enable_high_frequency;               ///< Indicates if high frequency mode is enabled
+  bool uart_sleep_suspended;                ///< UART disabled by the sleep-entry hook. Cleared after the EM0 unlatch.
 #endif
   bool lf_to_crlf;                          ///< lf_to_crlf
   bool sw_flow_control;                     ///< software flow control

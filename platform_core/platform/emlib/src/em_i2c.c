@@ -33,7 +33,7 @@
 
 #include "em_cmu.h"
 #include "em_bus.h"
-#include "sl_assert.h"
+#include "sl_log_helper.h"
 
  #include <limits.h>
 
@@ -72,20 +72,8 @@
 #define I2C_IF_ERRORS    (I2C_IF_BUSERR | I2C_IF_ARBLOST)
 #define I2C_IEN_ERRORS   (I2C_IEN_BUSERR | I2C_IEN_ARBLOST)
 
-/* Maximum I2C transmission rate constant.  */
-#if defined(_SILICON_LABS_32B_SERIES_0)
-#if defined(_EFM32_HAPPY_FAMILY) || defined(_EFM32_ZERO_FAMILY)
+/* Maximum I2C transmission rate constant (Series 2). */
 #define I2C_CR_MAX       8
-#else
-#define I2C_CR_MAX       4
-#endif
-#elif defined(_SILICON_LABS_32B_SERIES_1)
-#define I2C_CR_MAX       8
-#elif defined(_SILICON_LABS_32B_SERIES_2)
-#define I2C_CR_MAX       8
-#else
-#warning "Max I2C transmission rate constant is not defined"
-#endif
 
 /** @endcond */
 
@@ -223,7 +211,7 @@ uint32_t I2C_BusFreqGet(I2C_TypeDef *i2c)
     freqHfper = CMU_ClockFreqGet(cmuClock_I2C3);
 #endif
   } else {
-    EFM_ASSERT(false);
+    SL_LOG_DEBUG_ASSERT(false);
   }
 
   /* n = Nlow + Nhigh */
@@ -278,7 +266,7 @@ void I2C_BusFreqSet(I2C_TypeDef *i2c,
   int32_t div;
 
   /* Avoid dividing by 0. */
-  EFM_ASSERT(freqScl);
+  SL_LOG_DEBUG_ASSERT(freqScl);
   if (!freqScl) {
     return;
   }
@@ -308,7 +296,7 @@ void I2C_BusFreqSet(I2C_TypeDef *i2c,
       freqRef = CMU_ClockFreqGet(cmuClock_I2C3);
 #endif
     } else {
-      EFM_ASSERT(false);
+      SL_LOG_DEBUG_ASSERT(false);
     }
   }
 
@@ -317,36 +305,17 @@ void I2C_BusFreqSet(I2C_TypeDef *i2c,
   if (i2c->CTRL & I2C_CTRL_SLAVE) {
     switch (i2cMode) {
       case i2cClockHLRStandard:
-#if defined(_SILICON_LABS_32B_SERIES_0)
-        minFreq = 4200000; break;
-#elif defined(_SILICON_LABS_32B_SERIES_1)
         minFreq = 2000000; break;
-#elif defined(_SILICON_LABS_32B_SERIES_2)
-        minFreq = 2000000; break;
-#endif
       case i2cClockHLRAsymetric:
-#if defined(_SILICON_LABS_32B_SERIES_0)
-        minFreq = 11000000; break;
-#elif defined(_SILICON_LABS_32B_SERIES_1)
         minFreq = 5000000; break;
-#elif defined(_SILICON_LABS_32B_SERIES_2)
-        minFreq = 5000000; break;
-#endif
       case i2cClockHLRFast:
-#if defined(_SILICON_LABS_32B_SERIES_0)
-        minFreq = 24400000; break;
-#elif defined(_SILICON_LABS_32B_SERIES_1)
         minFreq = 14000000; break;
-#elif defined(_SILICON_LABS_32B_SERIES_2)
-        minFreq = 14000000; break;
-#endif
       default:
         /* MISRA requires the default case. */
         break;
     }
   } else {
-    /* For master mode, platform 1 and 2 share the same
-       minimum frequencies. */
+    /* Master mode minimum HF peripheral clock frequencies. */
     switch (i2cMode) {
       case i2cClockHLRStandard:
         minFreq = 2000000; break;
@@ -361,7 +330,8 @@ void I2C_BusFreqSet(I2C_TypeDef *i2c,
   }
 
   /* Frequency most be larger-than. */
-  EFM_ASSERT(freqRef > minFreq);
+  SL_LOG_DEBUG_ASSERT(freqRef > minFreq);
+  (void)minFreq;
 
   /* SCL frequency is given by:
    * freqScl = freqRef/((Nlow + Nhigh) * (DIV + 1) + I2C_CR_MAX)
@@ -378,14 +348,14 @@ void I2C_BusFreqSet(I2C_TypeDef *i2c,
 
   /* Explicitly ensure denominator is never zero. */
   if (denominator == 0) {
-    EFM_ASSERT(0);
+    SL_LOG_DEBUG_ASSERT(0);
     return;
   }
   /* Perform integer division so that div is rounded up. */
   div = (int32_t)(((freqRef - (I2C_CR_MAX * freqScl) + denominator - 1)
                    / denominator) - 1);
-  EFM_ASSERT(div >= 0);
-  EFM_ASSERT((uint32_t)div <= _I2C_CLKDIV_DIV_MASK);
+  SL_LOG_DEBUG_ASSERT(div >= 0);
+  SL_LOG_DEBUG_ASSERT((uint32_t)div <= _I2C_CLKDIV_DIV_MASK);
 
   /* The clock divisor must be at least 1 in slave mode according to the reference */
   /* manual (in which case there is normally no need to set the bus frequency). */
@@ -410,7 +380,7 @@ void I2C_BusFreqSet(I2C_TypeDef *i2c,
  ******************************************************************************/
 void I2C_Enable(I2C_TypeDef *i2c, bool enable)
 {
-  EFM_ASSERT(I2C_REF_VALID(i2c));
+  SL_LOG_DEBUG_ASSERT(I2C_REF_VALID(i2c));
 
 #if defined (_I2C_EN_MASK)
   BUS_RegBitWrite(&(i2c->EN), _I2C_EN_EN_SHIFT, enable);
@@ -431,7 +401,7 @@ void I2C_Enable(I2C_TypeDef *i2c, bool enable)
  ******************************************************************************/
 void I2C_Init(I2C_TypeDef *i2c, const I2C_Init_TypeDef *init)
 {
-  EFM_ASSERT(I2C_REF_VALID(i2c));
+  SL_LOG_DEBUG_ASSERT(I2C_REF_VALID(i2c));
 
   i2c->IEN = 0;
   I2C_IntClear(i2c, _I2C_IF_MASK);
@@ -518,7 +488,7 @@ I2C_TransferReturn_TypeDef I2C_Transfer(I2C_TypeDef *i2c)
   I2C_TransferSeq_TypeDef *seq;
   bool finished = false;
 
-  EFM_ASSERT(I2C_REF_VALID(i2c));
+  SL_LOG_DEBUG_ASSERT(I2C_REF_VALID(i2c));
 
   /* Support up to 2 I2C buses. */
   if (i2c == I2C0) {
@@ -878,8 +848,8 @@ I2C_TransferReturn_TypeDef I2C_TransferInit(I2C_TypeDef *i2c,
 {
   I2C_Transfer_TypeDef *transfer;
 
-  EFM_ASSERT(I2C_REF_VALID(i2c));
-  EFM_ASSERT(seq);
+  SL_LOG_DEBUG_ASSERT(I2C_REF_VALID(i2c));
+  SL_LOG_DEBUG_ASSERT(seq);
 
   /* Support up to 2 I2C buses. */
   if (i2c == I2C0) {

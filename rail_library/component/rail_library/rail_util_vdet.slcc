@@ -9,6 +9,9 @@ metadata:
     id: rail_util_vdet
     name: RAIL Utility, VDET (RAIL 2.x)
     license: Zlib
+documentation:
+  docset: rail
+  document: rail-api/rail-util-vdet
 provides:
 - name: rail2_util_vdet
 requires:

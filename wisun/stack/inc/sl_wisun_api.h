@@ -237,6 +237,7 @@ sl_status_t sl_wisun_set_device_private_key(uint16_t key_options,
  *   - #SL_WISUN_STATISTICS_TYPE_NETWORK: 6LoWPAN/IP stack statistics
  *   - #SL_WISUN_STATISTICS_TYPE_REGULATION: Regional regulation statistics
  *   - #SL_WISUN_STATISTICS_TYPE_HEAP: Heap usage statistics
+ *   - #SL_WISUN_STATISTICS_TYPE_DMP: DMP specific statistics
  * @param[out] statistics Set of statistics read
  * @return SL_STATUS_OK if successful, an error code otherwise.
  *
@@ -524,24 +525,39 @@ sl_status_t sl_wisun_set_regulation_parameters(const sl_wisun_regulation_params_
 sl_status_t sl_wisun_reset_regulation_duty_cycle(void);
 
 /**************************************************************************//**
- * Configure neighbor table size.
+ * Configure the neighbor table limits.
  *
- * @param[in] max_child_count Maximum number of RPL children
- * Increasing this parameter means a higher number of potential neighbors
- * while lowering it means reduced RAM consumption.
- * The default value is 22.
- * @param[in] max_neighbor_count Maximum number of neighbors including children, parent, and temporary neighbors
- * The default value is 32
- * @param[in] max_security_neighbor_count Maximum number of neigbors in the security table. Entries in the security
- * table are removed on key expirations.
- * Default value is 300
- * @return SL_STATUS_OK if successful, an error code otherwise
+ * @param[in] max_child_count Maximum number of registered child devices.
+ * Both FFN and LFN children count toward this limit. The default value is 22.
+ * @param[in] max_neighbor_count Maximum number of MAC neighbor table entries.
+ * This total includes registered children, parents, candidate parents, temporary
+ * neighbors, and Direct Connect peers. The default value is 32.
+ * @param[in] max_security_neighbor_count Maximum number of security neighbor
+ * entries used to retain incoming frame counters. A security entry may outlive
+ * its corresponding MAC neighbor entry. The default value is 300.
  *
- * max_neighbor_count must be greater than max_child_count. max_neighbor_count - max_child_count represents
- * the available neighbors for RPL parents and temporary neighbors (neighbors not yet registered, parent candidate
- * or neighbors sending multicast). max_security_neighbor_count must be greater or equal than max_neighbor_count
- * Each entry in the neighbor table consumes about 450 bytes of RAM.
- * Each entry in the security neighbor table consumes about 50 bytes of RAM.
+ * @return SL_STATUS_OK if successful.
+ * @return SL_STATUS_INVALID_PARAMETER if a limit is zero, if max_neighbor_count
+ * is less than or equal to max_child_count, or if max_security_neighbor_count
+ * is less than max_neighbor_count.
+ * @return An error code otherwise.
+ *
+ * @note The difference between max_neighbor_count and max_child_count provides
+ * capacity for non-child neighbors, such as parents and temporary neighbors.
+ * This capacity is shared; it is not a separately reserved pool.
+ *
+ * @note Security neighbor entries preserve incoming frame counters after a MAC
+ * neighbor entry is removed. An entry is purged once it is no longer associated
+ * with a MAC neighbor and none of its frame counters belongs to an installed
+ * key. Entries may also be evicted when the security neighbor table is full.
+ *
+ * @note On a 32-bit Cortex-M33, each allocated MAC neighbor table entry
+ * consumes ~400 bytes of heap in Full/FFN libraries and ~376 bytes in BR/LFN
+ * libraries (excluding the associated security neighbor entry).
+ * Each allocated security neighbor table entry consumes ~48 bytes of heap.
+ * These values include the 8-byte heap metadata associated with each
+ * allocation.
+ *
  * Available in libraries: Full, FFN, LFN, BR (see @ref API_AVAILABILITY)
  *****************************************************************************/
 sl_status_t sl_wisun_config_neighbor_table(uint8_t max_child_count, uint8_t max_neighbor_count, uint16_t max_security_neighbor_count);
@@ -932,12 +948,13 @@ sl_status_t sl_wisun_set_lfn_parameters(const sl_wisun_lfn_params_t *params);
  * @param[in] lfn_limit Maximum number of LFN children
  *   - **0**: LFN parenting is disabled in the node
  *   - **> 0**: Maximum number of LFN children the node can parent
+ * The default value is 10.
  * @return SL_STATUS_OK if successful, an error code otherwise
  *
  * This function sets the maximum number of LFN children this node can
  * parent. Set @ref sl_wisun_config_neighbor_table accordingly.
  *
- * Available in libraries: Full, FFN (see @ref API_AVAILABILITY)
+ * Available in libraries: LFN Parent+Full, LFN Parent+FFN (see @ref API_AVAILABILITY)
  *****************************************************************************/
 sl_status_t sl_wisun_set_lfn_support(uint8_t lfn_limit);
 
@@ -966,6 +983,7 @@ sl_status_t sl_wisun_set_pti_state(bool pti_state);
  *   - #SL_WISUN_FRAME_TYPE_PC: Transmit a PAN Configuration frame
  *   - #SL_WISUN_FRAME_TYPE_DIS: Transmit a DODAG Information Solicitation frame
  *   - #SL_WISUN_FRAME_TYPE_DIO: Transmit a DODAG Information Object frame
+ *   - #SL_WISUN_FRAME_TYPE_LXPM_STATE: Transmit an LXPM State frame
  *   - #SL_WISUN_FRAME_TYPE_LPAS: Transmit a LFN PAN Advertisement Solicit frame
  * @return SL_STATUS_OK if successful, an error code otherwise
  *
@@ -1444,6 +1462,57 @@ sl_status_t sl_wisun_set_last_gasp(bool enable);
  * Available in libraries: Full, FFN (see @ref API_AVAILABILITY)
  *****************************************************************************/
 sl_status_t sl_wisun_set_first_breath(bool enable);
+
+/**************************************************************************//**
+ * Configure the FFN's repeating unicast idle schedule.
+ *
+ * Each period contains @p listen_slots nominal listening dwell periods,
+ * followed by @p idle_slots nominal dwell periods in which background
+ * unicast listening would be omitted.
+ *
+ * Broadcast reception and compensation listening take precedence.
+ * Ongoing radio activity, ACK handling, and outgoing transmissions may
+ * keep the radio active. Channel hopping and schedule phase advancement
+ * continue during idle slots.
+ *
+ * Idle slots create opportunities for radio-off time and device sleep.
+ * Radio-off time, device sleep, EM2 entry, and energy savings are not guaranteed.
+ *
+ * @param[in] listen_slots Number of consecutive nominal listening dwell periods.
+ * @param[in] idle_slots Number of consecutive nominal unicast idle dwell periods.
+ *
+ * @return SL_STATUS_OK if the schedule is stored or disabled successfully.
+ * @return SL_STATUS_INVALID_PARAMETER if @p idle_slots is nonzero and
+ *         either @p listen_slots is zero or their sum exceeds
+ *         @ref SL_WISUN_FFN_UNICAST_IDLE_SCHEDULE_MAX_PERIOD_SLOTS.
+ * @return SL_STATUS_INVALID_STATE if the stack is already started, except
+ *         when disabling an active schedule with @p idle_slots equal to zero.
+ * @return SL_STATUS_NOT_AVAILABLE if local FFN unicast idle scheduling
+ *         is unavailable.
+ *
+ * Passing zero @p idle_slots disables the schedule; @p listen_slots is
+ * ignored in that case. Both values must be positive to enable the pattern.
+ *
+ * Enable or configure the schedule before @ref sl_wisun_join.
+ * Runtime reconfiguration is not supported. An active schedule may be
+ * disabled by passing zero @p idle_slots.
+ *
+ * Disconnecting with @ref sl_wisun_disconnect clears the schedule.
+ * Configure it again before the next join to use unicast idle scheduling.
+ * Losing the connection and reconnecting automatically keeps the schedule.
+ *
+ * A fixed unicast channel is unsupported. A fixed channel configured at
+ * join start disables the schedule.
+ *
+ * @warning This proprietary feature is intended for a homogeneous,
+ * controlled PAN where every possible FFN parent and unicast sender
+ * supports the feature. Legacy or third-party devices may transmit while
+ * background unicast listening is omitted, causing failed joins, packet
+ * loss, and interoperability failures.
+ *
+ * Available in libraries: Full, FFN (see @ref API_AVAILABILITY).
+ *****************************************************************************/
+sl_status_t sl_wisun_set_ffn_unicast_idle_schedule(uint8_t listen_slots, uint8_t idle_slots);
 
 /** @} (end SL_WISUN_API) */
 

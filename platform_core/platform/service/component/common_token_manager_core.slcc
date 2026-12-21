@@ -9,6 +9,7 @@ metadata:
   sbom:
     license: Zlib
 requires:
+- name: log_none
 - name: component_catalog
 recommends:
 - id: common_token_manager
@@ -71,4 +72,8 @@ template_contribution:
     include: sl_token_manager_api.h
     handler: sl_token_manager_init
   priority: 9900
+  unless: [se_firmware_unavailable]
+documentation:
+  docset: gecko-platform
+  document: platform-service/token-manager
 root_path: platform_core

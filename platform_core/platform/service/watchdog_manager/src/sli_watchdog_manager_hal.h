@@ -35,6 +35,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "sl_component_catalog.h"
+#include "em_device.h"
 
 /***************************************************************************//**
  * Whether the hardware watchdog supports EMxRUN (counter runs in EM1/2/3).
@@ -97,6 +98,14 @@ extern "C" {
  * - Stub implementation for customers who want to manage their own watchdog
  *
  ******************************************************************************/
+/// WDOG CMU clock source selection (maps to CMU WDOGxCLKCTRL.CLKSEL).
+typedef enum {
+  SLI_WATCHDOG_MANAGER_HAL_CLK_HCLKDIV1024 = 0, ///< HCLK divided by 1024
+  SLI_WATCHDOG_MANAGER_HAL_CLK_LFRCO,           ///< Low-frequency RC oscillator
+  SLI_WATCHDOG_MANAGER_HAL_CLK_LFXO,            ///< Low-frequency crystal oscillator
+  SLI_WATCHDOG_MANAGER_HAL_CLK_ULFRCO,          ///< Ultra-low-frequency RC oscillator
+  SLI_WATCHDOG_MANAGER_HAL_CLK_INVALID,         ///< Sentinel: not a programmable clock source
+} sli_watchdog_manager_hal_clock_source_t;
 
 /***************************************************************************//**
  * @brief Initialize the hardware watchdog.
@@ -107,8 +116,10 @@ extern "C" {
  * is not started by this function.
  *
  * Configuration includes:
- * - Clock source (typically HCLK/1024)
- * - Timeout period
+ * - Timeout period (WDOG.CFG.PERSEL)
+ * - CMU WDOG clock source from SL_WATCHDOG_MANAGER_DEFAULT_CLOCK_SOURCE on
+ *   first init (when CLKSEL is available); subsequent inits keep the current
+ *   HAL clock selection
  * - EM1RUN setting (if available)
  * - Disabling interrupts (if available)
  *
@@ -119,6 +130,62 @@ extern "C" {
  * @return Error code on failure.
  ******************************************************************************/
 sl_status_t sli_watchdog_manager_hal_init(uint8_t timeout_period);
+
+/***************************************************************************//**
+ * @brief Get the hardware watchdog timeout period index.
+ *
+ * @param[out] timeout_period Current PERSEL index (0-15).
+ *
+ * @return SL_STATUS_OK on success.
+ * @return SL_STATUS_NULL_POINTER if @p timeout_period is NULL.
+ * @return SL_STATUS_NOT_INITIALIZED if the HAL has not been initialized.
+ ******************************************************************************/
+sl_status_t sli_watchdog_manager_hal_get_timeout_period(uint8_t *timeout_period);
+
+/***************************************************************************//**
+ * @brief Set the hardware watchdog timeout period index.
+ *
+ * @details Re-initializes the WDOG with the new PERSEL and the current clock
+ *          source. The hardware watchdog must be disabled before calling this
+ *          function.
+ *
+ * @param[in] timeout_period PERSEL index to apply (0-15).
+ *
+ * @return SL_STATUS_OK on success.
+ * @return SL_STATUS_INVALID_PARAMETER if @p timeout_period is greater than 15.
+ * @return SL_STATUS_NOT_INITIALIZED if the HAL has not been initialized.
+ ******************************************************************************/
+sl_status_t sli_watchdog_manager_hal_set_timeout_period(uint8_t timeout_period);
+
+/***************************************************************************//**
+ * @brief Get the hardware watchdog CMU clock source.
+ *
+ * @param[out] clock_source Current clock source selection.
+ *
+ * @return SL_STATUS_OK on success.
+ * @return SL_STATUS_NULL_POINTER if @p clock_source is NULL.
+ * @return SL_STATUS_NOT_INITIALIZED if the HAL has not been initialized.
+ * @return SL_STATUS_NOT_SUPPORTED if the device has no WDOG CLKSEL register.
+ ******************************************************************************/
+sl_status_t sli_watchdog_manager_hal_get_clock_source(
+  sli_watchdog_manager_hal_clock_source_t *clock_source);
+
+/***************************************************************************//**
+ * @brief Set the hardware watchdog CMU clock source.
+ *
+ * @details Re-initializes the WDOG with the new clock and the current PERSEL.
+ *          The hardware watchdog must be disabled before calling this function.
+ *
+ * @param[in] clock_source Clock source to select.
+ *
+ * @return SL_STATUS_OK on success.
+ * @return SL_STATUS_INVALID_PARAMETER if @p clock_source is invalid.
+ * @return SL_STATUS_NOT_INITIALIZED if the HAL has not been initialized.
+ * @return SL_STATUS_NOT_SUPPORTED if the device has no CLKSEL register or the
+ *         clock source is not supported (for example LFXO when disabled).
+ ******************************************************************************/
+sl_status_t sli_watchdog_manager_hal_set_clock_source(
+  sli_watchdog_manager_hal_clock_source_t clock_source);
 
 /***************************************************************************//**
  * @brief Start the hardware watchdog.
@@ -199,6 +266,50 @@ bool sli_watchdog_manager_hal_has_em1run(void);
  ******************************************************************************/
 void sli_watchdog_manager_hal_on_em_transition(uint8_t from, uint8_t to);
 #endif
+
+#if defined(_WDOG_CFG_WARNSEL_MASK)
+/***************************************************************************//**
+ * @brief Enable the WDOG warning interrupt and NVIC routing.
+ *
+ * @details Installs the HAL starve IRQ handler via the interrupt manager.
+ *          Requires @ref SL_WATCHDOG_MANAGER_WARNING_TIME to be enabled in config.
+ *
+ * @return SL_STATUS_OK on success.
+ * @return SL_STATUS_NOT_SUPPORTED if warning interrupts are unavailable.
+ ******************************************************************************/
+sl_status_t sli_watchdog_manager_hal_enable_starve_interrupt(void);
+
+/***************************************************************************//**
+ * @brief Disable the WDOG warning interrupt and NVIC routing.
+ *
+ * @details Clears pending WARN flags, disables peripheral and NVIC interrupts,
+ *          and resets the HAL enabled state. Safe to call when not enabled.
+ *
+ * @return SL_STATUS_OK on success.
+ ******************************************************************************/
+sl_status_t sli_watchdog_manager_hal_disable_starve_interrupt(void);
+#endif
+/***************************************************************************//**
+ * @brief Enable reset on timeout.
+ *
+ * @details
+ * Enables the reset on timeout feature of the hardware watchdog.
+ *
+ * @return SL_STATUS_OK if successful.
+ * @return SL_STATUS_NOT_PERMISSION if the HAL has not been disabled.
+ ******************************************************************************/
+sl_status_t sli_watchdog_manager_hal_enable_reset(void);
+
+/***************************************************************************//**
+ * @brief Disable reset on timeout.
+ *
+ * @details
+ * Disables the reset on timeout feature of the hardware watchdog.
+ *
+ * @return SL_STATUS_OK if successful.
+ * @return SL_STATUS_NOT_PERMISSION if the HAL has not been disabled.
+ ******************************************************************************/
+sl_status_t sli_watchdog_manager_hal_disable_reset(void);
 /** @} (end addtogroup watchdog_manager_hal) */
 
 #ifdef __cplusplus

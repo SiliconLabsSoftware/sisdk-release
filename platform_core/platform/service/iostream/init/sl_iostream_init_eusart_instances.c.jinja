@@ -15,6 +15,7 @@
 
 {% if "vcom" in iostream_eusart_instances and enable_config_over_swo %}
 #include "sl_cos.h"
+#include "sl_log_helper.h"
 {% endif %} {# vcom #}
 // Include instance config {# Include instance config #}
 {% for instance in iostream_eusart_instances %} #include "sl_iostream_eusart_{{ instance }}_config.h"
@@ -43,16 +44,39 @@
 {% if "clock_manager" in component_catalog %}
 #if defined(EUART_COUNT) && (EUART_COUNT > 0)
 #define SL_IOSTREAM_EUSART_CLOCK_SOURCE(periph_nbr)      SL_CLOCK_MANAGER_EUART0CLK_SOURCE
-#define SL_IOSTREAM_EUSART_HF_CLOCK_SOURCE               CMU_EUART0CLKCTRL_CLKSEL_EM01GRPACLK
 #define SL_IOSTREAM_EUSART_DISABLED_CLOCK_SOURCE         CMU_EUART0CLKCTRL_CLKSEL_DISABLED
+#define SL_IOSTREAM_EUSART_IS_HF_CLOCK_SOURCE(source)    ((source) == CMU_EUART0CLKCTRL_CLKSEL_EM01GRPACLK)
 #else
 #define SL_IOSTREAM_EUSART_CLOCK_SOURCE(periph_nbr)      SL_CLOCK_MANAGER_EUSART0CLK_SOURCE
-#if defined(CMU_EUSART0CLKCTRL_CLKSEL_EM01GRPCCLK)
-#define SL_IOSTREAM_EUSART_HF_CLOCK_SOURCE               CMU_EUSART0CLKCTRL_CLKSEL_EM01GRPCCLK
-#elif defined(CMU_EUSART0CLKCTRL_CLKSEL_EM01GRPACLK)
-#define SL_IOSTREAM_EUSART_HF_CLOCK_SOURCE               CMU_EUSART0CLKCTRL_CLKSEL_EM01GRPACLK
-#endif
 #define SL_IOSTREAM_EUSART_DISABLED_CLOCK_SOURCE         CMU_EUSART0CLKCTRL_CLKSEL_DISABLED
+#if defined(CMU_EUSART0CLKCTRL_CLKSEL_EM01GRPCCLK)
+#define SL_IOSTREAM_EUSART_IS_EM01GRP_HF_CLOCK_SOURCE(source) \
+  ((source) == CMU_EUSART0CLKCTRL_CLKSEL_EM01GRPCCLK)
+#elif defined(CMU_EUSART0CLKCTRL_CLKSEL_EM01GRPACLK)
+#define SL_IOSTREAM_EUSART_IS_EM01GRP_HF_CLOCK_SOURCE(source) \
+  ((source) == CMU_EUSART0CLKCTRL_CLKSEL_EM01GRPACLK)
+#else
+#define SL_IOSTREAM_EUSART_IS_EM01GRP_HF_CLOCK_SOURCE(source) (0)
+#endif
+
+#if defined(CMU_EUSART0CLKCTRL_CLKSEL_HFRCOEM23)
+#define SL_IOSTREAM_EUSART_IS_HFRCOEM23_HF_CLOCK_SOURCE(source) \
+  ((source) == CMU_EUSART0CLKCTRL_CLKSEL_HFRCOEM23)
+#else
+#define SL_IOSTREAM_EUSART_IS_HFRCOEM23_HF_CLOCK_SOURCE(source) (0)
+#endif
+
+#if defined(CMU_EUSART0CLKCTRL_CLKSEL_FSRCO)
+#define SL_IOSTREAM_EUSART_IS_FSRCO_HF_CLOCK_SOURCE(source) \
+  ((source) == CMU_EUSART0CLKCTRL_CLKSEL_FSRCO)
+#else
+#define SL_IOSTREAM_EUSART_IS_FSRCO_HF_CLOCK_SOURCE(source) (0)
+#endif
+
+#define SL_IOSTREAM_EUSART_IS_HF_CLOCK_SOURCE(source)          \
+  (SL_IOSTREAM_EUSART_IS_EM01GRP_HF_CLOCK_SOURCE(source)        \
+   || SL_IOSTREAM_EUSART_IS_HFRCOEM23_HF_CLOCK_SOURCE(source)   \
+   || SL_IOSTREAM_EUSART_IS_FSRCO_HF_CLOCK_SOURCE(source))
 #endif
 
 // Check clock configuration
@@ -63,20 +87,20 @@
   to enable the peripheral clock
 #else
 #define _SL_IOSTREAM_EUSART_{{ instance | upper }}_ENABLE_HIGH_FREQUENCY \
-          SL_IOSTREAM_EUSART_CLOCK_SOURCE(SL_IOSTREAM_EUSART_{{ instance | upper }}_PERIPHERAL_NO) == \
-          SL_IOSTREAM_EUSART_HF_CLOCK_SOURCE
+          SL_IOSTREAM_EUSART_IS_HF_CLOCK_SOURCE( \
+            SL_IOSTREAM_EUSART_CLOCK_SOURCE(SL_IOSTREAM_EUSART_{{ instance | upper }}_PERIPHERAL_NO))
 
 #if defined(SL_IOSTREAM_EUSART_{{ instance | upper }}_ENABLE_HIGH_FREQUENCY) && \
   (_SL_IOSTREAM_EUSART_{{ instance | upper }}_ENABLE_HIGH_FREQUENCY != \
   SL_IOSTREAM_EUSART_{{ instance | upper }}_ENABLE_HIGH_FREQUENCY)
 #if SL_IOSTREAM_EUSART_{{ instance | upper }}_ENABLE_HIGH_FREQUENCY
 #warning Configuration mismatch for IOStream EUSART {{ instance | upper }}. \
- IOStream was configured in high-frequency, but peripheral uses a low-frequency \
- oscillator in sl_clock_manager_tree_config.h.
+ IOStream was configured in high-frequency mode, but the selected peripheral \
+ clock source does not support high-frequency mode.
 #else 
 #warning Configuration mismatch for IOStream EUSART {{ instance | upper }}. \
- IOStream was configured in low-frequency, but peripheral uses a high-frequency \
- oscillator in sl_clock_manager_tree_config.h.
+ IOStream was configured in low-frequency mode, but the selected peripheral \
+ clock source supports high-frequency mode.
 #endif // SL_IOSTREAM_EUSART_{{ instance | upper }}_ENABLE_HIGH_FREQUENCY
 #endif // Config mismatch
 #endif // SL_IOSTREAM_EUSART_DISABLED_CLOCK_SOURCE
@@ -109,6 +133,7 @@ static sl_power_manager_em_transition_event_handle_t events_handle;
 
 {% for instance in iostream_eusart_instances %}
 sl_status_t sl_iostream_eusart_init_{{ instance }}(void);
+sl_status_t sl_iostream_eusart_deinit_{{ instance }}(void);
 {% endfor %}
 
 // Instance(s) handle and context variable {# Generate iostream handle and context variable(s) #}
@@ -182,7 +207,7 @@ sl_status_t sl_iostream_eusart_init_{{ instance }}(void)
     .rx_when_sleeping = SL_IOSTREAM_EUSART_{{ instance | upper }}_RESTRICT_ENERGY_MODE_TO_ALLOW_RECEPTION,
     .uart_periph = &uart_periph_{{ instance }}
   };
-  uart_config_{{ instance }}.sw_flow_control = SL_IOSTREAM_EUSART_{{ instance | upper }}_FLOW_CONTROL_TYPE == SL_IOSTREAM_EUSART_UART_FLOW_CTRL_SOFT;
+  uart_config_{{ instance }}.sw_flow_control = config_{{ instance }}.flow_control == SLI_IOSTREAM_EUSART_UART_FLOW_CTRL_SOFT;
 #if defined(SL_IOSTREAM_EUSART_{{ instance | upper }}_ASYNC_TX)
   uart_config_{{ instance }}.async_tx_enabled = SL_IOSTREAM_EUSART_{{ instance | upper }}_ASYNC_TX;
 #else
@@ -193,16 +218,15 @@ sl_status_t sl_iostream_eusart_init_{{ instance }}(void)
                                   &uart_config_{{ instance }},
                                   &config_{{ instance }},
                                   &context_{{ instance }});
-  EFM_ASSERT(status == SL_STATUS_OK);
+  SL_LOG_DEBUG_ASSERT(status == SL_STATUS_OK);
 
   {% if "vcom" in iostream_eusart_instances and enable_config_over_swo %}
   // Send VCOM config to WSTK
   uint8_t flow_control = COS_CONFIG_FLOWCONTROL_NONE;
   if (!uart_config_{{ instance }}.sw_flow_control) {
-    switch (SL_IOSTREAM_EUSART_{{ instance | upper }}_FLOW_CONTROL_TYPE)
+    switch (config_{{ instance }}.flow_control)
     {
       case SL_IOSTREAM_EUSART_UART_FLOW_CTRL_NONE:
-      case SL_IOSTREAM_EUSART_UART_FLOW_CTRL_SOFT:
         flow_control = COS_CONFIG_FLOWCONTROL_NONE;
         break;
       case SL_IOSTREAM_EUSART_UART_FLOW_CTRL_CTS:
@@ -216,7 +240,7 @@ sl_status_t sl_iostream_eusart_init_{{ instance }}(void)
         break;
       default:
         // Invalid flow control type
-        EFM_ASSERT(0);
+        SL_LOG_DEBUG_ASSERT(0);
         break;
     }
   }
@@ -224,6 +248,11 @@ sl_status_t sl_iostream_eusart_init_{{ instance }}(void)
   {% endif %} {# vcom #}
 
   return status;
+}
+
+sl_status_t sl_iostream_eusart_deinit_{{ instance }}(void)
+{
+  return sl_iostream_uart_deinit(&sl_iostream_{{ instance }});
 }
 {% endfor %}
 
@@ -237,6 +266,17 @@ void sl_iostream_eusart_init_instances(void)
   // Instantiate eusart instance(s) {# Initialize eusart instance(s) #}
   {% for instance in iostream_eusart_instances %}
   sl_iostream_eusart_init_{{ instance }}();
+  {% endfor %}
+}
+
+void sl_iostream_eusart_deinit_instances(void)
+{
+  sl_status_t status;
+
+  {% for instance in iostream_eusart_instances %}
+  status = sl_iostream_eusart_deinit_{{ instance }}();
+  SL_LOG_DEBUG_ASSERT(status == SL_STATUS_OK);
+  (void)status;
   {% endfor %}
 }
 

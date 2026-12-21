@@ -5,6 +5,8 @@ description: >-
   This component provides support for XTS cipher modes in mbed TLS.
 category: Platform|Security|Mbed TLS|Encryption
 quality: production
+ui_hints:
+  visibility: never
 provides:
 - name: mbedtls_cipher_xts
 requires:
@@ -15,6 +17,9 @@ recommends:
 template_contribution:
 - name: mbedtls_config
   value: MBEDTLS_CIPHER_MODE_XTS
+documentation:
+  # Builtin primitive (mbedtls/private/cipher.h)
+  url: https://github.com/Mbed-TLS/TF-PSA-Crypto/blob/v1.1.1/drivers/builtin/include/mbedtls/private/cipher.h
 metadata:
   sbom:
     reference: mbedtls_sbom

@@ -36,7 +36,7 @@
 // -------------------------------------
 // Includes
 
-#include <mbedtls/build_info.h>
+#include "tf-psa-crypto/build_info.h"
 
 #if defined(MBEDTLS_PSA_CRYPTO_STORAGE_C) && !defined(MBEDTLS_PSA_ITS_FILE_C)
 
@@ -131,7 +131,7 @@ void sli_its_acquire_mutex(void)
     if (!its_mutex_inited) {
       // The ITS mutex needs to be recursive since the same thread may need
       // to acquire it more than one time.
-      THREADING_SetRecursive(&its_mutex);
+      THREADING_SetRecursive(&its_mutex.MBEDTLS_PRIVATE(mutex));
       mbedtls_mutex_init(&its_mutex);
       its_mutex_inited = true;
     }
@@ -154,6 +154,44 @@ void sli_its_release_mutex(void)
   }
 #endif
 }
+
+// -------------------------------------
+// Global functions
+
+#if defined(TFM_CONFIG_SL_SECURE_LIBRARY)
+// Report whether an NVM3 object key falls inside the range reserved for PSA ITS
+// storage. The generic NVM3 TrustZone service is reachable from the non-secure
+// domain; it must consult this helper to keep NS from reading, overwriting, or
+// deleting the NVM3 objects that back secure (SECURE_ACCESSIBLE) ITS entries,
+// mirroring the UID-level checks in sli_tz_service_its_s.c.
+bool sli_psa_its_nvm3_object_key_is_reserved(nvm3_ObjectKey_t key)
+{
+  return (key >= SLI_PSA_ITS_NVM3_RANGE_START)
+         && (key <= SLI_PSA_ITS_NVM3_RANGE_END);
+}
+// Report whether an NVM3 object key range (partial) falls inside the range
+// reserved for PSA ITS storage. The generic NVM3 TrustZone service is reachable
+// from the non-secure domain; it must consult this helper to keep NS from reading,
+// overwriting, or deleting the NVM3 objects that back secure (SECURE_ACCESSIBLE)
+// ITS entries, mirroring the UID-level checks in sli_tz_service_its_s.c.
+// This function assumes that the key_start is less than or equal to the key_end,
+// as it will only return true or false whether the range is reserved or not.
+// The user should make sure that the key_start is less than or equal to the key_end
+// before calling this function.
+bool sli_psa_its_nvm3_object_key_range_is_reserved(nvm3_ObjectKey_t key_start,
+                                                   nvm3_ObjectKey_t key_end)
+{
+  if (key_start > SLI_PSA_ITS_NVM3_RANGE_END) {
+    return false;
+  }
+  if (key_end < SLI_PSA_ITS_NVM3_RANGE_START) {
+    return false;
+  }
+  return true;
+}
+#endif // defined(TFM_CONFIG_SL_SECURE_LIBRARY)
+
+
 
 // -------------------------------------
 // Defines
@@ -271,7 +309,7 @@ static nvm3_ObjectKey_t get_nvm3_id(psa_storage_uid_t uid, bool find_empty_slot)
 static nvm3_ObjectKey_t prepare_its_get_nvm3_id(psa_storage_uid_t uid);
 
 #if defined(TFM_CONFIG_SL_SECURE_LIBRARY)
-static inline bool object_lives_in_s(const void *object, size_t object_size);
+SLI_STATIC bool object_lives_in_s(const void *object, size_t object_size);
 #endif // defined(TFM_CONFIG_SL_SECURE_LIBRARY)
 
 #if defined(SLI_PSA_ITS_ENCRYPTED)
@@ -304,12 +342,12 @@ static psa_status_t authenticate_its_file(nvm3_ObjectKey_t nvm3_object_id,
 #if defined(TFM_CONFIG_SL_SECURE_LIBRARY)
 // If an object of given size is fully encapsulated in a region of
 // secure domain the function returns true.
-static inline bool object_lives_in_s(const void *object, size_t object_size)
+SLI_STATIC bool object_lives_in_s(const void *object, size_t object_size)
 {
   cmse_address_info_t cmse_flags;
 
   for (size_t i = 0u; i < object_size; i++) {
-    cmse_flags = cmse_TTA((uint32_t *)object + i);
+    cmse_flags = cmse_TTA((uint8_t *)object + i);
     if (!cmse_flags.flags.secure) {
       return false;
     }
@@ -1719,7 +1757,7 @@ static psa_status_t find_nvm3_id(psa_storage_uid_t uid,
 static nvm3_ObjectKey_t derive_nvm3_id(psa_storage_uid_t uid);
 
 #if defined(TFM_CONFIG_SL_SECURE_LIBRARY)
-static inline bool object_lives_in_s(const void *object, size_t object_size);
+SLI_STATIC bool object_lives_in_s(const void *object, size_t object_size);
 #endif
 
 #if defined(SLI_PSA_ITS_ENCRYPTED)
@@ -1823,12 +1861,12 @@ static inline psa_status_t write_driver_v3()
 #if defined(TFM_CONFIG_SL_SECURE_LIBRARY)
 // If an object of given size is fully encapsulated in a region of
 // secure domain the function returns true.
-static inline bool object_lives_in_s(const void *object, size_t object_size)
+SLI_STATIC bool object_lives_in_s(const void *object, size_t object_size)
 {
   cmse_address_info_t cmse_flags;
 
   for (size_t i = 0u; i < object_size; i++) {
-    cmse_flags = cmse_TTA((uint32_t *)object + i);
+    cmse_flags = cmse_TTA((uint8_t *)object + i);
     if (!cmse_flags.flags.secure) {
       return false;
     }
@@ -2291,6 +2329,9 @@ psa_status_t psa_its_set_v1(psa_storage_uid_t uid,
   if ((data_length != 0U) && (p_data == NULL)) {
     return PSA_ERROR_INVALID_ARGUMENT;
   }
+  if ((data_length > NVM3_MAX_OBJECT_SIZE)) {
+    return PSA_ERROR_STORAGE_FAILURE;
+  }
 
   if (create_flags != PSA_STORAGE_FLAG_WRITE_ONCE
       && create_flags != PSA_STORAGE_FLAG_NONE
@@ -2341,8 +2382,7 @@ psa_status_t psa_its_set_v1(psa_storage_uid_t uid,
   its_file_meta->flags = create_flags;
 
   if (data_length != 0U) {
-    memcpy(its_file_buffer + sizeof(sl_its_file_meta_v1_t), ((uint8_t*)
-                                                             p_data), data_length);
+    memcpy((void *)(its_file_buffer + sizeof(sl_its_file_meta_v1_t)), p_data, data_length);
   }
 
   status = nvm3_writeData(nvm3_defaultHandle,

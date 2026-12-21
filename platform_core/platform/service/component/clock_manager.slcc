@@ -33,9 +33,15 @@ provides:
   condition: [clock_manager_device_init]
 - name: clock_manager_init_internal
   condition: [device_series_3]
+- name: clock_manager_init_config
+  condition: [device_series_2]
+- name: clock_manager_init_config
+  condition: [device_generic_family_sixx301]
 requires:
+- name: log_none
 - name: clock_manager_runtime
 - name: clock_manager_init_hal
+- name: clock_manager_init_config
 - name: status
 root_path: platform_core/platform/service/clock_manager
 config_file:
@@ -103,6 +109,12 @@ config_file:
 - path: config/EFX32XG25/sl_clock_manager_tree_config.h
   file_id: clock_manager_tree_config
   condition: [device_generic_family_efr32xg25]
+- path: config/EFX32XG2A/sl_clock_manager_oscillator_config.h
+  file_id: clock_manager_oscillator_config
+  condition: [device_generic_family_efr32xg2a]
+- path: config/EFX32XG2A/sl_clock_manager_tree_config.h
+  file_id: clock_manager_tree_config
+  condition: [device_generic_family_efr32xg2a]
 - path: config/EFX32XG26/sl_clock_manager_oscillator_config.h
   file_id: clock_manager_oscillator_config
   condition: [device_generic_family_efr32xg26]
@@ -157,6 +169,8 @@ include:
 - path: src
   file_list:
   - path: sli_clock_manager_init_hal.h
+  - path: sli_clock_manager_socpll.h
+    condition: [device_has_socpll]
 define:
   # The Auto-Band feature requires the existence of a radio configuration file.
   # If this symbol is not defined, Auto-Band will be ignored and 9xx band used.
@@ -199,9 +213,6 @@ template_contribution:
   condition: [device_has_ext_mem]
 validation_helper:
 - path: clock_manager_validation.lua
-  condition: [device_series_2]
-- path: clock_manager_validation.lua
-  condition: [device_generic_family_sixx301]
 documentation:
   docset: gecko-platform
   document: platform-service/clock-manager

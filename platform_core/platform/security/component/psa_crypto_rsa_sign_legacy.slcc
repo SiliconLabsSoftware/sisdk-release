@@ -20,6 +20,9 @@ requires:
 template_contribution:
 - name: psa_crypto_config
   value: PSA_WANT_ALG_RSA_PKCS1V15_SIGN 1
+documentation:
+  # PSA_WANT_ALG_RSA_PKCS1V15_SIGN
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.PSA_WANT_ALG_RSA_PKCS1V15_SIGN
 metadata:
   sbom:
     reference: mbedtls_sbom

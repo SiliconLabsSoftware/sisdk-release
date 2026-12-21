@@ -1,0 +1,53 @@
+project_name: debug_logger_example
+package: platform_app
+quality: production
+label: Platform - Debug Logger Example
+description: >
+  This example project demonstrates the Platform Debug Logger, printing DEBUG
+  through ERROR messages over VCOM and changing the log level from a button.
+category: Example|Platform
+filter:
+  - name: "Device Type"
+    value: ["SoC"]
+  - name: "MCU"
+    value: ["32-bit MCU"]
+  - name: "Project Difficulty"
+    value: ["Beginner"]
+source:
+  - path: app.c
+  - path: debug_logger_example.c
+include:
+  - path: .
+    file_list:
+    - path: app.h
+    - path: debug_logger_example.h
+component:
+  - id: sl_main
+  - id: device_init
+  - id: clock_manager
+  - id: sleeptimer
+  - id: log
+  - id: log_backend_iostream
+  - id: log_backend_iostream_formatted
+  - id: log_platform_specific
+  - id: iostream_recommended_console
+  - id: simple_button
+    instance:
+      - btn0
+configuration:
+  - name: SL_BOARD_ENABLE_VCOM
+    value: 1
+  - name: SL_LOG_CONFIG_LEVEL_COMPILE_TIME
+    value: SL_LOG_CONFIG_LEVEL_DEBUG
+  - name: SL_LOG_FORMATTED_IOSTREAM_PREFIX_TIMESTAMP
+    value: 1
+define:
+  - name: DEBUG_EFM
+readme:
+  - path: readme.md
+ui_hints:
+  highlight: readme.md
+tag:
+  - hardware:component:button:1+
+  - hwfilter:board:simple_button:btn0
+  - hwfilter:device:device_has_uart

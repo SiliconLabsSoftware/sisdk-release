@@ -9,6 +9,9 @@ metadata:
     id: sl_rail_util_load_devinfo
     name: RAIL Utility, Load Devinfo (RAIL 3)
     license: Zlib
+documentation:
+  docset: rail
+  document: rail-api/rail-util-load-devinfo
 provides:
 - name: sl_rail_util_load_devinfo
 - name: rail_util_load_devinfo

@@ -15,6 +15,7 @@ provides:
 - name: iostream_debug_support
   allow_multiple: true
 requires:
+- name: log_none
 - name: iostream
 - name: debug_swo
 - name: atomic
@@ -37,3 +38,6 @@ template_contribution:
   value:
     include: sl_iostream_debug.h
     handler: sl_iostream_instance_debug_info
+documentation:
+  docset: gecko-platform
+  document: platform-service/iostream

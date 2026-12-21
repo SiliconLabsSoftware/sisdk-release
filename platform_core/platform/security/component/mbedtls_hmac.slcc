@@ -6,6 +6,8 @@ category: Platform|Security|Mbed TLS|Message Authentication Codes
 description: >-
   This component provides support for message authentication with the HMAC
   algorithm using Mbed TLS.
+ui_hints:
+  visibility: never
 
 provides:
 - name: mbedtls_hmac
@@ -14,6 +16,8 @@ requires:
 - name: mbedtls_hash
 - name: psa_crypto_hmac
   condition: [psa_crypto]
+documentation:
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.PSA_WANT_ALG_HMAC
 metadata:
   sbom:
     reference: mbedtls_sbom

@@ -327,6 +327,7 @@
 <tr><td></td><td>uint8_t lasy_hop_lqi</td><td>Link quality of the node that last relayed the current message.</td></tr>
 <tr><td></td><td>int8_t lasy_hop_rssi</td><td>Received signal strength indicator (RSSI) of the node that last relayed the message.</td></tr>
 <tr><td></td><td>uint32_t lasy_hop_timestamp</td><td>Timestamp of the moment when Start Frame Delimiter (SFD) was received.</td></tr>
+<tr><td></td><td>uint8_t channel</td><td>Radio channel the packet was received on.</td></tr>
 <tr><td>sl_zigbee_gp_address_t</td><td></td><td>A GP address structure.</td></tr>
 <tr><td></td><td>uint8_t[8] id</td><td>Contains either a 4-byte source ID or an 8-byte IEEE address, as indicated by the value of the applicationId field.</td></tr>
 <tr><td></td><td>uint8_t applicationId</td><td>The GPD Application ID specifying either source ID (0x00) or IEEE address (0x02).</td></tr>
@@ -528,6 +529,7 @@
 <tr><td>SL_ZIGBEE_EZSP_VALUE_REJOIN_MODE</td><td>0x47</td><td>Policies for allowing/disallowing rejoins.</td></tr>
 <tr><td>SL_ZIGBEE_EZSP_VALUE_JOIN_USE_INSTALL_CODE_ENABLE</td><td>0x48</td><td>Controls whether devices must use an install code when joining.</td></tr>
 <tr><td>SL_ZIGBEE_EZSP_VALUE_STACK_REVISION</td><td>0x49</td><td>The stack revision.</td></tr>
+<tr><td>SL_ZIGBEE_EZSP_VALUE_AVG_PARENT_RSSI</td><td>0x4A</td><td>Recent average RSSI (dBm) between this device and its parent. Read only. Returned as a signed 8-bit value.</td></tr>
 <tr><td>SL_ZIGBEE_EZSP_CONFIG_SLEEPY_TARGET_MAC_TIMEOUT_INCREASE</td><td>0x50</td><td>The extra milliseconds added to the APS retry and Fragmentation retry timeout for known sleepy destinations.</td></tr></table><br>
   <table class="borders"><col width="300"><col width="100"><col width="300">
   <tr class="heading">

@@ -2,9 +2,13 @@ id: emlib_opamp
 label: OPAMP
 package: platform_core
 description: >
-  Operational Amplifier (OPAMP) peripheral API
+  Operational Amplifier (OPAMP) peripheral API. Deprecated: Series 2 VDAC has
+  no op-amps, so this component provides no API on supported devices. It will
+  be removed in a future release.
 category: Platform|Peripheral|EMLIB
-quality: production
+quality: deprecated
+ui_hints:
+  visibility: never
 metadata:
   sbom:
     license: Zlib
@@ -17,6 +21,7 @@ include:
 provides:
 - name: emlib_opamp
 requires:
+- name: log_none
 - name: device
 - name: device_has_vdac
 - name: emlib_common

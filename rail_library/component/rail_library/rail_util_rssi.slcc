@@ -9,6 +9,9 @@ metadata:
     id: rail_util_rssi
     name: RAIL Utility, RSSI (RAIL 2.x)
     license: Zlib
+documentation:
+  docset: rail
+  document: rail-api/rail-util-rssi
 provides:
 - name: rail2_util_rssi
 requires:

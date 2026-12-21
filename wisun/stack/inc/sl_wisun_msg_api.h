@@ -148,10 +148,15 @@ typedef enum {
   SL_WISUN_MSG_SET_DHCPV6_VENDOR_DATA_REQ_ID              = 0x5C,
   SL_WISUN_MSG_SET_LAST_GASP_REQ_ID                       = 0x5E,
   SL_WISUN_MSG_SET_FIRST_BREATH_REQ_ID                    = 0x5F,
+  SL_WISUN_MSG_SET_LXPM_PREFIX_REQ_ID                     = 0x60,
   SL_WISUN_MSG_SET_OPTION_REQ_ID                          = 0x61,
   SL_WISUN_MSG_SET_FFN_ADVANCED_PARAMS_REQ_ID             = 0x62,
   SL_WISUN_MSG_SET_LFN_ADVANCED_PARAMS_REQ_ID             = 0x63,
   SL_WISUN_MSG_RESET_PARAMS_REQ_ID                        = 0x64,
+  SL_WISUN_MSG_GET_BROADCAST_SCHEDULE_TIME_REQ_ID         = 0x65,
+  SL_WISUN_MSG_GET_LXPM_GROUP_NEIGHBOR_COUNT_REQ_ID       = 0x66,
+  SL_WISUN_MSG_GET_LXPM_GROUP_NEIGHBORS_REQ_ID            = 0x67,
+  SL_WISUN_MSG_SET_FFN_UNICAST_IDLE_SCHEDULE_REQ_ID       = 0x68,
 } sl_wisun_msg_req_id_t;
 
 /// Wi-SUN Message API confirmation IDs
@@ -246,10 +251,15 @@ typedef enum {
   SL_WISUN_MSG_SET_DHCPV6_VENDOR_DATA_CNF_ID              = 0x5C,
   SL_WISUN_MSG_SET_LAST_GASP_CNF_ID                       = 0x5E,
   SL_WISUN_MSG_SET_FIRST_BREATH_CNF_ID                    = 0x5F,
+  SL_WISUN_MSG_SET_LXPM_PREFIX_CNF_ID                     = 0x60,
   SL_WISUN_MSG_SET_OPTION_CNF_ID                          = 0x61,
   SL_WISUN_MSG_SET_FFN_ADVANCED_PARAMS_CNF_ID             = 0x62,
   SL_WISUN_MSG_SET_LFN_ADVANCED_PARAMS_CNF_ID             = 0x63,
   SL_WISUN_MSG_RESET_PARAMS_CNF_ID                        = 0x64,
+  SL_WISUN_MSG_GET_BROADCAST_SCHEDULE_TIME_CNF_ID         = 0x65,
+  SL_WISUN_MSG_GET_LXPM_GROUP_NEIGHBOR_COUNT_CNF_ID       = 0x66,
+  SL_WISUN_MSG_GET_LXPM_GROUP_NEIGHBORS_CNF_ID            = 0x67,
+  SL_WISUN_MSG_SET_FFN_UNICAST_IDLE_SCHEDULE_CNF_ID       = 0x68,
 } sl_wisun_msg_cnf_id_t;
 
 /**************************************************************************//**
@@ -518,6 +528,56 @@ typedef struct {
 SL_PACK_END()
 
 /** @} (end SL_WISUN_MSG_SENDTO_ON_SOCKET) */
+
+/**************************************************************************//**
+ * @defgroup SL_WISUN_MSG_SOCKET_MSGHDR sl_wisun_msg_socket_msghdr
+ * @{
+ *
+ * Serialized representation of a POSIX `struct msghdr`. On NCP it trails
+ * @ref sl_wisun_msg_socket_sendmsg_req_t and
+ * @ref sl_wisun_msg_socket_recvmsg_cnf_t, and the capacity header of a
+ * @ref SL_WISUN_MSG_SOCKET_RECVMSG request (its data[] may be omitted).
+ * SoC passes a native `msghdr` as request/confirmation data instead.
+ *
+ * A native `struct msghdr` cannot be passed through the NCP interface because
+ * it contains host pointers (`msg_name`, `msg_iov`, `msg_control`). The
+ * payload of every iovec entry is flattened into a single contiguous region.
+ *
+ * Layout of #sl_wisun_msg_socket_msghdr_t::data:
+ *   - `uint8_t msg_control[msg_controllen]`
+ *   - `uint8_t msg_payload[msg_payloadlen]`
+ *
+ * The peer IPv6 address and port are fixed fields (`msg_name`, `msg_port`),
+ * not part of data[].
+ *
+ * For recvmsg(), the request carries this header with msg_controllen and
+ * msg_payloadlen set to the receive-buffer capacities (`msg_name` / `msg_port`
+ * are ignored). The request data[] may be omitted. The confirmation carries
+ * the same header followed by the received control and payload bytes, with
+ * `msg_name` / `msg_port` filled from the peer address. The confirmation
+ * updates msg_controllen, msg_payloadlen and msg_flags to the amounts stored.
+ *****************************************************************************/
+
+SL_PACK_START(1)
+typedef struct {
+  /// Peer IPv6 address
+  in6_addr_t msg_name;
+  /// Peer transport port
+  uint16_t msg_port;
+  /// Padding / reserved, set to zero
+  uint16_t reserved;
+  /// Length of the ancillary data stored in data[]
+  uint32_t msg_controllen;
+  /// Length of the flattened iovec payload stored in data[]
+  uint32_t msg_payloadlen;
+  /// Flags on the message (msg_flags)
+  int32_t msg_flags;
+  /// Variable-length: control | payload
+  uint8_t data[];
+} SL_ATTRIBUTE_PACKED sl_wisun_msg_socket_msghdr_t;
+SL_PACK_END()
+
+/** @} (end SL_WISUN_MSG_SOCKET_MSGHDR) */
 
 /**************************************************************************//**
  * @defgroup SL_WISUN_MSG_SOCKET_SENDMSG sl_wisun_msg_socket_sendmsg
@@ -885,6 +945,14 @@ SL_PACK_END()
 /**************************************************************************//**
  * @defgroup SL_WISUN_MSG_SOCKET_RECVMSG sl_wisun_msg_socket_recvmsg
  * @{
+ *
+ * The fixed request is followed by a #sl_wisun_msg_socket_msghdr_t whose
+ * length fields are the receive-buffer capacities. That trailing header's
+ * data[] is not required and is ignored.
+ *
+ * On NCP the fixed confirmation is followed by a #sl_wisun_msg_socket_msghdr_t
+ * holding the peer address/port and the received control and payload. SoC
+ * passes a native `msghdr` as confirmation data instead.
  *****************************************************************************/
 
 /// Request message body
@@ -897,7 +965,8 @@ typedef struct {
 } SL_ATTRIBUTE_PACKED sl_wisun_msg_socket_recvmsg_req_body_t;
 SL_PACK_END()
 
-/// Request message
+/// Request message.
+/// Trailing #sl_wisun_msg_socket_msghdr_t carries the receive-buffer capacities.
 SL_PACK_START(1)
 typedef struct {
   /// Common message header
@@ -921,7 +990,8 @@ typedef struct {
 } SL_ATTRIBUTE_PACKED sl_wisun_msg_socket_recvmsg_cnf_body_t;
 SL_PACK_END()
 
-/// Confirmation message
+/// Confirmation message.
+/// On NCP, trailing #sl_wisun_msg_socket_msghdr_t holds control | payload in data[].
 SL_PACK_START(1)
 typedef struct {
   /// Common message header
@@ -4485,6 +4555,246 @@ typedef struct {
 SL_PACK_END()
 
 /** @} (end SL_WISUN_MSG_SET_FIRST_BREATH) */
+
+/**************************************************************************//**
+ * @defgroup SL_WISUN_MSG_SET_LXPM_PREFIX sl_wisun_msg_set_lxpm_prefix
+ * @{
+ *****************************************************************************/
+/// Request message body
+SL_PACK_START(1)
+typedef struct {
+  /// LXPM prefix
+  uint8_t prefix[16];
+  /// LXPM prefix length in bits (must be a multiple of 8)
+  uint8_t prefix_length;
+  /// Reserved, set to zero
+  uint8_t reserved[3];
+} SL_ATTRIBUTE_PACKED sl_wisun_msg_set_lxpm_prefix_req_body_t;
+SL_PACK_END()
+
+/// Request message
+SL_PACK_START(1)
+typedef struct {
+  /// Common message header
+  sl_wisun_msg_header_t header;
+  /// Request message body
+  sl_wisun_msg_set_lxpm_prefix_req_body_t body;
+} SL_ATTRIBUTE_PACKED sl_wisun_msg_set_lxpm_prefix_req_t;
+SL_PACK_END()
+
+/// Confirmation message body
+SL_PACK_START(1)
+typedef struct {
+  /// Status of the request
+  uint32_t status;
+} SL_ATTRIBUTE_PACKED sl_wisun_msg_set_lxpm_prefix_cnf_body_t;
+SL_PACK_END()
+
+/// Confirmation message
+SL_PACK_START(1)
+typedef struct {
+  /// Common message header
+  sl_wisun_msg_header_t header;
+  /// Confirmation message body
+  sl_wisun_msg_set_lxpm_prefix_cnf_body_t body;
+} SL_ATTRIBUTE_PACKED sl_wisun_msg_set_lxpm_prefix_cnf_t;
+SL_PACK_END()
+
+/** @} (end SL_WISUN_MSG_SET_LXPM_PREFIX) */
+
+/**************************************************************************//**
+ * @defgroup SL_WISUN_MSG_GET_BROADCAST_SCHEDULE_TIME sl_wisun_msg_get_broadcast_schedule_time
+ * @{
+ *****************************************************************************/
+
+/// Request message
+SL_PACK_START(1)
+typedef struct {
+  /// Common message header
+  sl_wisun_msg_header_t header;
+} SL_ATTRIBUTE_PACKED sl_wisun_msg_get_broadcast_schedule_time_req_t;
+SL_PACK_END()
+
+/// Confirmation message body
+SL_PACK_START(1)
+typedef struct {
+  /// Status of the request
+  uint32_t status;
+  /// Broadcast schedule time
+  uint64_t broadcast_schedule_time_ms;
+} SL_ATTRIBUTE_PACKED sl_wisun_msg_get_broadcast_schedule_time_cnf_body_t;
+SL_PACK_END()
+
+/// Confirmation message
+SL_PACK_START(1)
+typedef struct {
+  /// Common message header
+  sl_wisun_msg_header_t header;
+  /// Confirmation message body
+  sl_wisun_msg_get_broadcast_schedule_time_cnf_body_t body;
+} SL_ATTRIBUTE_PACKED sl_wisun_msg_get_broadcast_schedule_time_cnf_t;
+SL_PACK_END()
+
+/** @} (end SL_WISUN_MSG_GET_BROADCAST_SCHEDULE_TIME) */
+
+/**************************************************************************//**
+ * @defgroup SL_WISUN_MSG_GET_LXPM_GROUP_NEIGHBOR_COUNT sl_wisun_msg_get_lxpm_group_neighbor_count
+ * @{
+ *****************************************************************************/
+
+/// Request message body
+SL_PACK_START(1)
+typedef struct {
+  /// LXPM group address
+  in6_addr_t group_address;
+} SL_ATTRIBUTE_PACKED sl_wisun_msg_get_lxpm_group_neighbor_count_req_body_t;
+SL_PACK_END()
+
+/// Request message
+SL_PACK_START(1)
+typedef struct {
+  /// Common message header
+  sl_wisun_msg_header_t header;
+  /// Request message body
+  sl_wisun_msg_get_lxpm_group_neighbor_count_req_body_t body;
+} SL_ATTRIBUTE_PACKED sl_wisun_msg_get_lxpm_group_neighbor_count_req_t;
+SL_PACK_END()
+
+/// Confirmation message body
+SL_PACK_START(1)
+typedef struct {
+  /// Status of the request
+  uint32_t status;
+  /// Number of neighbors in the group
+  uint8_t neighbor_count;
+  /// Reserved, set to zero
+  uint8_t reserved[3];
+} SL_ATTRIBUTE_PACKED sl_wisun_msg_get_lxpm_group_neighbor_count_cnf_body_t;
+SL_PACK_END()
+
+/// Confirmation message
+SL_PACK_START(1)
+typedef struct {
+  /// Common message header
+  sl_wisun_msg_header_t header;
+  /// Confirmation message body
+  sl_wisun_msg_get_lxpm_group_neighbor_count_cnf_body_t body;
+} SL_ATTRIBUTE_PACKED sl_wisun_msg_get_lxpm_group_neighbor_count_cnf_t;
+SL_PACK_END()
+
+/** @} (end SL_WISUN_MSG_GET_LXPM_GROUP_NEIGHBOR_COUNT) */
+
+/**************************************************************************//**
+ * @defgroup SL_WISUN_MSG_GET_LXPM_GROUP_NEIGHBORS sl_wisun_msg_get_lxpm_group_neighbors
+ * @{
+ *****************************************************************************/
+
+/// Request message body
+SL_PACK_START(1)
+typedef struct {
+  /// LXPM group address
+  in6_addr_t group_address;
+  /// Maximum number of neighbors to read
+  uint8_t max_neighbor_count;
+  /// Reserved, set to zero
+  uint8_t reserved[3];
+} SL_ATTRIBUTE_PACKED sl_wisun_msg_get_lxpm_group_neighbors_req_body_t;
+SL_PACK_END()
+
+/// Request message
+SL_PACK_START(1)
+typedef struct {
+  /// Common message header
+  sl_wisun_msg_header_t header;
+  /// Request message body
+  sl_wisun_msg_get_lxpm_group_neighbors_req_body_t body;
+} SL_ATTRIBUTE_PACKED sl_wisun_msg_get_lxpm_group_neighbors_req_t;
+SL_PACK_END()
+
+/// Confirmation message body
+SL_PACK_START(1)
+typedef struct {
+  /// Status of the request
+  uint32_t status;
+  /// Number of neighbors in the group
+  uint8_t read_neighbor_count;
+  /// Reserved, set to zero
+  uint8_t reserved[3];
+  /// Neighbor link-local IPv6 addresses
+  in6_addr_t neighbor_addresses[];
+} SL_ATTRIBUTE_PACKED sl_wisun_msg_get_lxpm_group_neighbors_cnf_body_t;
+SL_PACK_END()
+
+/// Confirmation message
+SL_PACK_START(1)
+typedef struct {
+  /// Common message header
+  sl_wisun_msg_header_t header;
+  /// Confirmation message body
+  sl_wisun_msg_get_lxpm_group_neighbors_cnf_body_t body;
+} SL_ATTRIBUTE_PACKED sl_wisun_msg_get_lxpm_group_neighbors_cnf_t;
+SL_PACK_END()
+
+/** @} (end SL_WISUN_MSG_GET_LXPM_GROUP_NEIGHBORS) */
+
+/**************************************************************************//**
+ * @defgroup SL_WISUN_MSG_SET_FFN_UNICAST_IDLE_SCHEDULE sl_wisun_msg_set_ffn_unicast_idle_schedule
+ * @{
+ *
+ * Message interface for @ref sl_wisun_set_ffn_unicast_idle_schedule.
+ *
+ * Configures a repeating pattern of nominal unicast listening and idle dwell
+ * periods for a FFN. Idle periods allow background unicast listening to be
+ * omitted, creating opportunities for radio-off time and device sleep.
+ *
+ * The schedule must be configured before @ref sl_wisun_join. See
+ * @ref sl_wisun_set_ffn_unicast_idle_schedule for the schedule semantics,
+ * usage requirements, and status codes.
+ *****************************************************************************/
+
+/// Request message body.
+/// See @ref sl_wisun_set_ffn_unicast_idle_schedule for schedule semantics,
+/// usage requirements, and status codes.
+SL_PACK_START(1)
+typedef struct {
+  /// Consecutive nominal unicast listening dwell periods.
+  uint8_t listen_slots;
+  /// Consecutive nominal dwell periods in which background unicast listening may be omitted.
+  uint8_t idle_slots;
+  /// Reserved, set to zero
+  uint8_t reserved[2];
+} SL_ATTRIBUTE_PACKED sl_wisun_msg_set_ffn_unicast_idle_schedule_req_body_t;
+SL_PACK_END()
+
+/// Request message
+SL_PACK_START(1)
+typedef struct {
+  /// Common message header
+  sl_wisun_msg_header_t header;
+  /// Request message body
+  sl_wisun_msg_set_ffn_unicast_idle_schedule_req_body_t body;
+} SL_ATTRIBUTE_PACKED sl_wisun_msg_set_ffn_unicast_idle_schedule_req_t;
+SL_PACK_END()
+
+/// Confirmation message body
+SL_PACK_START(1)
+typedef struct {
+  /// Status of the request
+  uint32_t status;
+} SL_ATTRIBUTE_PACKED sl_wisun_msg_set_ffn_unicast_idle_schedule_cnf_body_t;
+SL_PACK_END()
+
+/// Confirmation message
+SL_PACK_START(1)
+typedef struct {
+  /// Common message header
+  sl_wisun_msg_header_t header;
+  /// Confirmation message body
+  sl_wisun_msg_set_ffn_unicast_idle_schedule_cnf_body_t body;
+} SL_ATTRIBUTE_PACKED sl_wisun_msg_set_ffn_unicast_idle_schedule_cnf_t;
+SL_PACK_END()
+
+/** @} (end SL_WISUN_MSG_SET_FFN_UNICAST_IDLE_SCHEDULE) */
 
 /**************************************************************************//**
  * @brief Send a request to the Wi-SUN stack

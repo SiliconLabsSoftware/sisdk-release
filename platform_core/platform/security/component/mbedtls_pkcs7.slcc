@@ -1,0 +1,31 @@
+id: mbedtls_pkcs7
+package: platform_core
+quality: production
+label: PKCS#7
+description: >-
+  This component enables support for using PKCS #7-formatted signatures.
+category: Platform|Security|Mbed TLS|Password-Based Cryptography
+ui_hints:
+  visibility: never
+
+provides:
+- name: mbedtls_pkcs7
+
+requires:
+- name: mbedtls_asn1_parse
+- name: mbedtls_pk_parse
+- name: mbedtls_x509_crt_parse
+- name: mbedtls_x509_crl_parse
+  # MBEDTLS_PKCS7_C requires MBEDTLS_MD_C, which requires at least one hash.
+- name: mbedtls_hash
+
+template_contribution:
+- name: mbedtls_config
+  value: MBEDTLS_PKCS7_C
+
+documentation:
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/mbedtls__config_8h/#c.MBEDTLS_PKCS7_C
+metadata:
+  sbom:
+    reference: mbedtls_sbom
+root_path: platform_core

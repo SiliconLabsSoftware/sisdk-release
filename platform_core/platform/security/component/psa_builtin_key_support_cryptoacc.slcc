@@ -9,14 +9,19 @@ quality: production
 requires:
 - name: psa_crypto
 - name: psa_driver
+  condition: [trustzone_unaware]
+- name: psa_driver
+  condition: [trustzone_secure]
 - name: device_has_cryptoacc
 - name: device_has_sepuf
 provides:
 - name: psa_builtin_key_support_cryptoacc
 - name: psa_builtin_key_support
 template_contribution:
-- name: mbedtls_config
+- name: psa_crypto_config
   value: MBEDTLS_PSA_CRYPTO_BUILTIN_KEYS
+documentation:
+  url: https://docs.silabs.com/gecko-platform/latest/platform-security-api/sl-psa-drivers-cryptoacc-builtin-keys
 metadata:
   sbom:
     license: Zlib

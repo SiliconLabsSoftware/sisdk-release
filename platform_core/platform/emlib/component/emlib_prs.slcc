@@ -35,12 +35,15 @@ provides:
 - name: hal_generic_prs
   condition: [device_sdid_240]
 - name: hal_generic_prs
-  condition: [device_generic_family_efr32xg2b]
+  condition: [device_sdid_245]
 - name: hal_generic_prs
-  condition: [device_generic_family_efr32xg2e]
+  condition: [device_sdid_250]
 - name: hal_generic_prs
   condition: [device_sdid_260]
+- name: hal_generic_prs
+  condition: [device_sdid_265]
 requires:
+- name: log_none
 - name: device
 - name: device_has_prs
 - name: hal_generic_common

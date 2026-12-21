@@ -32,6 +32,11 @@ requires:
   condition:
   - device_series_2
 - name: power_manager
+  condition:
+  - device_series_2
+- name: power_manager
+  condition:
+  - device_series_3
 
   # emlib
 - name: emlib_rmu
@@ -86,9 +91,18 @@ config_file:
 - path: apps/railtest/config/efr32xg29/sl_rail_test_config.h
   condition:
   - device_sdid_240
+- path: apps/railtest/config/efr32xg2a/sl_rail_test_config.h
+  condition:
+  - device_sdid_245
+- path: apps/railtest/config/efr32xg2b/sl_rail_test_config.h
+  condition:
+  - device_sdid_250
 - path: apps/railtest/config/efr32xg2d/sl_rail_test_config.h
   condition:
   - device_sdid_260
+- path: apps/railtest/config/efr32xg2e/sl_rail_test_config.h
+  condition:
+  - device_sdid_265
 - path: apps/railtest/config/sixg301/sl_rail_test_config.h
   condition:
   - device_generic_family_sixx301
@@ -2717,5 +2731,4 @@ template_contribution:
     name: resetCrcInitVal
     handler: resetCrcInitVal
     help: Reset the CRC initialization value to it's\n                    original setting from the Radio Configurator.
-
 root_path: rail_library

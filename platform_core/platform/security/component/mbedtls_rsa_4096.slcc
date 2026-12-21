@@ -5,6 +5,8 @@ description: >-
   This component adds support for 4096-bit RSA operations.
 category: Platform|Security|Mbed TLS|RSA
 quality: evaluation
+ui_hints:
+  visibility: never
 provides:
 - name: mbedtls_rsa_4096
 - name: mbedtls_rsa_size
@@ -14,6 +16,9 @@ requires:
 template_contribution:
 - name: mbedtls_mpi_max
   value: 512
+documentation:
+  # Builtin primitive (mbedtls/private/rsa.h)
+  url: https://github.com/Mbed-TLS/TF-PSA-Crypto/blob/v1.1.1/drivers/builtin/include/mbedtls/private/rsa.h
 metadata:
   sbom:
     reference: mbedtls_sbom

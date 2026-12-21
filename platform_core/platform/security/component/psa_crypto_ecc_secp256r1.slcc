@@ -20,14 +20,11 @@ template_contribution:
 - name: psa_crypto_builtin_config
   value: "MBEDTLS_PSA_BUILTIN_ECC_SECP_R1_256 1"
   condition: [mbedtls_ecc_secp256r1]
-- name: mbedtls_config
-  value: MBEDTLS_ECP_DP_SECP256R1_ENABLED
-  condition: [mbedtls_uses_psa_crypto]
 - name: mbedtls_mpi_max
   value: 32
-  condition: [mbedtls_uses_psa_crypto]
 documentation:
-  url: https://armmbed.github.io/mbed-crypto/html/api/keys/types.html#c.PSA_ECC_FAMILY_SECP_R1
+  # PSA_WANT_ECC_SECP_R1_256
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.PSA_WANT_ECC_SECP_R1_256
 metadata:
   sbom:
     reference: mbedtls_sbom

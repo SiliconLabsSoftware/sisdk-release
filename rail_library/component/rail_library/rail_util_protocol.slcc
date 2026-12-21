@@ -9,6 +9,9 @@ metadata:
     id: rail_util_protocol
     name: RAIL Utility, Protocol (RAIL 2.x)
     license: Zlib
+documentation:
+  docset: rail
+  document: rail-api/rail-util-protocol
 provides:
 - name: rail2_util_protocol
 requires:

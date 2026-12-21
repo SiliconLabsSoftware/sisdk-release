@@ -19,6 +19,9 @@ requires:
 template_contribution:
 - name: psa_crypto_config
   value: PSA_WANT_ALG_RSA_PSS 1
+documentation:
+  # PSA_WANT_ALG_RSA_PSS
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.PSA_WANT_ALG_RSA_PSS
 metadata:
   sbom:
     reference: mbedtls_sbom

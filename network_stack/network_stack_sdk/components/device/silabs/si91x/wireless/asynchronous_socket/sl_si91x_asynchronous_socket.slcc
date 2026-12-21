@@ -1,0 +1,27 @@
+id: sl_si91x_asynchronous_socket
+package: network_stack_sdk
+description: >
+  SiWx91x Asynchronous Socket
+label: SiWx91x Asynchronous Socket
+category: Device|Si91x|Wireless|Socket
+quality: production
+metadata:
+  sbom:
+    license: MSLA
+provides:
+- name: sl_si91x_asynchronous_socket
+source:
+- path: src/sl_si91x_socket.c
+include:
+- path: inc
+  file_list:
+  - path: sl_si91x_socket.h
+  - path: sl_si91x_async_socket_log_helper.h
+
+requires:
+- name: sl_si91x_socket
+- name: log_none
+
+documentation:
+  url: https://docs.silabs.com/wiseconnect/latest/wiseconnect-api-reference-guide-sockets/
+root_path: network_stack/network_stack_sdk/./components/device/silabs/si91x/wireless/asynchronous_socket

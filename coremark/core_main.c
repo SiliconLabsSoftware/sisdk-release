@@ -32,6 +32,8 @@ El Dorado Hills, CA, 95762
 	This file contains the framework to acquire a block of memory, seed initial parameters, tun t he benchmark and report the results.
 */
 #include "coremark.h"
+#include "sl_common.h"
+#include "sl_memory_manager_region.h"
 
 /* Function: iterate
 	Run the benchmark for a specified number of iterations.
@@ -77,7 +79,8 @@ ee_s32 get_seed_32(int i);
 #endif
 
 #if (MEM_METHOD==MEM_STATIC)
-ee_u8 static_memblk[TOTAL_DATA_SIZE];
+SL_ALIGN(COREMARK_MEM_ALIGN)
+ee_u8 static_memblk[TOTAL_DATA_SIZE] SL_ATTRIBUTE_ALIGN(COREMARK_MEM_ALIGN) SL_FAST_DATA;
 #endif
 char *mem_name[3] = {"Static","Heap","Stack"};
 /* Function: main
@@ -110,7 +113,8 @@ void CoreMark_Main(int argc, char *argv[]) {
 	CORE_TICKS total_time;
 	core_results results[MULTITHREAD];
 #if (MEM_METHOD==MEM_STACK)
-	ee_u8 stack_memblock[TOTAL_DATA_SIZE*MULTITHREAD];
+	SL_ALIGN(COREMARK_MEM_ALIGN)
+	ee_u8 stack_memblock[TOTAL_DATA_SIZE * MULTITHREAD] SL_ATTRIBUTE_ALIGN(COREMARK_MEM_ALIGN);
 #endif
 	/* first call any initializations needed */
 	portable_init(&(results[0].port), &argc, argv);

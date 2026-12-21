@@ -831,7 +831,8 @@ typedef enum EZwaveCommandType{
    * For instance, if a SAW filter with an insertion loss of 3 dB is inserted between the antenna feed-point
    * and the chip on a JP 500 series product, the threshold value should be set to 48(dec).
    *
-   * @warning The protocol accepts the value received from the host and does not enforce regional regulatory limits. It assumes that the host uses signed RSSI.
+   * @warning The protocol rejects threshold values that do not meet the regional
+   *          regulatory limits for the active channel.
    *
    * @param[in] SetLBTThreshold.channel Channel number the threshold should be set for.
    *                                    Valid channel numbers are 0, 1 and 2
@@ -1236,6 +1237,7 @@ typedef enum EZwaveCommandStatusType{
   EZWAVECOMMANDSTATUS_ENABLE_NODE_NLS,                              /**< EZWAVECOMMANDSTATUS_ENABLE_NODE_NLS */
   EZWAVECOMMANDSTATUS_ZW_GET_INCLUDED_NLS_NODES,                    /**< EZWAVECOMMANDSTATUS_ZW_GET_INCLUDED_NLS_NODES */
   EZWAVECOMMANDSTATUS_GET_SEVERITY_LEVEL,                           /**< EZWAVECOMMANDSTATUS_GET_SEVERITY_LEVEL */
+  EZWAVECOMMANDSTATUS_ZW_SET_LBT_THRESHOLD,                         /**< EZWAVECOMMANDSTATUS_ZW_SET_LBT_THRESHOLD */
   NUM_EZWAVECOMMANDSTATUS,                                          /**< NUM_EZWAVECOMMANDSTATUS */
   EZWAVECOMMANDSTATUS_INVALID = 0xFF
 } EZwaveCommandStatusType;
@@ -1248,7 +1250,6 @@ typedef enum EZwaveReceiveType{
   EZWAVERECEIVETYPE_MULTI,                                             /**< EZWAVERECEIVETYPE_MULTI */
   EZWAVERECEIVETYPE_NODE_UPDATE,                                       /**< EZWAVERECEIVETYPE_NODE_UPDATE */
   EZWAVERECEIVETYPE_SECURITY_EVENT,                                    /**< EZWAVERECEIVETYPE_SECURITY_EVENT */
-  EZWAVERECEIVETYPE_STAY_AWAKE,                                        /**< EZWAVERECEIVETYPE_STAY_AWAKE */
   EZWAVERECEIVETYPE_SECURE_FRAME_RECEIVED,                             /**< Event received from the SECURE module. */
   EZWAVERECEIVETYPE_REQUEST_ENCRYPTION_FRAME,                          /**< EZWAVERECEIVETYPE_REQUEST_ENCRYPTION_FRAME */
   EZWAVERECEIVETYPE_SINGLE_URGENT,                                     /**< Urgent/priority frame requiring immediate processing */
@@ -1274,6 +1275,7 @@ typedef enum EProtocolEvent{
   EPROTOCOLEVENT_RADIO_ASSERT,
   EPROTOCOLEVENT_RADIO_CAL_NEEDED,
   EPROTOCOLEVENT_RADIO_IR_CAL_COMPLETE,
+  EPROTOCOLEVENT_RADIO_FLIRS_TIMEOUT,
 #ifdef ZW_SECURITY_PROTOCOL
   EPROTOCOLEVENT_SECURITY_RUN,
 #endif
@@ -2039,7 +2041,11 @@ typedef union UCommandStatus{
   SNvmBackupRestoreStatus       NvmBackupRestoreStatus;
   SZWaveGenericBoolStatus       SetPowerDownCallbackStatus;
   SZWaveGetIncludedNodes        GetIncludedNodes;
+#ifdef ZW_CONTROLLER
+  /* Exclude this one from SLAVE to avoid a very large union (about 500 bytes).
+     Note that it's not used in the SLAVE configuration. */
   SZWaveGetIncludedNodesLR      GetIncludedNodesLR;
+#endif
   SZWaveGetIncludedNodesNLS     GetIncludedNodesNLS;
   SZWaveGeneric8bStatus         RequestNodeNeigborUpdateStatus;
   SZWaveGeneric8bStatus         RequestNodeTypeNeigborUpdateStatus;
@@ -2052,6 +2058,7 @@ typedef union UCommandStatus{
   SCommandEnableNodeNLSStatus   EnableNodeNlsStatus;
   SZWaveKeepAliveStatus         KeepAliveUpdate;
   SZWaveGeneric8bStatus         GetSeverityLevelStatus;
+  SZWaveGeneric8bStatus         SetLBTThresholdStatus;
 } UCommandStatus;
 
 typedef union UReceiveCmdPayload{

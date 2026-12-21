@@ -88,7 +88,7 @@ extern __INLINE void sl_hal_rtcc_disable(void);
  ******************************************************************************/
 void sl_hal_rtcc_init(const sl_hal_rtcc_init_t *init)
 {
-  EFM_ASSERT(init != NULL);
+  SL_LOG_DEBUG_ASSERT(init != NULL);
 
   sl_hal_rtcc_wait_sync();
 
@@ -101,6 +101,10 @@ void sl_hal_rtcc_init(const sl_hal_rtcc_init_t *init)
               | (((uint32_t)init->counter_wrap_on_ccv_1) << _RTCC_CFG_CNTCCV1TOP_SHIFT)
               | (((uint32_t)init->prescaler) << _RTCC_CFG_CNTPRESC_SHIFT)
               | (((uint32_t)init->prescaler_mode) << _RTCC_CFG_CNTTICK_SHIFT);
+
+  SL_PRINT_STRING_DEBUG("RTCC: debug=%d presc=%d\r\n",
+                        (int)init->debug_run,
+                        (int)init->prescaler);
 }
 
 /***************************************************************************//**
@@ -109,8 +113,8 @@ void sl_hal_rtcc_init(const sl_hal_rtcc_init_t *init)
 void sl_hal_rtcc_channel_init(uint32_t channel,
                               const sl_hal_rtcc_cc_init_t *init)
 {
-  EFM_ASSERT(SL_HAL_RTCC_CH_VALID(channel));
-  EFM_ASSERT(init != NULL);
+  SL_LOG_DEBUG_ASSERT(SL_HAL_RTCC_CH_VALID(channel));
+  SL_LOG_DEBUG_ASSERT(init != NULL);
 
   // Configure the selected capture/compare channel.
   RTCC->CC[channel].CTRL = ( (uint32_t)init->channel_mode << _RTCC_CC_CTRL_MODE_SHIFT)
@@ -121,6 +125,10 @@ void sl_hal_rtcc_channel_init(uint32_t channel,
     volatile uint32_t *reg = &PRS->CONSUMER_RTCC_CC0;
     reg[channel] = init->prs_select;
   }
+
+  SL_PRINT_STRING_DEBUG("RTCC: channel=%d mode=%d\r\n",
+                        (int)channel,
+                        (int)init->channel_mode);
 }
 
 /***************************************************************************//**

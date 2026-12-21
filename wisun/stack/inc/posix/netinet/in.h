@@ -42,6 +42,9 @@ extern "C" {
  * @addtogroup SL_WISUN_SOCKET_API Socket API
  * @ingroup SL_WISUN_API
  *
+ * IPv4/IPv6 protocol values, address structures and socket options used by the
+ * Wi-SUN socket API.
+ *
  * @{
  *****************************************************************************/
 
@@ -74,6 +77,10 @@ typedef struct in6_addr {
 
 /// IPv6 wildcard address
 extern const in6_addr_t in6addr_any;
+
+// True if the provided address is a link-local unicast address (fe80::/10).
+#define IN6_IS_ADDR_LINKLOCAL(a) \
+  ((((const uint8_t *)(a))[0] == 0xfe) && ((((const uint8_t *)(a))[1] & 0xc0) == 0x80))
 
 /// IPv6 address format
 typedef struct sockaddr_in6 {
@@ -133,10 +140,12 @@ typedef struct ipv6_mreq {
 /// Sets or reads the full 8-bit IPv6 Traffic Class (RFC 3542 section 6.5), as int.
 #define IPV6_TCLASS                  1
 /// Set the unicast hop limit for the socket, as int.
-/// Valid values 0 and 255, -1 for using the route default.
+/// Valid values 0 to 255, -1 for using the route default.
 #define IPV6_UNICAST_HOPS            2
 /// Set the multicast hop limit for the socket, as int.
-/// Valid values 0 and 255, -1 for using the route default.
+/// Valid values 0 to 255, -1 for using the kernel default (3).
+/// Although RFC 3493 recommends a default of 1, the stack uses 3 as a
+/// compromise to allow LFN multicast to work out of the box.
 #define IPV6_MULTICAST_HOPS          3
 /// Specify PMTU preference, as int;
 /// Valid values -1 (PMTUD for unicast, default), 0 (PMTUD always), 1 (PMTUD off).
@@ -174,7 +183,7 @@ typedef struct ipv6_mreq {
 #define IPV6_DONTFRAG                6
 ///@}
 
-/** @} */
+/** @} (end SL_WISUN_SOCKET_API) */
 
 #ifdef __cplusplus
 }

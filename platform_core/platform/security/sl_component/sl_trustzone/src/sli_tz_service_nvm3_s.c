@@ -36,6 +36,10 @@
 #include "sli_tz_service_nvm3.h"
 #include "sli_tz_iovec_check.h"
 
+#if defined(TZ_SERVICE_PSA_ITS_PRESENT)
+#include "psa/sli_internal_trusted_storage.h"
+#endif
+
 //------------------------------------------------------------------------------
 // Macros
 
@@ -50,6 +54,42 @@
  */
 #define _TZ_NVM3_ASSERT_IOVEC_STRUCT_SIZE(iovec, expected_struct_type) \
   SLI_TZ_IOVEC_ASSERT_STRUCT_SIZE(iovec, expected_struct_type, ECODE_NVM3_ERR_PARAMETER)
+
+/**
+ * \brief Reject access to NVM3 keys reserved for PSA ITS.
+ *
+ * This service is reachable from the non-secure domain. Keys inside the PSA ITS
+ * reserved range back secure ITS objects (including SECURE_ACCESSIBLE keys), so
+ * NS must not be able to read, modify, or delete them through this service --
+ * otherwise the UID-level access control in sli_tz_service_its_s.c is bypassed.
+ *
+ * NOTE: the reserved keys are rejected regardless of which NVM3 instance the
+ * (NS-supplied) handle refers to. This is intentionally conservative: the
+ * handle is attacker-controlled and cannot be trusted to identify the instance.
+ * The trade-off is that non-secure NVM3 instances may not use keys within the
+ * ITS reserved range.
+ */
+#if defined(TZ_SERVICE_PSA_ITS_PRESENT)
+#define _TZ_NVM3_REJECT_RESERVED_KEY(key)                 \
+  do {                                                    \
+    if (sli_psa_its_nvm3_object_key_is_reserved(key)) {   \
+      return ECODE_NVM3_ERR_NOT_PERMITTED;                \
+    }                                                     \
+  } while (0)
+#define _TZ_NVM3_REJECT_RESERVED_KEY_RANGE(key_start, key_end)                 \
+  do {                                                                         \
+    if (key_start > key_end) {                                                 \
+      return ECODE_NVM3_ERR_PARAMETER;                                         \
+    }                                                                          \
+    if (sli_psa_its_nvm3_object_key_range_is_reserved(key_start, key_end)) {   \
+      return ECODE_NVM3_ERR_NOT_PERMITTED;                                     \
+    }                                                                          \
+  } while (0)
+#else
+#define _TZ_NVM3_REJECT_RESERVED_KEY(key) ((void)(key))
+#define _TZ_NVM3_REJECT_RESERVED_KEY_RANGE(key_start, key_end)                 \
+  ((void)(key_start), (void)(key_end))
+#endif
 
 //------------------------------------------------------------------------------
 // Global variables
@@ -159,6 +199,7 @@ Ecode_t sli_tz_nvm3_read_partial_data(sli_tz_invec in_vec[],
   // Input arguments
   nvm3_Handle_t *h = (nvm3_Handle_t *)in_vec[1].base;
   nvm3_ObjectKey_t key = *((nvm3_ObjectKey_t *)in_vec[2].base);
+  _TZ_NVM3_REJECT_RESERVED_KEY(key);
   size_t ofs = *((size_t *)in_vec[3].base);
 
   // Output arguments
@@ -181,6 +222,7 @@ Ecode_t sli_tz_nvm3_read_data(sli_tz_invec in_vec[],
   // Input arguments
   nvm3_Handle_t *h = (nvm3_Handle_t *)in_vec[1].base;
   nvm3_ObjectKey_t key = *((nvm3_ObjectKey_t *)in_vec[2].base);
+  _TZ_NVM3_REJECT_RESERVED_KEY(key);
 
   // Output arguments
   void *value = out_vec[0].base;
@@ -203,6 +245,7 @@ Ecode_t sli_tz_nvm3_write_data(sli_tz_invec in_vec[],
   // Input arguments
   nvm3_Handle_t *h = (nvm3_Handle_t *)in_vec[1].base;
   nvm3_ObjectKey_t key = *((nvm3_ObjectKey_t *)in_vec[2].base);
+  _TZ_NVM3_REJECT_RESERVED_KEY(key);
   const void *value = in_vec[3].base;
   size_t len = in_vec[3].len;
 
@@ -223,6 +266,7 @@ Ecode_t sli_tz_nvm3_delete_object(sli_tz_invec in_vec[],
   // Input arguments
   nvm3_Handle_t *h = (nvm3_Handle_t *)in_vec[1].base;
   nvm3_ObjectKey_t key = *((nvm3_ObjectKey_t *)in_vec[2].base);
+  _TZ_NVM3_REJECT_RESERVED_KEY(key);
 
   return nvm3_deleteObject(h, key);
 }
@@ -349,6 +393,7 @@ Ecode_t sli_tz_nvm3_get_object_info(sli_tz_invec in_vec[],
   // Input arguments
   nvm3_Handle_t *h = (nvm3_Handle_t *)in_vec[1].base;
   nvm3_ObjectKey_t key = *((nvm3_ObjectKey_t *)in_vec[2].base);
+  _TZ_NVM3_REJECT_RESERVED_KEY(key);
 
   // Output arguments
   uint32_t *type = (uint32_t *)out_vec[0].base;
@@ -372,6 +417,7 @@ Ecode_t sli_tz_nvm3_write_counter(sli_tz_invec in_vec[],
   // Input arguments
   nvm3_Handle_t *h = (nvm3_Handle_t *)in_vec[1].base;
   nvm3_ObjectKey_t key = *((nvm3_ObjectKey_t *)in_vec[2].base);
+  _TZ_NVM3_REJECT_RESERVED_KEY(key);
   uint32_t value = *((uint32_t *)in_vec[3].base);
 
   return nvm3_writeCounter(h, key, value);
@@ -391,6 +437,7 @@ Ecode_t sli_tz_nvm3_read_counter(sli_tz_invec in_vec[],
   // Input arguments
   nvm3_Handle_t *h = (nvm3_Handle_t *)in_vec[1].base;
   nvm3_ObjectKey_t key = *((nvm3_ObjectKey_t *)in_vec[2].base);
+  _TZ_NVM3_REJECT_RESERVED_KEY(key);
 
   // Output arguments
   uint32_t *value = (uint32_t *)out_vec[0].base;
@@ -418,6 +465,7 @@ Ecode_t sli_tz_nvm3_increment_counter(sli_tz_invec in_vec[],
   // Input arguments
   nvm3_Handle_t *h = (nvm3_Handle_t *)in_vec[1].base;
   nvm3_ObjectKey_t key = *((nvm3_ObjectKey_t *)in_vec[2].base);
+  _TZ_NVM3_REJECT_RESERVED_KEY(key);
 
   // Output arguments
   uint32_t *new_value = (uint32_t *)out_vec[0].base;
@@ -431,6 +479,12 @@ Ecode_t sli_tz_nvm3_erase_all(sli_tz_invec in_vec[],
                               size_t out_len)
 {
   (void)out_vec;
+#if defined(TZ_SERVICE_PSA_ITS_PRESENT)
+  (void) out_len;
+  (void) in_vec;
+  (void) in_len;
+  return ECODE_NVM3_ERR_NOT_PERMITTED;
+#else
   _TZ_NVM3_ASSERT_N_IOVECS(2, 0);
 
   _TZ_NVM3_ASSERT_IOVEC_STRUCT_SIZE(in_vec[1], nvm3_Handle_t);
@@ -439,6 +493,7 @@ Ecode_t sli_tz_nvm3_erase_all(sli_tz_invec in_vec[],
   nvm3_Handle_t *h = (nvm3_Handle_t *)in_vec[1].base;
 
   return nvm3_eraseAll(h);
+#endif
 }
 
 Ecode_t sli_tz_nvm3_get_erase_count(sli_tz_invec in_vec[],
@@ -521,6 +576,12 @@ Ecode_t sli_tz_nvm3_resize(sli_tz_invec in_vec[],
                            size_t out_len)
 {
   (void) out_vec;
+#if defined(TZ_SERVICE_PSA_ITS_PRESENT)
+  (void) out_len;
+  (void) in_vec;
+  (void) in_len;
+  return ECODE_NVM3_ERR_NOT_PERMITTED;
+#else
   _TZ_NVM3_ASSERT_N_IOVECS(4, 0);
 
   _TZ_NVM3_ASSERT_IOVEC_STRUCT_SIZE(in_vec[1], nvm3_Handle_t);
@@ -533,6 +594,7 @@ Ecode_t sli_tz_nvm3_resize(sli_tz_invec in_vec[],
   size_t new_size = *((size_t *)in_vec[3].base);
 
   return nvm3_resize(h, new_addr, new_size);
+#endif
 }
 
 Ecode_t sli_tz_nvm3_enum_objects(sli_tz_invec in_vec[],
@@ -560,6 +622,7 @@ Ecode_t sli_tz_nvm3_enum_objects(sli_tz_invec in_vec[],
   size_t key_list_size = *((size_t *)in_vec[2].base);
   nvm3_ObjectKey_t key_min = *((nvm3_ObjectKey_t *)in_vec[3].base);
   nvm3_ObjectKey_t key_max = *((nvm3_ObjectKey_t *)in_vec[4].base);
+  _TZ_NVM3_REJECT_RESERVED_KEY_RANGE(key_min, key_max);
 
   // Output arguments
   size_t *ret_val = out_vec[0].base;
@@ -595,6 +658,7 @@ Ecode_t sli_tz_nvm3_enum_deleted_objects(sli_tz_invec in_vec[],
   size_t key_list_size = *((size_t *)in_vec[2].base);
   nvm3_ObjectKey_t key_min = *((nvm3_ObjectKey_t *)in_vec[3].base);
   nvm3_ObjectKey_t key_max = *((nvm3_ObjectKey_t *)in_vec[4].base);
+  _TZ_NVM3_REJECT_RESERVED_KEY_RANGE(key_min, key_max);
 
   // Output arguments
   size_t *ret_val = out_vec[0].base;

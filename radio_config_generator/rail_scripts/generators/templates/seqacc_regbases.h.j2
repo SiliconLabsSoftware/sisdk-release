@@ -10,10 +10,12 @@
 #include "seqacc_shared.h"
 #include <stdint.h>
 
-// This sequence accelerator register base is designed to be modified at runtime as needed by firmware.
-// It should NOT be used for other purposes.
-#define SEQACC_REGBASES_DYNAMIC_BASE_ENTRY 15U
-
+// Reserved SEQACC BASE[] slots from RuntimeBases in seqacc_regbases.yml.
+// These are not loaded from BaseAddrCfgDefaultArray. Firmware or the runtime
+// encoder patches them as needed. Do not use them as peripheral bases.
+{% for base in RuntimeBases -%}
+#define {{ base.macro }} ({{ base.index }}U)
+{% endfor %}
 {% for baseAddrName, baseAddrCfg in RegBases.items() -%}
 #define {{"{}".format(baseAddrCfg['Define'])}} ({{ baseAddrCfg['BaseAddr'] | length }}U)
 
@@ -37,16 +39,21 @@ extern SeqAccBaseAddrCfg_t {{baseAddrName}};
 #define SEQACC_REGBASES_GET_BASE(addr) {{ "(((uint32_t)addr & 0x{0:08X}U) >> 16U)".format(RegBases['BaseAddrCfgDefault']['BaseAddrMask'])}}
 #define SEQACC_REGBASES_NORMALIZE_TZ(addr) (addr & ~0x3000U)
 #define SEQACC_REGBASES_GET_OFFSET(addr) ((uint32_t)addr & RADIO_INIT_ARG_RADIOACTION_OFFSET_MASK)
-#define SEQACC_REGBASES_GET_IDX(addr)                                                                            \
-  (                                                                                                              \
+{% set stringLength = 112 + ((RegBases['BaseAddrCfgDefault']['BaseAddr'] | length - 1) | string | length) -%}
+{% set formatString = "%%-%ds" | format(stringLength) -%}
+{{ formatString | format("#define SEQACC_REGBASES_GET_IDX(addr)") }}\
+{{ formatString | format("  (") }}\
 {%- for baseAddrName, baseAddrCfg in RegBases.items() -%}
   {%- for addr in baseAddrCfg['BaseAddr'].keys() %}
-    {%- if loop.index0 == 0 %}
-    SEQACC_REGBASES_NORMALIZE_TZ(SEQACC_REGBASES_GET_BASE(addr)) == SEQACC_REGBASES_NORMALIZE_TZ({{"{}".format(addr|printBaseAddr)}}) ? {{loop.index0}}U   \
-    {%- else %}
-    : SEQACC_REGBASES_NORMALIZE_TZ(SEQACC_REGBASES_GET_BASE(addr)) == SEQACC_REGBASES_NORMALIZE_TZ({{"{}".format(addr|printBaseAddr)}}) ? {{loop.index0}}U \
-    {%- endif %}
+{{ formatString | format('    %sSEQACC_REGBASES_NORMALIZE_TZ(SEQACC_REGBASES_GET_BASE(addr)) == SEQACC_REGBASES_NORMALIZE_TZ(%s) ? %dU' | format("" if loop.index0==0 else ": ", addr|printBaseAddr, loop.index0)) }}\
   {%- endfor %}
 {%- endfor %}
     : SEQACC_REGBASES_DYNAMIC_BASE_ENTRY)
+
+{% for base in RuntimeBases if base.alias == 'REPAINT_MEM' -%}
+_Static_assert(SEQACC_REGBASES_REPAINT_BASE_ENTRY != SEQACC_REGBASES_DYNAMIC_BASE_ENTRY,
+               "REPAINT_MEM and DYNAMIC must use different SEQACC BASE[] slots. See RuntimeBases in seqacc_regbases.yml.");
+_Static_assert(SEQACC_REGBASES_REPAINT_BASE_ENTRY > SEQACC_BASE_ADDR_CFG_DFLT_ARRAY_SZ,
+               "REPAINT_MEM BASE[] slot must sit past BaseAddrCfgDefaultArray so SEQACC_BaseAddrInit() does not overwrite it.");
+{% endfor -%}
 #endif // __SEQACC_REGBASES_H__

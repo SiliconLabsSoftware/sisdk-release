@@ -6,21 +6,13 @@ from .. import model_type as model_type
 from .. import model_instance as model_inst
 from collections import OrderedDict
 from pycalcmodel.core.parser import ModelParser
-from pycalcmodel.py2_and_3_compatibility import *
 
 __all__ = [ 'ModelFeature', 'ModelFeatureContainer',
             'ModelFeatureTypeXml', 'ModelFeatureInstanceXml' ]
 
-# ===========================================================================
-#  CONSTANTS
-# ===========================================================================
 
 
-# ===========================================================================
-#  CLASSES
-# ===========================================================================
 
-# ---------------------------------------------------------------------------
 class ModelFeature(object):
     """
     Defines a feature used as a feature variable in activation logic
@@ -29,9 +21,7 @@ class ModelFeature(object):
 
     def __init__(self, name, desc='', value=False):
         self.zz_parser_update = None
-        #: The feature name
         self.name = name
-        #: A string description of the feature
         self.desc = desc
         self.value = value
 
@@ -41,7 +31,7 @@ class ModelFeature(object):
 
     @name.setter
     def name(self, value):
-        assert isinstance(value, basestring)
+        assert isinstance(value, str)
         self._name = value
 
     @property
@@ -50,7 +40,7 @@ class ModelFeature(object):
 
     @desc.setter
     def desc(self, value):
-        assert isinstance(value, basestring)
+        assert isinstance(value, str)
         self._desc = value
 
     @property
@@ -134,11 +124,9 @@ class ModelFeatureContainer(object):
         return features
 
     def remove_feature(self, name):
-        # Remove attribute
         if hasattr(self, name):
             delattr(self, name)
 
-        # Remove from dictionary
         if name in self.ZZ_FEATURE_KEYS:
             self.ZZ_FEATURE_KEYS.pop(name)
 

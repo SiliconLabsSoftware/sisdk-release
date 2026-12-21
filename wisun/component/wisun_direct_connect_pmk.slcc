@@ -1,0 +1,51 @@
+id: "wisun_direct_connect_pmk"
+label: "Wi-SUN Direct Connect PMK"
+description: >
+  Imports the Direct Connect PMK into a fixed PSA key slot defined by the PMK_KEY_ID. The PMK and PMK_KEY_ID are configured
+  in sl_wisun_direct_connect_pmk_config.h.
+package: "wisun"
+category: "Wi-SUN|Application"
+quality: "production"
+root_path: "wisun/./plugin"
+
+requires:
+- name: "psa_crypto_hmac"
+- name: "psa_crypto_sha1"
+
+provides:
+- name: "wisun_direct_connect_pmk"
+
+source:
+- path: "sl_wisun_direct_connect_pmk.c"
+  project:
+    transfer_ownership: true
+
+include:
+- path: "."
+  file_list:
+  - path: "sl_wisun_direct_connect_pmk.h"
+
+config_file:
+- path: "config/sl_wisun_direct_connect_pmk_config.h"
+
+template_contribution:
+- name: psa_key_slots
+  value:
+    name: psa_key_slots_wisun_direct_connect_pmk
+    count: 1
+  unless: [wisun_crypto]
+- name: event_handler
+  value:
+    event: internal_app_init
+    include: sl_wisun_direct_connect_pmk.h
+    handler: sl_wisun_direct_connect_pmk_init
+- name: component_catalog
+  value: wisun_direct_connect_pmk
+
+documentation:
+  docset: wisun
+  document: wisun-stack-api
+
+metadata:
+  sbom:
+    license: MSLA

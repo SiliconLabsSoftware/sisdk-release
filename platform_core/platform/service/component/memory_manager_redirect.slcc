@@ -22,13 +22,12 @@ include:
 - path: src
   file_list:
   - path: sli_memory_manager.h
+  - path: sli_memory_manager_log.h
 source:
 - path: src/sl_memory_manager_redirect.c
 - path: src/sl_memory_manager_pool.c
 provides:
 - name: memory_manager_redirect
-- name: memory_manager
-  condition: [device_si91x]
 - name: memory_manager
   condition: [device_host]
 requires:
@@ -36,8 +35,7 @@ requires:
 - name: sl_core
 - name: sl_common
 - name: status
-- name: sl_si91x_memory_manager
-  condition: [device_si91x]
+- name: log_none
 - name: memory_manager_region
   condition: [device_cortexm]
 - name: opn_device_host
@@ -47,7 +45,8 @@ conflicts:
   condition: [device_series_2]
 - name: memory_manager
   condition: [device_series_3]
-template_contribution:
-- name: component_catalog
-  value: si91x_soc_mode
+- name: memory_manager
   condition: [device_si91x]
+documentation:
+  docset: gecko-platform
+  document: platform-service/memory-manager

@@ -1,0 +1,10 @@
+upgrade:
+  - sdk:
+      id: simplicity_sdk
+      version: "2026.12.0"
+    component:
+      - trigger: mbedtls_core
+        description: >
+          MbedTLS is wrapped by connect_psa_security_library component, no need to include it separately.
+        remove:
+          - mbedtls_core

@@ -9,6 +9,9 @@ metadata:
     id: sl_rail_util_ieee802154_rx_duty_cycling
     name: RAIL Utility, IEEE802.15.4 Duty Cycling Configuration
     license: MSLA
+documentation:
+  docset: rail
+  document: rail-api/rail-util-ieee802154-duty-cycling
 provides:
 - name: sl_rail_util_ieee802154_rx_duty_cycling
 requires:

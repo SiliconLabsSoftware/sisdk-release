@@ -23,6 +23,7 @@ include:
 - path: src
   file_list:
   - path: sli_memory_manager.h
+  - path: sli_memory_manager_log.h
 source:
 - path: src/sl_memory_manager.c
 - path: src/sl_memory_manager_dynamic_reservation.c
@@ -34,6 +35,8 @@ provides:
   condition: [device_series_2]
 - name: memory_manager
   condition: [device_series_3]
+- name: memory_manager
+  condition: [device_si91x]
 - name: sl_malloc
 requires:
 - name: device
@@ -48,6 +51,7 @@ requires:
   condition: [cpp_support]
 - name: memory_manager_retention_control
 - name: errno_error_codes
+- name: log_none
 - name: memory_manager_psram
   condition: [device_has_psram]
 - name: memory_manager_dtcm
@@ -70,6 +74,9 @@ recommends:
 - id: memory_manager_pool
   vendor: silabs
   condition: [device_series_2]
+- id: memory_manager_pool
+  vendor: silabs
+  condition: [device_si91x]
 - id: memory_manager_pool
   vendor: silabs
   condition: [device_generic_family_sixx301]

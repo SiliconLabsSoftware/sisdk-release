@@ -1,0 +1,34 @@
+id: "app_project_info"
+label: "Application Project Info"
+package: "wisun"
+description: >
+  The component offers a comprehensive compilation of project-related
+  information, with a particular focus on software layer versions and toolchains.
+category: "Wi-SUN|Services"
+quality: "production"
+documentation:
+  docset: wisun
+  document: wisun-stack-api/sl-wisun-services
+
+metadata:
+  sbom:
+    license: Zlib
+root_path: "wisun/middleware/app_project_info"
+provides:
+- name: app_project_info
+
+source:
+- path: "app_project_info.c"
+
+include:
+- path: "."
+  file_list:
+  - "path": "app_project_info.h"
+config_file:
+- path: "config/app_project_info_config.h"
+
+#-------------- Template Contribution ----------------
+template_contribution:
+#---------------- Component Catalog ------------------
+- name: component_catalog
+  value: app_project_info

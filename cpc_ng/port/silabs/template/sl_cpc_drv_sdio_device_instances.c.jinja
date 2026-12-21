@@ -1,0 +1,14 @@
+#include "sl_common.h"
+#include "sl_cpc_drv_instances.h"
+#include "sl_cpc_drv_sdio_device.h"
+
+{% for instance in cpc_ng_drv_sdio_device_instances %}
+#include "sl_cpc_ng_drv_sdio_device_{{ instance }}_config.h"
+{% endfor %}
+
+{% for instance in cpc_ng_drv_sdio_device_instances %}
+void SL_CONCAT_PASTER_3(SDIO, SL_CPC_DRV_SDIO_{{ instance|upper }}_PERIPHERAL_NO, _IRQHandler)(void)
+{
+  sli_cpc_drv_sdio_device_irq_handler(sl_cpc_drv_sdio_device_{{ instance }});
+}
+{% endfor %}

@@ -11,12 +11,11 @@ metadata:
     id: freertos
     license: MSLA
     upstream:
-      name: FreeRTOS kernel
+      name: FreeRTOS-Kernel
       version: 11.1.0
       supplier: AWS open source
       url: https://github.com/FreeRTOS/FreeRTOS-Kernel
-      package_url: https://github.com/FreeRTOS/FreeRTOS-Kernel/releases/tag/V11.1.0
-      comment: FreeRTOS kernel, Version 11.1.0
+      comment: FreeRTOS-Kernel, Version 11.1.0
 config_file:
 - path: config/series2/FreeRTOSConfig.h
   file_id: freertos_config
@@ -63,6 +62,9 @@ include:
   - path: stack_macros.h
   - path: StackMacros.h
   - path: stream_buffer.h
+  - path: sli_freertos_heap_3.h
+    condition:
+    - device_series_3
   - path: task.h
   - path: timers.h
 provides:
@@ -75,6 +77,7 @@ provides:
   condition:
   - device_cortexm
 requires:
+- name: log_none
 - name: freertos_heap
 - name: component_catalog
   condition:
@@ -91,6 +94,8 @@ template_contribution:
   value: freertos_kernel
 - name: component_catalog
   value: kernel
+- name: code_classification_components
+  value: freertos_kernel
 - name: rte_components
   value: RTE_RTOS_FreeRTOS_CORE
   priority: -9000

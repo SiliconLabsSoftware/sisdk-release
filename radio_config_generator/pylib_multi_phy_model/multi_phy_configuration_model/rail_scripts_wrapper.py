@@ -4,6 +4,7 @@ import yaml
 
 from pylib_multi_phy_model.multi_phy_configuration_model import fileType
 from rail_scripts.generators.railConfig_sourceCodeGenerator import RAILConfig_generator
+from rail_scripts.generators.railConfig_binarySerializer import serialize_rail_config
 from rail_scripts.generators.railTest_rmrCommandGenerator import RailTest_rmrConfigGenerator
 from rail_scripts.rail_adapter import RAILAdapter
 
@@ -11,41 +12,33 @@ class RAILScriptsWrapper(object):
     rail_signature_function = None
 
     @staticmethod
-    def run_rail_scripts(multi_phy_model, generate_debug_yaml=False, output_filename="rail_config", internal=False, secondary=False, sign=False, wifi_script=False, wifi_script_seqacc=False):
+    def run_rail_scripts(multi_phy_model, generate_debug_yaml=False, output_filename="rail_config", internal=False, secondary=False, sign=False, serialize=False, wifi_script=False, wifi_script_seqacc=False):
         railAdapter = RAILAdapter(mphyConfig=multi_phy_model, adapter_name=multi_phy_model.rail_adapter_version, wifi_script=wifi_script, wifi_script_seqacc=wifi_script_seqacc)
         railAdapter.populateModel()
 
         if railAdapter._railModelPopulated == False:
             return
 
-        # Debug yaml file
         if generate_debug_yaml:
             railModelContext = railAdapter.generateRailModelContext()
             rail_model_out = yaml.dump(railModelContext)
             multi_phy_model.output_files.file.append(fileType("rail_model.yml", rail_model_out))
 
-        # Setup the context for the rail config generator
         context = {'rail_internal': internal,
                    'rail_secondary_config': secondary,
                    'enable_timing': internal,
                    'filename': output_filename}
-        # Add commit information to internal builds assuming we're in a git
-        # repo and have access to this.
         if internal:
             railAdapterPath = os.path.abspath(RAILAdapter.current_dir)
             context['ra_commit'] = os.popen("git -C {} rev-parse HEAD".format(os.path.join(railAdapterPath))).read()[0:10]
             context['rc_commit'] = os.popen("git -C {} rev-parse HEAD".format(os.path.join(railAdapterPath, "..", ".."))).read()[0:10]
 
-        # If a signature is requested then use the rail_signature_function to do
-        # that. We need to ensure that something has set this function because
-        # it is kept external to this code intentionally.
         if sign:
             assert RAILScriptsWrapper.rail_signature_function != None, "No signature function available!"
             railModelContext = railAdapter.generateRailModelContext()
             signatures = RAILScriptsWrapper.rail_signature_function(railModelContext)
             railAdapter.setSignatures(signatures)
 
-        # Create and override the generator
         generator = RAILConfig_generator(railAdapter)
         generator.overrideContext(**context)
 
@@ -54,6 +47,11 @@ class RAILScriptsWrapper(object):
 
         rail_config_c = generator.render(generator.template_path_c)
         multi_phy_model.output_files.file.append(fileType("{}.c".format(output_filename), rail_config_c))
+
+        if serialize:
+            binary_files, _plan = serialize_rail_config(railAdapter, output_filename)
+            for name, content in binary_files.items():
+                multi_phy_model.output_files.file.append(fileType(name, content))
 
         if wifi_script is False and wifi_script_seqacc is False :
             railtest_generator = RailTest_rmrConfigGenerator(railAdapter)
@@ -72,7 +70,11 @@ class RAILScriptsWrapper(object):
             if os.path.exists(file_path):
                 os.remove(file_path)
 
-            with open(file_path, 'w') as fc:
-                print ("Creating '{}'...".format(file_path))
-                fc.write(file.source_code)
-                fc.close()
+            if isinstance(file.source_code, bytes):
+                with open(file_path, 'wb') as fc:
+                    print ("Creating '{}'...".format(file_path))
+                    fc.write(file.source_code)
+            else:
+                with open(file_path, 'w') as fc:
+                    print ("Creating '{}'...".format(file_path))
+                    fc.write(file.source_code)

@@ -1,7 +1,7 @@
 id: "wisun_util"
 label: "Wi-SUN Utilities"
 package: "wisun"
-category: "Wi-SUN|Wi-SUN Services"
+category: "Wi-SUN|Services"
 quality: "production"
 description: >
   Provides tools for Wi-SUN applications to ease selection of connection

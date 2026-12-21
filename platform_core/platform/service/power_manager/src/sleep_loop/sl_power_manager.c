@@ -32,16 +32,22 @@
 #include "sl_power_manager_config.h"
 #include "sli_power_manager_private.h"
 #include "sli_power_manager.h"
+#include "sli_power_manager_log.h"
 #include "sli_sleeptimer.h"
 #include "sli_clock_manager.h"
-#include "sl_assert.h"
+#include "sl_log_helper.h"
 #include "sl_atomic.h"
 #include "sl_clock_manager.h"
 
+#if defined(SL_COMPONENT_CATALOG_PRESENT)
+#include "sl_component_catalog.h"
+#endif
+#if defined(SL_CATALOG_HFXO_MANAGER_PRESENT)
+#include "sli_hfxo_manager.h"
+#endif
 #if defined(SL_POWER_MANAGER_EXECUTION_MODES_FEATURE_EN) && (SL_POWER_MANAGER_EXECUTION_MODES_FEATURE_EN == 1)
 #include "sl_power_manager_execution_modes.h"
 #endif
-
 #if defined(SL_CATALOG_POWER_MANAGER_RETENTION_PRESENT)
 #include "sli_power_manager_periph_state.h"
 #endif
@@ -93,7 +99,7 @@ uint8_t requirement_high_accuracy_hf_clock_counter = 0;
 bool requirement_high_accuracy_hf_clock_back_to_zero = false;
 #endif
 
-#if !defined(SLI_HFXO_BYPASS_MODE)
+#if !defined(SLI_SLEEPTIMER_SYSRTC_WITH_PRETRIGGERS) && !defined(SLI_HFXO_BYPASS_MODE)
 // Saved energy mode we are coming from when waiting for HFXO ready.
 static sl_power_manager_em_t waiting_clock_restore_from_em = SL_POWER_MANAGER_EM0;
 #endif
@@ -170,6 +176,11 @@ static void exit_critical_with_primask(CORE_irqState_t primask_state);
 SL_CODE_CLASSIFY(SL_CODE_COMPONENT_POWER_MANAGER, SL_CODE_CLASS_TIME_CRITICAL)
 static CORE_irqState_t yield_critical_with_primask(CORE_irqState_t primask_state);
 
+#if defined(SLI_POWER_MANAGER_PROFILING)
+extern void sli_power_manager_profiling_sleep_enter(void);
+extern void sli_power_manager_profiling_sleep_exit(void);
+#endif
+
 /*******************************************************************************
  **************************   GLOBAL FUNCTIONS   *******************************
  ******************************************************************************/
@@ -198,6 +209,9 @@ sl_status_t sl_power_manager_init(void)
     sli_power_manager_debug_init();
   #endif
     sli_power_manager_em_transition_event_list_init();
+#if defined(SLI_POWER_MANAGER_SLEEP_HOOKS_ENABLED)
+    sli_power_manager_sleep_hook_list_init();
+#endif
 
 #if !defined(SL_CATALOG_POWER_MANAGER_NO_DEEPSLEEP_PRESENT)
     // If lowest energy mode is not restricted to EM1, determine and set lowest energy mode
@@ -209,23 +223,24 @@ sl_status_t sl_power_manager_init(void)
     sleeptimer_frequency = sl_sleeptimer_get_timer_frequency();
 #endif
 
-#if defined(_EMU_CTRL_EM2DBGEN_MASK) && defined(SL_POWER_MANAGER_INIT_EMU_EM2_DEBUG_ENABLE)
-    // EM2 set debug enable
-    EMU->CTRL = (EMU->CTRL & ~_EMU_CTRL_EM2DBGEN_MASK)
-                | (SL_POWER_MANAGER_INIT_EMU_EM2_DEBUG_ENABLE << _EMU_CTRL_EM2DBGEN_SHIFT);
+#if defined(_EMU_CTRL_EM2DBGEN_MASK) && defined(SL_POWER_MANAGER_INIT_EMU_EM2_DEBUG_ENABLE) && defined(_SILICON_LABS_32B_SERIES_2)
+  EMU->CTRL = (EMU->CTRL & ~_EMU_CTRL_EM2DBGEN_MASK)
+              | (SL_POWER_MANAGER_INIT_EMU_EM2_DEBUG_ENABLE << _EMU_CTRL_EM2DBGEN_SHIFT);
+#else
+    sli_power_manager_init_em2_debug();
 #endif
 
     // Initialize EM4
     sli_power_manager_init_em4();
-
-#if defined(SL_POWER_MANAGER_EXECUTION_MODES_FEATURE_EN) && (SL_POWER_MANAGER_EXECUTION_MODES_FEATURE_EN == 1)
-    // Initialize execution mode feature
-    sli_power_manager_executions_modes_init();
-#endif
   }
 
   // Do all necessary hardware initialization.
   sli_power_manager_init_hardware();
+
+#if defined(SL_POWER_MANAGER_EXECUTION_MODES_FEATURE_EN) && (SL_POWER_MANAGER_EXECUTION_MODES_FEATURE_EN == 1)
+  // Initialize execution mode feature
+  sli_power_manager_executions_modes_init();
+#endif
 
 #if !defined(SL_CATALOG_POWER_MANAGER_NO_DEEPSLEEP_PRESENT)
   // Set the HF minimum offtime in sleeptimer ticks
@@ -238,6 +253,8 @@ sl_status_t sl_power_manager_init(void)
 
   is_initialized = true;
   CORE_EXIT_CRITICAL();
+
+  SLI_POWER_MANAGER_LOG_INFO("initialized");
 
   return SL_STATUS_OK;
 }
@@ -269,6 +286,10 @@ __NO_INLINE void sl_power_manager_sleep(void)
     return;
   }
 
+#if defined(SLI_POWER_MANAGER_PROFILING)
+  sli_power_manager_profiling_sleep_enter();
+#endif
+
 #if !defined(SL_CATALOG_POWER_MANAGER_NO_DEEPSLEEP_PRESENT)
   // Go to another energy mode (same, higher to lower or lower to higher)
   do {
@@ -277,6 +298,12 @@ __NO_INLINE void sl_power_manager_sleep(void)
       update_em1_requirement(false);
       requirement_on_em1_added = false;
     }
+
+#if defined(SLI_POWER_MANAGER_SLEEP_HOOKS_ENABLED)
+    if (requirement_em1 == 0) {
+      sli_power_manager_invoke_sleep_entry_hooks();
+    }
+#endif
 
     lowest_em = get_lowest_em();
     evaluate_wakeup(lowest_em);
@@ -293,7 +320,7 @@ __NO_INLINE void sl_power_manager_sleep(void)
       requirement_high_accuracy_hf_clock_back_to_zero = false;
 #endif
 
-#if defined(SLI_HFXO_BYPASS_MODE)
+#if defined(SLI_SLEEPTIMER_SYSRTC_WITH_PRETRIGGERS) || defined(SLI_HFXO_BYPASS_MODE)
       sli_power_manager_notify_em_transition(current_em, lowest_em);
 #else
       if (is_sleeping_waiting_for_clock_restore == false) {
@@ -329,7 +356,7 @@ __NO_INLINE void sl_power_manager_sleep(void)
     // Apply lowest reachable energy mode
     sli_power_manager_apply_em(current_em);
 
-#if !defined(SLI_HFXO_BYPASS_MODE)
+#if !defined(SLI_SLEEPTIMER_SYSRTC_WITH_PRETRIGGERS) && !defined(SLI_HFXO_BYPASS_MODE)
     // In case we are waiting for the restore from an early wake-up,
     // we put back the current EM to the one before the early wake-up to do the next notification correctly.
     if (is_sleeping_waiting_for_clock_restore == true) {
@@ -343,7 +370,7 @@ __NO_INLINE void sl_power_manager_sleep(void)
 
     primask_state = yield_critical_with_primask(primask_state);
 
-#if !defined(SLI_HFXO_BYPASS_MODE)
+#if !defined(SLI_SLEEPTIMER_SYSRTC_WITH_PRETRIGGERS) && !defined(SLI_HFXO_BYPASS_MODE)
     // In case the HF restore was completed from the HFXO ISR,
     // and notification not done elsewhere, do it here
     if (is_restored_from_hfxo_isr_internal == true) {
@@ -371,7 +398,7 @@ __NO_INLINE void sl_power_manager_sleep(void)
       is_hf_x_oscillator_not_preserved = false;
     }
 
-#if defined(SLI_HFXO_BYPASS_MODE)
+#if defined(SLI_SLEEPTIMER_SYSRTC_WITH_PRETRIGGERS) || defined(SLI_HFXO_BYPASS_MODE)
     sli_power_manager_is_high_freq_accuracy_clk_ready(true);
 #else
     // If possible, go back to sleep in EM1 while waiting for HF accuracy restore
@@ -420,11 +447,19 @@ __NO_INLINE void sl_power_manager_sleep(void)
   sli_power_manager_implement_execution_mode_on_wakeup();
 #endif
 
+#if defined(SLI_POWER_MANAGER_SLEEP_HOOKS_ENABLED)
+  sli_power_manager_invoke_sleep_exit_hooks();
+#endif
+
   // Indicate back to EM0
   sli_power_manager_notify_em_transition(current_em, SL_POWER_MANAGER_EM0);
   current_em = SL_POWER_MANAGER_EM0;
 
   sli_power_manager_resume_log_transmission();
+
+#if defined(SLI_POWER_MANAGER_PROFILING)
+  sli_power_manager_profiling_sleep_exit();
+#endif
 
   exit_critical_with_primask(primask_state);
 }
@@ -448,7 +483,7 @@ void sli_power_manager_update_em_requirement(sl_power_manager_em_t em,
                                              bool add)
 {
   // EM0 and EM3 aren't allowed.
-  EFM_ASSERT((em > SL_POWER_MANAGER_EM0) && (em < SL_POWER_MANAGER_EM3));
+  SL_LOG_DEBUG_ASSERT((em > SL_POWER_MANAGER_EM0) && (em < SL_POWER_MANAGER_EM3));
 
   if (em == SL_POWER_MANAGER_EM2) {
     // Do nothing when adding a requirement on EM2.
@@ -456,12 +491,12 @@ void sli_power_manager_update_em_requirement(sl_power_manager_em_t em,
   }
 
   // Cannot increment above 255 (wraparound not allowed)
-  EFM_ASSERT(!((requirement_em1 == UINT8_MAX) && (add == true)));
+  SL_LOG_DEBUG_ASSERT(!((requirement_em1 == UINT8_MAX) && (add == true)));
   if ((requirement_em1 == UINT8_MAX) && (add == true)) {
     return;
   }
   // Cannot decrement below 0 (wraparound not allowed)
-  EFM_ASSERT(!((requirement_em1 == 0) && (add == false)));
+  SL_LOG_DEBUG_ASSERT(!((requirement_em1 == 0) && (add == false)));
   if ((requirement_em1 == 0) && (add == false)) {
     return;
   }
@@ -513,19 +548,19 @@ void sli_power_manager_update_hf_clock_settings_preservation_requirement(bool ad
 
   CORE_ENTER_CRITICAL();
   // Cannot increment above 255 (wraparound not allowed)
-  EFM_ASSERT(!((requirement_high_accuracy_hf_clock_counter == UINT8_MAX) && (add == true)));
+  SL_LOG_DEBUG_ASSERT(!((requirement_high_accuracy_hf_clock_counter == UINT8_MAX) && (add == true)));
   if ((requirement_high_accuracy_hf_clock_counter == UINT8_MAX) && (add == true)) {
     CORE_EXIT_CRITICAL();
     return;
   }
   // Cannot decrement below 0 (wraparound not allowed)
-  EFM_ASSERT(!((requirement_high_accuracy_hf_clock_counter == 0) && (add == false)));
+  SL_LOG_DEBUG_ASSERT(!((requirement_high_accuracy_hf_clock_counter == 0) && (add == false)));
   if ((requirement_high_accuracy_hf_clock_counter == 0) && (add == false)) {
     CORE_EXIT_CRITICAL();
     return;
   }
   // Cannot add requirement if the "normal" clock settings are not currently applied
-  EFM_ASSERT(!((current_em > SL_POWER_MANAGER_EM2) && (add == true)));
+  SL_LOG_DEBUG_ASSERT(!((current_em > SL_POWER_MANAGER_EM2) && (add == true)));
 
   // Increment (add) or decrement (remove) energy mode counter.
   requirement_high_accuracy_hf_clock_counter += add ? 1 : -1;
@@ -896,7 +931,7 @@ static void evaluate_wakeup(sl_power_manager_em_t to)
           sl_atomic_load(cfg_overhead_tick, wakeup_time_config_overhead_tick);
           wakeup_delay += cfg_overhead_tick;
           wakeup_delay += sli_power_manager_get_wakeup_process_time_overhead();
-          EFM_ASSERT(wakeup_delay >= 0);
+          SL_LOG_DEBUG_ASSERT(wakeup_delay >= 0);
           if (tick_remaining <= (uint32_t)wakeup_delay) {
             // Add EM1 requirement if time remaining is smaller than wake-up delay.
             update_em1_requirement(true);
@@ -905,18 +940,17 @@ static void evaluate_wakeup(sl_power_manager_em_t to)
             uint16_t hf_accuracy_clk_flag = 0;
             if (sli_power_manager_is_high_freq_accuracy_clk_used()) {
               hf_accuracy_clk_flag = SLI_SLEEPTIMER_POWER_MANAGER_HF_ACCURACY_CLK_FLAG;
-            }
-#if !defined(SL_CATALOG_POWER_MANAGER_NO_DEEPSLEEP_PRESENT)                  \
-            && (SL_SLEEPTIMER_PERIPHERAL == SL_SLEEPTIMER_PERIPHERAL_SYSRTC) \
-            && defined(SL_CATALOG_SYSRTC_PRETRIGGERS_PRESENT)                \
-            && !defined(SLI_HFXO_BYPASS_MODE)
-            uint32_t hfxo_startup_time;
-            sli_clock_manager_get_hfxo_average_startup_time(&hfxo_startup_time);
-            wakeup_delay -= hfxo_startup_time;
-            if (wakeup_delay < 0) {
-              wakeup_delay = 0;
-            }
+#if (SL_SLEEPTIMER_PERIPHERAL == SL_SLEEPTIMER_PERIPHERAL_SYSRTC) \
+              && defined(SL_CATALOG_SYSRTC_PRETRIGGERS_PRESENT)   \
+              && !defined(SLI_HFXO_BYPASS_MODE)
+              uint32_t hfxo_startup_time;
+              sli_clock_manager_get_hfxo_average_startup_time(&hfxo_startup_time);
+              wakeup_delay -= hfxo_startup_time;
+              if (wakeup_delay < 0) {
+                wakeup_delay = 0;
+              }
 #endif
+            }
             // Start internal sleeptimer to do the early wake-up.
             sl_sleeptimer_restart_timer(&clock_wakeup_timer_handle,
                                         (tick_remaining - (uint32_t)wakeup_delay),
@@ -930,7 +964,7 @@ static void evaluate_wakeup(sl_power_manager_em_t to)
       break;
 
     default:
-      EFM_ASSERT(false);
+      SL_LOG_DEBUG_ASSERT(false);
   }
 }
 #endif
@@ -953,12 +987,12 @@ static void evaluate_wakeup(sl_power_manager_em_t to)
 static void update_em1_requirement(bool add)
 {
   // Cannot increment above 255 (wraparound not allowed)
-  EFM_ASSERT(!((requirement_em1 == UINT8_MAX) && (add == true)));
+  SL_LOG_DEBUG_ASSERT(!((requirement_em1 == UINT8_MAX) && (add == true)));
   if ((requirement_em1 == UINT8_MAX) && (add == true)) {
     return;
   }
   // Cannot decrement below 0 (wraparound not allowed)
-  EFM_ASSERT(!((requirement_em1 == 0) && (add == false)));
+  SL_LOG_DEBUG_ASSERT(!((requirement_em1 == 0) && (add == false)));
   if ((requirement_em1 == 0) && (add == false)) {
     return;
   }
@@ -1038,9 +1072,9 @@ static void clock_restore(void)
       sli_power_manager_restore_high_freq_accuracy_clk();
       is_hf_x_oscillator_not_preserved = false;
     }
-#if defined(SLI_HFXO_BYPASS_MODE)
+#if defined(SLI_SLEEPTIMER_SYSRTC_WITH_PRETRIGGERS) || defined(SLI_HFXO_BYPASS_MODE)
     // Do the entire clock restore process in one go as we don't use the HFXO RDY ISR.
-    // The HFXO should be ready because of bypass mode.
+    // The HFXO should be ready because of the pre-triggers or bypass mode.
     sli_power_manager_is_high_freq_accuracy_clk_ready(true);
     sli_power_manager_restore_states();
     is_states_saved = false;
@@ -1103,6 +1137,11 @@ static void on_clock_wakeup_timeout(sl_sleeptimer_timer_handle_t *handle,
   CORE_EXIT_CRITICAL();
 }
 #endif
+
+SL_WEAK void sli_power_manager_init_em4(void)
+{
+  // This implementation is empty, but this function can be redefined.
+}
 
 /***************************************************************************//**
  * HFXO ready notification callback for internal use with power manager
@@ -1191,5 +1230,23 @@ uint8_t sl_power_manager_get_peripheral_retention_strategy(const sl_peripheral_t
 {
   (void)peripheral;
   return 0xFFu;
+}
+
+uint8_t sl_power_manager_get_peripheral_retention(const sl_peripheral_t peripheral)
+{
+  (void)peripheral;
+  return 0xFFu;
+}
+
+sl_status_t sl_power_manager_disable_peripheral_retention(const sl_peripheral_t peripheral)
+{
+  (void)peripheral;
+  return SL_STATUS_NOT_SUPPORTED;
+}
+
+sl_status_t sl_power_manager_enable_peripheral_retention(const sl_peripheral_t peripheral)
+{
+  (void)peripheral;
+  return SL_STATUS_NOT_SUPPORTED;
 }
 #endif

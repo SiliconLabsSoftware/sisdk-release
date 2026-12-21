@@ -11,8 +11,8 @@ provides:
 - name: wisun_ddp_generate_csr
 requires:
 - name: ddp_common
-- name: mbedtls_pki
-- name: mbedtls_x509
+- name: mbedtls_pk
+- name: mbedtls_x509_csr_write
 include:
 - path: plugin
   file_list:
@@ -27,6 +27,10 @@ template_contribution:
   value:
     id: SL_WISUN_DDP_GENERATE_CSR
     handler: sl_wisun_ddp_generate_csr
+
+documentation:
+  docset: wisun
+  document: wisun-stack-api/sl-wisun-keychain
 
 metadata:
   sbom:

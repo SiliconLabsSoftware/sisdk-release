@@ -14,10 +14,14 @@ requires:
 
 conflicts:
 - name: "wisun_br_stack"
+- name: "wisun_dc_client_library"
 
 provides:
 - name: "wisun_dc_client_implementation"
 - name: "wisun_dc_client_plugin"
+
+define:
+- name: "HAVE_DC_CLIENT"
 
 library:
   # FFN DC client plugin: link when FFN stack is present (extends FFN with DC client). Series 2 only.

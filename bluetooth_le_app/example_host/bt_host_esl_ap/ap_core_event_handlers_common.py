@@ -202,7 +202,8 @@ class CommonEventHandlersMixin:
         """Generic handler for the ESL control point response event of the ESL library"""
         tag = self.tag_db.find(evt.connection_handle)
         if (
-            evt.data_sent[0] == TLV_OPCODE_UPDATE_COMPLETE
+            evt.status == elw.SL_STATUS_OK
+            and evt.data_sent[0] == TLV_OPCODE_UPDATE_COMPLETE
             and tag is not None
             and evt.data_sent[1] == tag.esl_id
         ):

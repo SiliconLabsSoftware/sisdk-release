@@ -63,6 +63,10 @@ SL_WEAK void sli_rail_mux_aux_on_register_success(sl_rail_handle_t rail_handle)
   (void)rail_handle;
 }
 
+SL_WEAK void sli_rail_mux_aux_on_unregister_begin(void)
+{
+}
+
 SL_WEAK void sli_rail_mux_aux_on_unregister_success(void)
 {
 }
@@ -270,7 +274,8 @@ HIDDEN void fn_timer_callback(struct sl_rail_multi_timer *tmr,
 
 #define tx_in_progress()                                          \
   fn_operation_in_progress(RAIL_MUX_PROTOCOL_FLAGS_TX_IN_PROGRESS \
-                           | RAIL_MUX_PROTOCOL_FLAGS_WAIT_FOR_ACK)
+                           | RAIL_MUX_PROTOCOL_FLAGS_WAIT_FOR_ACK \
+                           | RAIL_MUX_PROTOCOL_FLAGS_TX_SCHEDULED)
 
 // ( no lock is active || lock acquired by current context_index )
 #define check_lock_permissions(context_index)                      \
@@ -599,8 +604,14 @@ static sl_rail_status_t sli_rail_mux_init_common(sl_rail_handle_t *p_rail_handle
       && i == (uint8_t)(SUPPORTED_PROTOCOL_COUNT - 1U)
       && s_sl_rail_mux_base_rail_started
       && (mux_rail_handle != NULL)) {
+#ifdef MAC_MUX_AUX_PRESENT
+    sli_rail_mux_aux_dbg_step(0xE0, ((uint32_t)i << 8) | sli_rail_mux_rx_cs_slot_base_runtime);
+#endif // MAC_MUX_AUX_PRESENT
     sli_rail_mux_fcs_resync_table();
     CONFIGURE_RX_CHANNEL_SWITCHING(mux_rail_handle, channel_switching_cfg);
+#ifdef MAC_MUX_AUX_PRESENT
+    sli_rail_mux_aux_dbg_step(0xE1, 0);
+#endif // MAC_MUX_AUX_PRESENT
   }
 #endif
 
@@ -659,8 +670,71 @@ sl_rail_status_t sli_zigbee_stack_rail_mux_aux_register_protocol(sl_rail_handle_
   return status;
 }
 
+#ifdef MAC_MUX_AUX_PRESENT
+void sli_rail_mux_dbg_fcs(void)
+{
+#if defined(SL_CATALOG_RAIL_UTIL_IEEE802154_FAST_CHANNEL_SWITCHING_PRESENT) || defined(SL_CATALOG_SL_RAIL_UTIL_IEEE802154_FAST_CHANNEL_SWITCHING_PRESENT)
+  uint8_t aux = (uint8_t)(SUPPORTED_PROTOCOL_COUNT - 1U);
+  sli_rail_mux_aux_dbg_step(0xC9,
+                            ((uint32_t)sli_rail_mux_rx_cs_slot_base_runtime << 24)
+                            | ((uint32_t)(channel_switching_cfg.channels[0] & 0xFFU) << 16)
+                            | ((uint32_t)(channel_switching_cfg.channels[1] & 0xFFU) << 8)
+                            | (uint32_t)(protocol_context[aux].channel & 0xFFU));
+#endif
+}
+
+bool sli_rail_mux_aux_tx_is_active(void)
+{
+  if (SUPPORTED_PROTOCOL_COUNT < 2U) {
+    return false;
+  }
+  uint8_t aux = (uint8_t)(SUPPORTED_PROTOCOL_COUNT - 1U);
+  return (fn_get_context_flag_by_index(aux, RAIL_MUX_PROTOCOL_FLAGS_START_TX_PENDING)
+          || fn_get_context_flag_by_index(aux, RAIL_MUX_PROTOCOL_FLAGS_SCHEDULED_TX_PENDING)
+          || fn_get_context_flag_by_index(aux, RAIL_MUX_PROTOCOL_FLAGS_TX_IN_PROGRESS)
+          || fn_get_context_flag_by_index(aux, RAIL_MUX_PROTOCOL_FLAGS_TX_SCHEDULED)
+          || fn_get_context_flag_by_index(aux, RAIL_MUX_PROTOCOL_FLAGS_WAIT_FOR_ACK));
+}
+
+uint32_t sli_rail_mux_aux_tx_debug_word(void)
+{
+  if (SUPPORTED_PROTOCOL_COUNT < 2U) {
+    return (uint32_t)SUPPORTED_PROTOCOL_COUNT << 24;
+  }
+  uint8_t aux = (uint8_t)(SUPPORTED_PROTOCOL_COUNT - 1U);
+  uint8_t active = fn_get_active_tx_context_index();
+  uint8_t flags = 0U;
+  if (fn_get_context_flag_by_index(aux, RAIL_MUX_PROTOCOL_FLAGS_START_TX_PENDING)) {
+    flags |= 0x01U;
+  }
+  if (fn_get_context_flag_by_index(aux, RAIL_MUX_PROTOCOL_FLAGS_TX_IN_PROGRESS)) {
+    flags |= 0x02U;
+  }
+  if (fn_get_context_flag_by_index(aux, RAIL_MUX_PROTOCOL_FLAGS_WAIT_FOR_ACK)) {
+    flags |= 0x04U;
+  }
+  if (fn_get_context_flag_by_index(aux, RAIL_MUX_PROTOCOL_FLAGS_SETUP_TX_FIFO)) {
+    flags |= 0x08U;
+  }
+  if (fn_get_context_flag_by_index(aux, RAIL_MUX_PROTOCOL_FLAGS_TX_SCHEDULED)) {
+    flags |= 0x10U;
+  }
+  if (fn_get_context_flag_by_index(aux, RAIL_MUX_PROTOCOL_FLAGS_SCHEDULED_TX_PENDING)) {
+    flags |= 0x20U;
+  }
+  return ((uint32_t)SUPPORTED_PROTOCOL_COUNT << 24)
+         | ((uint32_t)active << 16)
+         | ((uint32_t)aux << 8)
+         | (uint32_t)flags;
+}
+#endif // MAC_MUX_AUX_PRESENT
+
 sl_rail_status_t sli_zigbee_stack_rail_mux_aux_unregister_protocol(void)
 {
+  // Clear the stored aux channel (unless this is an internal unregister) even if
+  // the mux context was never initialized, so a pending bring-up cannot start later.
+  sli_rail_mux_aux_on_unregister_begin();
+
   if (SUPPORTED_PROTOCOL_COUNT < 3) {
     return SL_RAIL_STATUS_INVALID_CALL;
   }
@@ -769,7 +843,6 @@ sl_status_t sli_rail_mux_lock_radio(sl_rail_handle_t railHandle)
   return ret_val;
 }
 
-SL_CODE_CLASSIFY(SL_CODE_COMPONENT_RAIL_MUX_15_4, SL_CODE_CLASS_TIME_CRITICAL)
 sl_status_t sli_rail_mux_unlock_radio(sl_rail_handle_t railHandle)
 {
   RAIL_MUX_DECLARE_IRQ_STATE;
@@ -1024,7 +1097,7 @@ sl_rail_status_t sl_rail_mux_start_rx(sl_rail_handle_t railHandle,
     CONFIGURE_RX_CHANNEL_SWITCHING(mux_rail_handle, channel_switching_cfg);
     // TODO: for now we pass down the schedulerInfo "as is".
     ret_status = sl_rail_start_rx(mux_rail_handle, channel, schedulerInfo);
-  }
+  } 
   RAIL_MUX_EXIT_CRITICAL();
 
   return ret_status;
@@ -1265,7 +1338,6 @@ sl_rail_status_t sl_rail_mux_is_valid_channel(sl_rail_handle_t railHandle, uint1
   return sl_rail_is_valid_channel(mux_rail_handle, channel);
 }
 
-SL_CODE_CLASSIFY(SL_CODE_COMPONENT_RAIL_MUX_15_4, SL_CODE_CLASS_TIME_CRITICAL)
 int16_t sl_rail_mux_get_rssi(sl_rail_handle_t railHandle, sl_rail_time_t  waitTimeout)
 {
   (void)railHandle;
@@ -1273,7 +1345,6 @@ int16_t sl_rail_mux_get_rssi(sl_rail_handle_t railHandle, sl_rail_time_t  waitTi
   return sl_rail_get_rssi(mux_rail_handle, waitTimeout);
 }
 
-SL_CODE_CLASSIFY(SL_CODE_COMPONENT_RAIL_MUX_15_4, SL_CODE_CLASS_TIME_CRITICAL)
 uint32_t sl_rail_mux_get_symbol_rate(sl_rail_handle_t railHandle)
 {
   (void)railHandle;
@@ -1621,6 +1692,9 @@ sl_rail_status_t sl_rail_mux_start_cca_csma_tx(sl_rail_handle_t railHandle,
 
   // Reject operation if other protocol holds lock
   RAIL_MUX_ENTER_CRITICAL();
+#ifdef MAC_MUX_AUX_PRESENT
+  uint8_t was_busy = tx_in_progress() ? 1U : 0U;
+#endif
   if ( check_lock_permissions(context_index) ) {
     if (!fn_get_context_flag_by_index(context_index, RAIL_MUX_PROTOCOL_FLAGS_START_TX_PENDING)) {
       fn_set_context_flag_by_index(context_index, RAIL_MUX_PROTOCOL_FLAGS_START_TX_PENDING, true);
@@ -1644,7 +1718,17 @@ sl_rail_status_t sl_rail_mux_start_cca_csma_tx(sl_rail_handle_t railHandle,
     }
     ret_status = fn_start_pending_tx();
   }
+#ifdef MAC_MUX_AUX_PRESENT
+  uint8_t still_pending = fn_get_context_flag_by_index(context_index, RAIL_MUX_PROTOCOL_FLAGS_START_TX_PENDING) ? 1U : 0U;
+  uint8_t aux_tx = fn_get_context_flag_by_index(context_index, RAIL_MUX_PROTOCOL_FLAGS_TX_IN_PROGRESS) ? 1U : 0U;
+#endif
   RAIL_MUX_EXIT_CRITICAL();
+#ifdef MAC_MUX_AUX_PRESENT
+  sli_rail_mux_aux_dbg_step(0xC6, ((uint32_t)was_busy << 16)
+                            | ((uint32_t)still_pending << 8)
+                            | ((uint32_t)aux_tx << 4)
+                            | (uint32_t)(uint8_t)ret_status);
+#endif
   return ret_status;
 }
 
@@ -2201,6 +2285,7 @@ static void fn_update_802154_address_filtering_table(void)
   }
 }
 
+SL_CODE_CLASSIFY(SL_CODE_COMPONENT_RAIL_MUX_15_4, SL_CODE_CLASS_TIME_CRITICAL)
 HIDDEN void fn_timer_callback(struct sl_rail_multi_timer *tmr,
                               sl_rail_time_t expectedTimeOfEvent,
                               void *cbArg)
@@ -2270,10 +2355,21 @@ sl_rail_status_t sl_rail_mux_ieee802154_set_rx_to_enh_ack_tx(sl_rail_handle_t ra
 #ifdef HIGH_DATARATE_PHY
 #define not_high_datarate_packet() (!SLI_MAC_IS_HDR_PHY_CHANNEL(packet_details.channel))
 #define high_datarate_packet() (SLI_MAC_IS_HDR_PHY_CHANNEL(packet_details.channel))
+// HDR context: the primary Zigbee radio. It receives every HDR frame, including
+// frames on aux_channel + 16, because only the primary lower MAC handles HDR
+// framing and buffers up to SL_HDR_PHY_MAX_PACKET_SIZE. The aux RX path is limited
+// to 802.15.4-sized frames, so aux never takes this slot.
 static uint8_t high_datarate_phy_index = 0xFF;
 void sl_rail_mux_set_high_datarate_phy_index(sl_rail_handle_t railHandle)
 {
   high_datarate_phy_index = fn_get_context_index(railHandle);
+}
+/** @brief Remove the HDR context. Kept for API compatibility; the aux context
+ *  no longer uses this slot, so the aux unregister path does not call it.
+ */
+void sl_rail_mux_clear_high_datarate_phy_index(void)
+{
+  high_datarate_phy_index = 0xFF;
 }
 #else // !HIGH_DATARATE_PHY
 #define not_high_datarate_packet() true
@@ -2419,7 +2515,14 @@ HIDDEN void fn_mux_rail_events_callback(sl_rail_handle_t railHandle, sl_rail_eve
       // packet did not satisfy any of the protocol filtering: we mask out the
       // SL_RAIL_EVENT_RX_PACKET_RECEIVED event.
       if ( not_high_datarate_packet() ) {
-        if ( (CHANNEL_CHECK != protocol_context[i].channel && (!packet_details.is_ack || (CHANNEL_CHECK != protocol_context[i].csma_tx_info.channel)))
+        // packet_details.channel is the channel that actually received this
+        // frame. CHANNEL_CHECK describes configured RX state and, under fast
+        // channel switching, resolves to each context's own configured slot;
+        // comparing it with that same context therefore lets every context
+        // consume the frame. Route RX ownership from the actual packet channel.
+        if ( (packet_details.channel != protocol_context[i].channel
+              && (!packet_details.is_ack
+                  || (packet_details.channel != protocol_context[i].csma_tx_info.channel)))
              // MAC acks and beacons do not contain any addressing information
              // Do not check for filterMask on Rx packets that are acks or beacons
              || (!packet_details.is_ack && !is_beacon && (rx_info.filter_mask & protocol_context[i].addr_filter_mask_802154) == 0)
@@ -2546,9 +2649,21 @@ static sl_rail_status_t fn_start_pending_tx(void)
 
       fn_set_context_flag_by_index(i, RAIL_MUX_PROTOCOL_FLAGS_SCHEDULED_TX_PENDING, false);
 
-      // This would result to assert in lower-mac code
-      EFM_ASSERT(status == SL_RAIL_STATUS_NO_ERROR);
+      if (status != SL_RAIL_STATUS_NO_ERROR) {
+        // RAIL rejected the scheduled TX synchronously (e.g. lost a DMP race
+        // right at start time). No TX was actually armed, so no scheduler
+        // status / completion event will ever arrive to clear TX_SCHEDULED
+        // for us -- roll it back and deliver the failure directly to the
+        // owning protocol now, same as the lock-denied case above.
+        fn_set_context_flag_by_index(i, RAIL_MUX_PROTOCOL_FLAGS_TX_SCHEDULED, false);
+        protocol_context[i].rail_config->events_callback(&protocol_context[i], SL_RAIL_EVENT_TX_BLOCKED);
+      }
 
+      // The return value here only acknowledges that a pending request was
+      // dequeued; actual TX outcome always travels to the caller
+      // asynchronously via RAIL/stack events (never via this return value).
+      // Some callers (including OpenThread) assert on this being NO_ERROR,
+      // so it must stay NO_ERROR regardless of the outcome above.
       return SL_RAIL_STATUS_NO_ERROR;
     }
 
@@ -2608,9 +2723,26 @@ static sl_rail_status_t fn_start_pending_tx(void)
 
       fn_set_context_flag_by_index(i, RAIL_MUX_PROTOCOL_FLAGS_START_TX_PENDING, false);
 
-      // This would result to assert in lower-mac code
-      EFM_ASSERT(status == SL_RAIL_STATUS_NO_ERROR);
+      if (status != SL_RAIL_STATUS_NO_ERROR) {
+        // RAIL rejected the immediate TX synchronously (e.g. lost a DMP race
+        // right at start time). No TX was actually armed on the radio, so
+        // none of the normal feedback paths (TX_PACKET_SENT, RX_ACK_TIMEOUT,
+        // SCHEDULER_STATUS) will ever fire to clear TX_IN_PROGRESS /
+        // WAIT_FOR_ACK -- left alone, tx_in_progress() stays stuck forever
+        // and every subsequent send is rejected with SL_STATUS_BUSY. Roll
+        // the optimistic flags back and deliver the failure directly to the
+        // owning protocol now, the same way a genuine RAIL TX_BLOCKED event
+        // would be delivered.
+        fn_set_context_flag_by_index(i, RAIL_MUX_PROTOCOL_FLAGS_TX_IN_PROGRESS, false);
+        fn_set_context_flag_by_index(i, RAIL_MUX_PROTOCOL_FLAGS_WAIT_FOR_ACK, false);
+        protocol_context[i].rail_config->events_callback(&protocol_context[i], SL_RAIL_EVENT_TX_BLOCKED);
+      }
 
+      // The return value here only acknowledges that a pending request was
+      // dequeued; actual TX outcome always travels to the caller
+      // asynchronously via RAIL/stack events (never via this return value).
+      // Some callers (including OpenThread) assert on this being NO_ERROR,
+      // so it must stay NO_ERROR regardless of the outcome above.
       return SL_RAIL_STATUS_NO_ERROR;
     }
   }

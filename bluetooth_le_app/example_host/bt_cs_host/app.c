@@ -1061,6 +1061,10 @@ static void check_supported_capabilities(sl_bt_msg_t *evt)
                                                   NULL,
                                                   NULL);
   app_assert_status(sc);
+  // Save the remote antenna switching time capability so it can be used to
+  // compute T_SW_time for the RTL estimator.
+  initiator_config.remote_t_sw_us
+    = evt->data.evt_cs_read_remote_supported_capabilities_complete.t_sw_times;
   // initiator config is set to CS_SYNC_PHY 2M
   // but local/remote device only supports CS_SYNC_PHY 1M
   if (initiator_config.cs_sync_phy == sl_bt_gap_phy_2m

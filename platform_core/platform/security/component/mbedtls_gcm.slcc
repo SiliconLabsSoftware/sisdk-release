@@ -6,18 +6,20 @@ description: >-
   in GCM mode for block ciphers using Mbed TLS.
 category: Platform|Security|Mbed TLS|Authenticated Encryption
 quality: production
+ui_hints:
+  visibility: never
 provides:
 - name: mbedtls_gcm
 requires:
 - name: mbedtls_cipher
-- name: mbedtls_core
 - name: psa_crypto_gcm
   condition: [psa_crypto]
 template_contribution:
-- name: mbedtls_config
+- name: psa_crypto_builtin_config
   value: MBEDTLS_GCM_C
 documentation:
-  url: https://mbed-tls.readthedocs.io/projects/api/en/development/api/file/gcm_8h/
+  # Builtin primitive (mbedtls/private/gcm.h)
+  url: https://github.com/Mbed-TLS/TF-PSA-Crypto/blob/v1.1.1/drivers/builtin/include/mbedtls/private/gcm.h
 metadata:
   sbom:
     reference: mbedtls_sbom

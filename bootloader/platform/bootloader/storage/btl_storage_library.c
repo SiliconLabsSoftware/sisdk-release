@@ -33,10 +33,12 @@
 #if defined(BTL_PARSER_SUPPORT_DELTA_DFU)
 #include "btl_delta_dfu_cfg.h"
 #include "btl_crc32.h"
-#include "common.h"
 #include "ddfu/patch.h"
 #include "core/btl_reset.h"
 #include "btl_reset_info.h"
+#if defined(BTL_DELTA_DFU_EXTRACT_TO_RAM)
+#include <stdlib.h>
+#endif
 #endif
 
 #if defined(BTL_ENFORCE_GLITCH_MITIGATION) && (BTL_ENFORCE_GLITCH_MITIGATION == 1)
@@ -137,7 +139,9 @@ static void dummyCallback(uint32_t address,
                           uint8_t  *data,
                           size_t   length,
                           void     *context);
-
+#if defined(BTL_PARSER_SUPPORT_DELTA_DFU) && (BTL_DELTA_DFU_EXTRACT_TO_RAM)
+static void storage_freeDeltaPatchRam(BootloaderParserContext_t *context);
+#endif
 // --------------------------------
 // Storage Info
 
@@ -551,22 +555,50 @@ int32_t delta_dfu_init(struct callback_streams *user_ctx, uint32_t slotId)
 }
 
 #if defined(MAIN_BOOTLOADER_TEST)
-int32_t storage_getDeltaDfuInitSlotInfo(uint32_t slotId, BootloaderStorageSlot_t *slot)
+size_t storage_delta_dfu_callback_streams_size(void)
 {
-  struct callback_streams user_ctx;
+  return sizeof(struct callback_streams);
+}
 
-  int32_t status;
+bool storage_test_read_old_firmware(size_t offset,
+                                    size_t nbytes,
+                                    uint8_t out_buf[],
+                                    void *user_ctx)
+{
+  return read_old_firmware(offset,
+                           nbytes,
+                           out_buf,
+                           user_ctx);
+}
 
-  if (slot == NULL) {
-    return BOOTLOADER_ERROR_STORAGE_INVALID_SLOT;
-  }
+bool storage_test_read_patch(size_t nbytes,
+                             void *out_buf,
+                             void *user_ctx)
+{
+  return read_patch(nbytes,
+                    out_buf,
+                    user_ctx);
+}
 
-  status = delta_dfu_init(&user_ctx, slotId);
-  if (status != BOOTLOADER_OK) {
-    return status;
-  }
-  *slot = user_ctx.slotInfo;
-  return BOOTLOADER_OK;
+bool storage_test_write_new_firmware(uint8_t data[],
+                                     size_t length,
+                                     void *user_ctx)
+{
+  return write_new_firmware(data,
+                            length,
+                            user_ctx);
+}
+
+bool storage_test_seek_new_firmware(size_t nbyte,
+                                    void *user_ctx)
+{
+  return seek_new_firmware(nbyte,
+                           user_ctx);
+}
+
+bool storage_test_is_end_of_patch(void *user_ctx)
+{
+  return is_end_of_patch(user_ctx);
 }
 #endif
 
@@ -668,6 +700,28 @@ bool calc_CRC(uint32_t newFwCRC, struct callback_streams *user_ctx)
 
 #endif //BTL_PARSER_SUPPORT_DELTA_DFU
 
+#if defined(BTL_PARSER_SUPPORT_DELTA_DFU) && (BTL_DELTA_DFU_EXTRACT_TO_RAM)
+// deltaPatchAddress is the slot flash address until the patch is copied to RAM.
+// Only the RAM copy is heap-allocated and must be freed on success, failure, or abort.
+static void storage_freeDeltaPatchRam(BootloaderParserContext_t *context)
+{
+  uint32_t patchAddr = context->parserContext.deltaPatchAddress;
+
+  if (patchAddr == 0U) {
+    return;
+  }
+
+  BootloaderStorageSlot_t slot;
+  if (storage_getSlotInfo(context->slotId, &slot) == BOOTLOADER_OK
+      && patchAddr == slot.address) {
+    return;
+  }
+
+  free((void *)patchAddr);
+  context->parserContext.deltaPatchAddress = 0U;
+}
+#endif
+
 // --------------------------------
 // Bootloading Functions
 
@@ -692,7 +746,6 @@ static bool bootloadFromSlot(BootloaderParserContext_t         *context,
     read_patch,
     is_end_of_patch
   };
-
   uint32_t gblLength = context->parserContext.gblLength;
   uint32_t endOfSlot = context->parserContext.endOfStorageSlot;
 #endif //BTL_PARSER_SUPPORT_DELTA_DFU
@@ -755,8 +808,7 @@ static bool bootloadFromSlot(BootloaderParserContext_t         *context,
           //Not enough space in slot. Reset with appropriate reset reason
           //Free up the RAM buffer if RAM based patch extraction is enabled
         #if (BTL_DELTA_DFU_EXTRACT_TO_RAM)
-          free((void*)context->parserContext.deltaPatchAddress);
-          context->parserContext.deltaPatchAddress = 0U;
+          storage_freeDeltaPatchRam(context);
         #endif
           reset_resetWithReason(BOOTLOADER_RESET_REASON_NO_SLOT_SPACE);
         }
@@ -765,8 +817,7 @@ static bool bootloadFromSlot(BootloaderParserContext_t         *context,
 
       #if (BTL_DELTA_DFU_EXTRACT_TO_RAM)
         //Free up the RAM buffer once the patch is applied
-        free((void*)context->parserContext.deltaPatchAddress);
-        context->parserContext.deltaPatchAddress = 0U;
+        storage_freeDeltaPatchRam(context);
       #endif
       
       if (ddfu_stat != DDFU_PATCH_STATUS_OK) {
@@ -806,8 +857,7 @@ static bool bootloadFromSlot(BootloaderParserContext_t         *context,
   } else {
   #if defined(BTL_PARSER_SUPPORT_DELTA_DFU) && (BTL_DELTA_DFU_EXTRACT_TO_RAM)
   // Parsing did not complete or image is not verified; free the RAM buffer
-  free((void *)context->parserContext.deltaPatchAddress);
-  context->parserContext.deltaPatchAddress = 0U;
+  storage_freeDeltaPatchRam(context);
   #endif
 
   #if defined(BTL_PARSER_SUPPORT_DELTA_DFU)

@@ -5,6 +5,8 @@ description: >-
   This component enables support for usage of the Curve25519 elliptic curve with Mbed TLS.
 category: Platform|Security|Mbed TLS|Elliptic Curves
 quality: production
+ui_hints:
+  visibility: never
 provides:
 - name: mbedtls_ecc_curve25519
 - name: mbedtls_ecc_curve
@@ -14,10 +16,13 @@ requires:
 - name: psa_crypto_ecc_curve25519
   condition: [psa_crypto]
 template_contribution:
-- name: mbedtls_config
+- name: psa_crypto_builtin_config
   value: MBEDTLS_ECP_DP_CURVE25519_ENABLED
 - name: mbedtls_mpi_max
   value: 32
+documentation:
+  # Builtin primitive (mbedtls/private/ecp.h)
+  url: https://github.com/Mbed-TLS/TF-PSA-Crypto/blob/v1.1.1/drivers/builtin/include/mbedtls/private/ecp.h
 metadata:
   sbom:
     reference: mbedtls_sbom

@@ -29,6 +29,7 @@
  ******************************************************************************/
 
 #include <stdio.h>
+#include <pthread.h>
 #include "sl_slist.h"
 #include "esl_lib_memory.h"
 #include "esl_lib_log.h"
@@ -60,6 +61,9 @@ static malloc_list_item_t *find_item(void *ptr);
 // List head
 static sl_slist_node_t *list = NULL;
 
+// Mutex protecting allocation tracking list across threads
+static pthread_mutex_t memory_list_mutex = PTHREAD_MUTEX_INITIALIZER;
+
 // -----------------------------------------------------------------------------
 // Public functions
 
@@ -79,7 +83,9 @@ void *_esl_lib_malloc(size_t size, const char *file, const char *func, uint32_t 
     item->file = (char *)file;
     item->func = (char *)func;
     // Push it to the list
+    pthread_mutex_lock(&memory_list_mutex);
     sl_slist_push(&list, &item->node);
+    pthread_mutex_unlock(&memory_list_mutex);
     if (item->file[8] != 'e') { // event list allocations excluded
       esl_lib_log_debug(LOG_MODULE, ESL_LIB_LOG_HANDLE_FORMAT "Allocated %zu B by %s:%s()@%u" APP_LOG_NL,
                         ESL_LIB_LOG_PTR(item->ptr),
@@ -92,17 +98,24 @@ void *_esl_lib_malloc(size_t size, const char *file, const char *func, uint32_t 
     return data;
   }
 
+  free(data);
+  free(item);
   return NULL;
 }
 
 void _esl_lib_free(void *ptr, const char *file, const char *func, uint32_t line)
 {
   // Find item
+  pthread_mutex_lock(&memory_list_mutex);
   malloc_list_item_t *item = find_item(ptr);
   // Check if the item was found
   if (item != NULL) {
     // Remove from the list
     sl_slist_remove(&list, &item->node);
+  }
+  pthread_mutex_unlock(&memory_list_mutex);
+
+  if (item != NULL) {
     if (item->file[8] != 'e') { // events excluded from the log (would be too excessive)
       esl_lib_log_debug(LOG_MODULE, ESL_LIB_LOG_HANDLE_FORMAT "Freed %zu B allocated by %s:%s()@%u" APP_LOG_NL,
                         ESL_LIB_LOG_PTR(item->ptr),
@@ -128,10 +141,12 @@ size_t esl_lib_memory_get_size(void)
 {
   malloc_list_item_t *item = NULL;
   uint32_t size = 0;
+  pthread_mutex_lock(&memory_list_mutex);
   // Iterate over the list
   SL_SLIST_FOR_EACH_ENTRY(list, item, malloc_list_item_t, node) {
     size += item->size;
   }
+  pthread_mutex_unlock(&memory_list_mutex);
   return size;
 }
 
@@ -139,10 +154,12 @@ uint32_t esl_lib_memory_get_count(void)
 {
   malloc_list_item_t *item = NULL;
   size_t count = 0;
+  pthread_mutex_lock(&memory_list_mutex);
   // Iterate over the list
   SL_SLIST_FOR_EACH_ENTRY(list, item, malloc_list_item_t, node) {
     count++;
   }
+  pthread_mutex_unlock(&memory_list_mutex);
   return count;
 }
 
@@ -152,6 +169,7 @@ void esl_lib_memory_log(void)
   uint32_t count = 0;
   size_t size = 0;
   esl_lib_log_debug(LOG_MODULE, "---------------------------------------------");
+  pthread_mutex_lock(&memory_list_mutex);
   // Check for empty list
   if (list == NULL) {
     esl_lib_log_debug(LOG_MODULE, " Heap is reported clean");
@@ -167,6 +185,7 @@ void esl_lib_memory_log(void)
     count++;
     size += item->size;
   }
+  pthread_mutex_unlock(&memory_list_mutex);
   // Summarize results
   esl_lib_log_debug(LOG_MODULE, "---------------------------------------------");
   esl_lib_log_debug(LOG_MODULE, " Count = %u Size = %zu", count, size);

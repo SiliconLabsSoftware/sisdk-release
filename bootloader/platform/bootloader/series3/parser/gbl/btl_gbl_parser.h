@@ -53,6 +53,10 @@
 /// Parse custom tags rather than silently traversing them
 #define PARSER_FLAG_PARSE_CUSTOM_TAGS       (1U << 5U)
 
+/// Internal: erase of the target code region is deferred until the memory
+/// section info has been validated
+#define PARSER_FLAG_ERASE_PENDING           (1U << 6U)
+
 /// Some flags are public, some are internal to the parser
 #define PARSER_FLAGS_PUBLIC_MASK            PARSER_FLAG_PARSE_CUSTOM_TAGS
 

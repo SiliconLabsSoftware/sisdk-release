@@ -6,16 +6,17 @@ description: >-
   using Mbed TLS.
 category: Platform|Security|Mbed TLS|Key Exchange
 quality: production
+ui_hints:
+  visibility: never
 provides:
 - name: mbedtls_ecdh
 requires:
 - name: mbedtls_ecc
 - name: psa_crypto_ecdh
   condition: [psa_crypto]
-template_contribution:
-- name: mbedtls_config
-  value: MBEDTLS_ECDH_C
-
+documentation:
+  # Builtin ECDH is implemented with mbedtls/private/ecp.h
+  url: https://github.com/Mbed-TLS/TF-PSA-Crypto/blob/v1.1.1/drivers/builtin/include/mbedtls/private/ecp.h
 metadata:
   sbom:
     reference: mbedtls_sbom

@@ -21,7 +21,7 @@
 // Bootloader Version
 //
 #define BOOTLOADER_VERSION_MAIN_MAJOR             3
-#define BOOTLOADER_VERSION_MAIN_MINOR             2
+#define BOOTLOADER_VERSION_MAIN_MINOR             4
 
 #include "core/btl_util.h"
 MISRAC_DISABLE

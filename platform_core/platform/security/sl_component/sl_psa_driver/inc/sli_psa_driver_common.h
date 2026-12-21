@@ -218,7 +218,7 @@ void sli_psa_software_ghash_multiply(const uint64_t HL[16],
                                      uint8_t output[16],
                                      const uint8_t input[16]);
 
-#if defined(MBEDTLS_ENTROPY_HARDWARE_ALT) \
+#if defined(MBEDTLS_PSA_DRIVER_GET_ENTROPY) \
   && !defined(MBEDTLS_PSA_CRYPTO_EXTERNAL_RNG)
 
 // Declare the TRNG function prototype if it's not already declared by PSA
@@ -227,7 +227,7 @@ psa_status_t mbedtls_psa_external_get_random(void *context,
                                              size_t output_size,
                                              size_t *output_length);
 
-#endif // MBEDTLS_ENTROPY_HARDWARE_ALT && MBEDTLS_PSA_CRYPTO_EXTERNAL_RNG
+#endif // MBEDTLS_PSA_DRIVER_GET_ENTROPY && MBEDTLS_PSA_CRYPTO_EXTERNAL_RNG
 
 /// @endcond
 

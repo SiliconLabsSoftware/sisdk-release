@@ -6,6 +6,8 @@ description: >-
   hardware entropy source (TRNG, radio or ADC) on Silicon Labs devices.
 category: Platform|Security|Mbed TLS|Randomness
 quality: production
+ui_hints:
+  visibility: never
 source:
 - path: sl_component/sl_mbedtls_support/src/sl_entropy_hardware.c
   unless: [trustzone_nonsecure]
@@ -15,9 +17,6 @@ provides:
   condition: [device_series_2]
 - name: mbedtls_entropy_source
   allow_multiple: true
-  condition: [rail_lib]
-- name: mbedtls_entropy_source
-  allow_multiple: true
   condition: [device_series_3]
 - name: mbedtls_entropy_hardware
   allow_multiple: true
@@ -25,9 +24,6 @@ provides:
 - name: mbedtls_entropy_hardware
   allow_multiple: true
   condition: [device_series_3]
-- name: mbedtls_entropy_hardware
-  allow_multiple: true
-  condition: [rail_lib]
 requires:
 - name: device
   condition: [device_efx]
@@ -39,11 +35,11 @@ requires:
 - name: psa_crypto_trng
   condition: [device_series_3]
 template_contribution:
-- name: mbedtls_config
-  value: MBEDTLS_ENTROPY_HARDWARE_ALT
-- name: mbedtls_config
-  value: MBEDTLS_ENTROPY_RAIL_PRESENT
-  condition: [rail_lib]
+- name: psa_crypto_builtin_config
+  value: MBEDTLS_PSA_DRIVER_GET_ENTROPY
+documentation:
+  # Silicon Labs Hardware Entropy Source Plugins (TRNG / RAIL / ADC)
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.MBEDTLS_PSA_DRIVER_GET_ENTROPY
 metadata:
   sbom:
     license: Zlib

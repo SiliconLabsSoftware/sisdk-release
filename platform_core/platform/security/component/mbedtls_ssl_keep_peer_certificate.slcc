@@ -11,7 +11,8 @@ template_contribution:
 - name: mbedtls_config
   value: MBEDTLS_SSL_KEEP_PEER_CERTIFICATE
 documentation:
-  url: https://mbed-tls.readthedocs.io/projects/api/en/development/api/file/mbedtls__config_8h/#c.MBEDTLS_SSL_KEEP_PEER_CERTIFICATE
+  # MBEDTLS_SSL_KEEP_PEER_CERTIFICATE
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/mbedtls__config_8h/#c.MBEDTLS_SSL_KEEP_PEER_CERTIFICATE
 metadata:
   sbom:
     reference: mbedtls_sbom

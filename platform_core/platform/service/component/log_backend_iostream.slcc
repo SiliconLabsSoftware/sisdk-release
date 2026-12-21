@@ -10,10 +10,12 @@ description: >
   The default log level is set to Error, and users can modify this configuration
   through the UC.
 category: Services|Log
-quality: evaluation
+quality: production
 metadata:
   sbom:
     license: Zlib
+ui_hints:
+  visibility: never
 provides:
 - name: log_backend_iostream
 requires:
@@ -24,3 +26,6 @@ recommends:
 - id: log_backend_iostream_compact
   vendor: silabs
 root_path: platform_core/platform/service/sl_log
+documentation:
+  docset: gecko-platform
+  document: platform-service/iostream

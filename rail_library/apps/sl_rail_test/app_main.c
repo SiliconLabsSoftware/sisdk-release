@@ -311,7 +311,17 @@ static void changeTxPayload(uint32_t offset,
 #ifdef _SILICON_LABS_32B_SERIES_2
 #define sl_hal_emu_get_reset_cause RMU_ResetCauseGet
 #define sl_hal_emu_clear_reset_cause RMU_ResetCauseClear
-#define sl_power_manager_em4_unlatch_pin_retention EMU_UnlatchPinRetention
+#elif !defined(_EMU_RSTCAUSE_MASK)
+#define sl_hal_emu_get_reset_cause sl_hal_emu_get_soft_reset_cause
+#endif
+// When Power Manager is absent it cannot supply sl_power_manager_em4_unlatch_pin_retention(),
+// so provide a replacement: the EMU function (inlined in em_emu.h) on Series-2, no-op elsewhere.
+#if !defined(SL_CATALOG_POWER_MANAGER_PRESENT)
+#if defined(_SILICON_LABS_32B_SERIES_2)
+#define sl_power_manager_em4_unlatch_pin_retention() EMU_UnlatchPinRetention()
+#else
+#define sl_power_manager_em4_unlatch_pin_retention() ((void)0)
+#endif
 #endif
 
 // Function called from sl_main_init before the main super loop.
@@ -330,7 +340,9 @@ void sl_rail_test_internal_app_init(void)
 
   // Grab the reset cause
   uint32_t resetCause = sl_hal_emu_get_reset_cause();
+#if !defined(_EMU_RSTCAUSE_MASK)
   sl_hal_emu_clear_reset_cause(); // So resetCause is rational and not an accumulated mess
+#endif
   // Release GPIOs that were held by EM4h to ensure proper startup
   sl_power_manager_em4_unlatch_pin_retention();
 
@@ -352,6 +364,16 @@ void sl_rail_test_internal_app_init(void)
   printChipInfo();
   getPti(NULL);
 
+#ifdef BRD4360A_DISABLE_HVBOD0
+  // TODO RAIL_LIB-15485: Remove this workaround once BRD4360A is fixed.
+  // Disable HVBOD0 and DECBOD (RSTCAUSE 0x200) — board power faults trip them.
+  // DECBODEN defaults off; the reset is gated by RSTCTRL_DECBODRMODE (default on).
+  EMU->HVBOD_CLR = EMU_HVBOD_ENABLE0;
+  EMU->DECBOD_CLR = EMU_DECBOD_DECBODEN;
+  EMU->DECBOD_SET = EMU_DECBOD_DECBODMASK;
+  EMU->RSTCTRL_CLR = EMU_RSTCTRL_DECBODRMODE;
+#endif
+
   (void) sl_rail_get_channel(railHandle, &channel);
 
   // Register an LQI conversion callback.
@@ -359,10 +381,11 @@ void sl_rail_test_internal_app_init(void)
 
   sl_rail_config_rx_options(railHandle, SL_RAIL_RX_OPTIONS_ALL, rxOptions);
 
-#if ((_SILICON_LABS_32B_SERIES_2_CONFIG == 2) \
-  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 7) \
-  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 9) \
-  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 11))
+#if ((_SILICON_LABS_32B_SERIES_2_CONFIG == 2)  \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 7)  \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 9)  \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 11) \
+  || (_SILICON_LABS_32B_SERIES_2_CONFIG == 14))
   if (resetCause & EMU_RSTCAUSE_EM4) {
     responsePrint("sleepWoke", "EM:4s,SerialWakeup:No,RfSensed:%s",
                   sl_rail_is_rf_sensed(railHandle) ? "Yes" : "No");
@@ -380,7 +403,16 @@ void sl_rail_test_internal_app_init(void)
   }
 
 #if defined(SL_CATALOG_SL_RAIL_UTIL_THERMISTOR_PRESENT)
-  sl_rail_config_hfxo_compensation(railHandle, &compensationConfig);
+  // Capability probe belongs on the supports API, not a 9-float coefficient get.
+  if (sl_rail_supports_hfxo_compensation(railHandle)) {
+    compensationConfig.zone_temperature_celsius =
+      SL_RAIL_HFXO_COMP_ZONE_TEMPERATURE_C_DEFAULT;
+    compensationConfig.delta_nominal_celsius =
+      SL_RAIL_HFXO_COMP_DELTA_NOMINAL_C_DEFAULT;
+    compensationConfig.delta_critical_celsius =
+      SL_RAIL_HFXO_COMP_DELTA_CRITICAL_C_DEFAULT;
+    sl_rail_config_hfxo_compensation(railHandle, &compensationConfig);
+  }
 #endif
 
   // Change the default TX packet payload to be protocol-specific.

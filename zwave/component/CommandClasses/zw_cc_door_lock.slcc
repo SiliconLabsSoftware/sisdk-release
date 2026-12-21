@@ -9,7 +9,13 @@ description: >
   Note that this Command Class supports advanced configuration.
   To use it, please make sure that configuration related to your project is added to cc_config file located in
   <app_location>/config/cc_config/<app_name>.cc_config.
-  See DevTools/cc_configurator/README.md for more details.
+  See cc_configurator/README.md for more details.
+documentation:
+  docset: z-wave
+  document:
+  - page: zwave-api/door-lock
+  - page: zwave-api/door-lock-events
+
 package: zwave
 quality: production
 metadata:

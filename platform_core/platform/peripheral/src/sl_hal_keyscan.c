@@ -30,7 +30,6 @@
 
 #include "sl_hal_keyscan.h"
 #if defined(KEYSCAN_COUNT) && (KEYSCAN_COUNT > 0)
-#include "sl_assert.h"
 
 /***************************************************************************//**
  * @addtogroup keyscan KEYSCAN - Keyboard Scan
@@ -59,12 +58,12 @@ void sl_hal_keyscan_init(const sl_hal_keyscan_init_t *init)
   }
 
   // A sanity check of configuration parameters.
-  EFM_ASSERT(init->clock_divider <= _KEYSCAN_CFG_CLKDIV_MASK);
-  EFM_ASSERT(init->column_number <= KEYSCAN_COLNUM);
-  EFM_ASSERT(init->row_number <= KEYSCAN_ROWNUM);
-  EFM_ASSERT(init->scan_delay <= SL_HAL_KEYSCAN_DELAY_32MS);
-  EFM_ASSERT(init->debounce_delay <= SL_HAL_KEYSCAN_DELAY_32MS);
-  EFM_ASSERT(init->stable_delay <= SL_HAL_KEYSCAN_DELAY_32MS);
+  SL_LOG_DEBUG_ASSERT(init->clock_divider <= _KEYSCAN_CFG_CLKDIV_MASK);
+  SL_LOG_DEBUG_ASSERT(init->column_number <= KEYSCAN_COLNUM);
+  SL_LOG_DEBUG_ASSERT(init->row_number <= KEYSCAN_ROWNUM);
+  SL_LOG_DEBUG_ASSERT(init->scan_delay <= SL_HAL_KEYSCAN_DELAY_32MS);
+  SL_LOG_DEBUG_ASSERT(init->debounce_delay <= SL_HAL_KEYSCAN_DELAY_32MS);
+  SL_LOG_DEBUG_ASSERT(init->stable_delay <= SL_HAL_KEYSCAN_DELAY_32MS);
 
   // Set configuration
   KEYSCAN->CFG = ((init->clock_divider) << _KEYSCAN_CFG_CLKDIV_SHIFT)
@@ -76,6 +75,15 @@ void sl_hal_keyscan_init(const sl_hal_keyscan_init_t *init)
   KEYSCAN->DELAY = ((init->scan_delay) << _KEYSCAN_DELAY_SCANDLY_SHIFT)
                    | ((init->debounce_delay) << _KEYSCAN_DELAY_DEBDLY_SHIFT)
                    | ((init->stable_delay) << _KEYSCAN_DELAY_STABDLY_SHIFT);
+  SL_PRINT_STRING_DEBUG("KEYSCAN: clkdiv=%d cols=%d\r\n",
+                        (int)init->clock_divider,
+                        (int)init->column_number);
+  SL_PRINT_STRING_DEBUG("KEYSCAN: rows=%d scan_delay=%d\r\n",
+                        (int)init->row_number,
+                        (int)init->scan_delay);
+  SL_PRINT_STRING_DEBUG("KEYSCAN: debounce=%d stable=%d\r\n",
+                        (int)init->debounce_delay,
+                        (int)init->stable_delay);
 }
 
 /***************************************************************************//**

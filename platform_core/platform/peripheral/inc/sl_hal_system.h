@@ -36,6 +36,14 @@
 #include "sl_enum.h"
 #include <stdint.h>
 
+#if defined(SL_COMPONENT_CATALOG_PRESENT)
+#include "sl_component_catalog.h"
+#endif
+
+#if defined(SL_CATALOG_HAL_SYSTEM_INTERNAL_PRESENT)
+#include "sli_hal_system_internal.h"
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -242,21 +250,14 @@ SL_ENUM_GENERIC(sl_hal_system_part_family_t, uint32_t) {
   SL_HAL_SYSTEM_PART_FAMILY_BLUETOOTH_301 = DEVINFO_PART0_PROTOCOL_BLUETOOTH        \
                                             | (0x33 << _DEVINFO_PART0_SERIES_SHIFT) \
                                             | (0x30 << _DEVINFO_PART0_DIECODE0_SHIFT), ///< SI Series 3 Bluetooth Config 1 Value Device Family (BG)
-  SL_HAL_SYSTEM_PART_FAMILY_PROPRIETARY_301 = DEVINFO_PART0_PROTOCOL_PROPRIETARY      \
-                                              | (0x33 << _DEVINFO_PART0_SERIES_SHIFT) \
-                                              | (0x30 << _DEVINFO_PART0_DIECODE0_SHIFT), ///< SI Series 3 Proprietary Config 1 Value Device Family (FG)
   SL_HAL_SYSTEM_PART_FAMILY_FIFTEENPFOUR_301 = DEVINFO_PART0_PROTOCOL_FIFTEENPFOUR     \
                                                | (0x33 << _DEVINFO_PART0_SERIES_SHIFT) \
                                                | (0x30 << _DEVINFO_PART0_DIECODE0_SHIFT), ///< SI Series 3 15.4 Config 1 Value Device Family (MG)
-  SL_HAL_SYSTEM_PART_FAMILY_PEARL_301 = DEVINFO_PART0_PROTOCOL_PEARL            \
-                                        | (0x33 << _DEVINFO_PART0_SERIES_SHIFT) \
-                                        | (0x30 << _DEVINFO_PART0_DIECODE0_SHIFT), ///< SI Series 3 Pearl Config 1 Value Device Family (PG)
-  SL_HAL_SYSTEM_PART_FAMILY_WIFI_301 = DEVINFO_PART0_PROTOCOL_WIFI             \
+#endif
+#if defined(_SILICON_LABS_32B_SERIES_3_CONFIG_353)
+  SL_HAL_SYSTEM_PART_FAMILY_WIFI_353 = DEVINFO_PART0_PROTOCOL_WIFI             \
                                        | (0x33 << _DEVINFO_PART0_SERIES_SHIFT) \
-                                       | (0x30 << _DEVINFO_PART0_DIECODE0_SHIFT), ///< SI Series 3 Wifi Config 1 Value Device Family (WG)
-  SL_HAL_SYSTEM_PART_FAMILY_ZWAVE_301 = DEVINFO_PART0_PROTOCOL_ZWAVE            \
-                                        | (0x33 << _DEVINFO_PART0_SERIES_SHIFT) \
-                                        | (0x30 << _DEVINFO_PART0_DIECODE0_SHIFT), ///< SI Series 3 Zwave Config 1 Value Device Family (ZG)
+                                       | (0x35 << _DEVINFO_PART0_DIECODE0_SHIFT), ///< SI Series 3 Wifi Config 353 Value Device Family (WG/WN)
 #endif
   SL_HAL_SYSTEM_PART_FAMILY_UNKNOWN = 0xFF  ///< Unknown Device Family. Family ID is missing on unprogrammed parts.
 };
@@ -276,6 +277,15 @@ SL_ENUM_GENERIC(sl_hal_system_part_family_t, uint32_t) {
  *   below for details).
  ******************************************************************************/
 sl_hal_system_part_family_t sl_hal_system_get_family(void);
+
+/***************************************************************************//**
+ * @brief
+ *   Get the MSPU size for FLASH (in KB).
+ *
+ * @return
+ *   Size of MSPU for FLASH (in KB).
+ ******************************************************************************/
+uint16_t sl_hal_system_get_flash_mspu_size(void);
 
 /***************************************************************************//**
  * @brief
@@ -317,6 +327,15 @@ uint16_t sl_hal_system_get_dmem_instance_size(uint32_t num);
 
 /***************************************************************************//**
  * @brief
+ *   Get the MSPU size for DMEM (in KB).
+ *
+ * @return
+ *   Size of MSPU for DMEM (in KB).
+ ******************************************************************************/
+uint16_t sl_hal_system_get_dmem_mspu_size(void);
+
+/***************************************************************************//**
+ * @brief
  *   Get the ITCM Base Address.
  *
  * @return
@@ -333,6 +352,15 @@ uint32_t sl_hal_system_get_itcm_base_address(void);
  *   Size of ITCM (in KB).
  ******************************************************************************/
 uint16_t sl_hal_system_get_itcm_size(void);
+
+/***************************************************************************//**
+ * @brief
+ *   Get the MSPU size for ITCM (in KB).
+ *
+ * @return
+ *   Size of MSPU for ITCM (in KB).
+ ******************************************************************************/
+uint16_t sl_hal_system_get_itcm_mspu_size(void);
 
 /***************************************************************************//**
  * @brief
@@ -355,6 +383,15 @@ uint16_t sl_hal_system_get_dtcm_size(void);
 
 /***************************************************************************//**
  * @brief
+ *   Get the MSPU size for DTCM (in KB).
+ *
+ * @return
+ *   Size of MSPU for DTCM (in KB).
+ ******************************************************************************/
+uint16_t sl_hal_system_get_dtcm_mspu_size(void);
+
+/***************************************************************************//**
+ * @brief
  *   Get the PSRAM Base Address.
  *
  * @return
@@ -371,6 +408,15 @@ uint32_t sl_hal_system_get_psram_base_address(void);
  *   Size of PSRAM (in KB).
  ******************************************************************************/
 uint16_t sl_hal_system_get_psram_size(void);
+
+/***************************************************************************//**
+ * @brief
+ *   Get the MSPU size for PSRAM (in KB).
+ *
+ * @return
+ *   Size of MSPU for PSRAM (in KB).
+ ******************************************************************************/
+uint16_t sl_hal_system_get_psram_mspu_size(void);
 
 /** @} (end addtogroup system) */
 

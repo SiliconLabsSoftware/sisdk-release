@@ -7,16 +7,26 @@ Tests cover ModelRoot creation, property access, and basic functionality.
 import unittest
 import sys
 
-# Add the Package directory to the path for imports
 import os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 
 from pycalcmodel.core.model import ModelRoot
+from pycalcmodel.core.rm_studio_factory import RMStudioFactory
 
 
 class TestModelRoot(unittest.TestCase):
     """Test ModelRoot class creation and basic properties."""
-    
+
+    @classmethod
+    def setUpClass(cls):
+        """Set up any state specific to the test class."""
+        RMStudioFactory()
+
+    @classmethod
+    def tearDownClass(cls):
+        """Clean up any state specific to the test class."""
+        RMStudioFactory.clear()
+
     def test_create_model_root_basic(self):
         """Test creating a ModelRoot with basic parameters."""
         model = ModelRoot(
@@ -27,7 +37,6 @@ class TestModelRoot(unittest.TestCase):
         assert model.part_family == "EFR32MG12"
         assert model.calc_version == "1.0.0"
         assert model.part_revision == "ANY"
-        # target attribute is only set if target is provided
         assert not hasattr(model, 'target') or model.target is None
     
     def test_create_model_root_with_revision(self):
@@ -61,7 +70,6 @@ class TestModelRoot(unittest.TestCase):
             calc_version="1.0.0"
         )
         
-        # Check that all containers are created
         assert hasattr(model, 'parser')
         assert hasattr(model, 'features')
         assert hasattr(model, 'phys')
@@ -69,14 +77,11 @@ class TestModelRoot(unittest.TestCase):
         assert hasattr(model, 'vars')
         assert hasattr(model, '_reg_model')
         
-        # Check that containers are not None (except _reg_model which can be None for test scenarios)
         assert model.parser is not None
         assert model.features is not None
         assert model.phys is not None
         assert model.profiles is not None
         assert model.vars is not None
-        # _reg_model can be None for unsupported part families in test scenarios
-        # assert model._reg_model is not None
     
     def test_model_root_xsd_version(self):
         """Test that ModelRoot has XSD version set."""
@@ -109,7 +114,17 @@ class TestModelRoot(unittest.TestCase):
 
 class TestModelRootValidation(unittest.TestCase):
     """Test ModelRoot parameter validation."""
-    
+
+    @classmethod
+    def setUpClass(cls):
+        """Set up any state specific to the test class."""
+        RMStudioFactory()
+
+    @classmethod
+    def tearDownClass(cls):
+        """Clean up any state specific to the test class."""
+        RMStudioFactory.clear()
+
     def test_invalid_part_family_type(self):
         """Test that non-string part_family raises assertion error."""
         with self.assertRaises(AssertionError):
@@ -145,7 +160,17 @@ class TestModelRootValidation(unittest.TestCase):
 
 class TestModelRootEdgeCases(unittest.TestCase):
     """Test edge cases for ModelRoot."""
-    
+
+    @classmethod
+    def setUpClass(cls):
+        """Set up any state specific to the test class."""
+        RMStudioFactory()
+
+    @classmethod
+    def tearDownClass(cls):
+        """Clean up any state specific to the test class."""
+        RMStudioFactory.clear()
+
     def test_empty_string_part_family(self):
         """Test creating ModelRoot with empty string part_family."""
         model = ModelRoot(

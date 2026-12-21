@@ -173,9 +173,9 @@ To have a proper bootloader for the **Bluetooth - SoC ESL Tag** example with *Ap
   ![](image/slot-setup.png)
 - Once you have created and flashed the custom bootloader, you must also flash the application - if it's not done already.
 
-After successfully flashing the new bootloader that supports LZMA compression and the application with the *Application OTA DFU* component, you'll also need a firmware upgrade image in LZMA compressed GBL format. Please refer to Section 7.2.1 of the document [UG266: Silicon Labs Gecko Bootloader User's Guide for GSDK 3.2 and Lower](https://www.silabs.com/documents/public/user-guides/ug266-gecko-bootloader-user-guide.pdf).
+After successfully flashing the new bootloader that supports LZMA compression and the application with the *Application OTA DFU* component, you'll also need a firmware upgrade image in LZMA compressed GBL format. To create it, set the *Compression* option of the *create_gbl* step to *lzma* in the *Post-Build Editor*. For details, see [Simplicity Studio 6 User's Guide: Post-Build Editor (PBE)](https://docs.silabs.com/ssv6ug/latest/studio-post-build-editor/).
 
-As for the OTA upgrading process, please refer to [UG435.06: Bootloading and OTA with Silicon Labs Connect v3.x](https://www.silabs.com/documents/public/user-guides/ug435-06-bootloading-and-ota-with-connect-v3x.pdf).
+As for the OTA upgrading process, please refer to [Using the Gecko Bootloader for Bluetooth OTA Upgrade](https://docs.silabs.com/mcu-bootloader/latest/using-gecko-bootloader-with-bluetooth-apps/03-bluetooth-ota-upgrade).
 
 ## Device Firmware Update
 
@@ -195,7 +195,7 @@ To add DFU to an existing project:
 - Rebuild the project.
 - Flash a compatible bootloader to the device.
 
-For more information on bootloaders, see [UG103.6: Bootloader Fundamentals](https://www.silabs.com/documents/public/user-guides/ug103-06-fundamentals-bootloading.pdf) and [UG489: Silicon Labs Gecko Bootloader User's Guide for GSDK 4.0 and Higher](https://www.silabs.com/documents/public/user-guides/ug489-gecko-bootloader-user-guide-gsdk-4.pdf).
+For more information on bootloaders, see [Bootloader Fundamentals](https://docs.silabs.com/mcu-bootloader/latest/bootloader-fundamentals/) and [Silicon Labs Gecko Bootloader User's Guide](https://docs.silabs.com/mcu-bootloader/latest/bootloader-user-guide-gsdk-4/).
 
 ## Troubleshooting
 
@@ -205,21 +205,15 @@ Before programming the radio board mounted on the WSTK, make sure the power supp
 
 ![Radio board power supply switch](image/aem.png)
 
-
-
 ## Resources
 
-[Bluetooth Documentation](https://docs.silabs.com/bluetooth/latest/)
+[Developing with Silicon Labs Bluetooth Low Energy (LE)](https://docs.silabs.com/bluetooth/latest/)
 
-[UG103.14: Bluetooth® LE Fundamentals](https://www.silabs.com/documents/public/user-guides/ug103-14-fundamentals-ble.pdf)
+[Bluetooth Developer Journey](https://www.silabs.com/wireless/bluetooth/bluetooth-developer-journey/)
 
-[QSG169: Bluetooth® SDK v3.x Quick Start Guide](https://www.silabs.com/documents/public/quick-start-guides/qsg169-bluetooth-sdk-v3x-quick-start-guide.pdf)
+For Simplicity Studio 6 development, check the [Simplicity Studio 6 Overview](https://docs.silabs.com/ssv6ug/latest/ssv6ug-overview/) and the [Simplicity Studio Extension for VS Code](https://docs.silabs.com/ss-vscode/latest/ss-vscode-start/).
 
-[UG434: Silicon Labs Bluetooth ® C Application Developer's Guide for SDK v3.x](https://www.silabs.com/documents/public/user-guides/ug434-bluetooth-c-soc-dev-guide-sdk-v3x.pdf)
-
-[Bluetooth Training](https://www.silabs.com/support/training/bluetooth)
-
-
+To learn the Bluetooth technology basics, see [Bluetooth LE Fundamentals](https://docs.silabs.com/bluetooth/latest/bluetooth-le-fundamentals/).
 
 ## Report Bugs & Get Support
 

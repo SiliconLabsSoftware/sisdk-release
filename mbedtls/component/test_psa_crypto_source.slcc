@@ -1,0 +1,32 @@
+id: test_psa_crypto_source
+label: Test dependencies for running PSA Crypto unit tests (Source)
+package: mbedtls
+description: Utility component providing PSA Crypto test suites dependencies.
+category: unittest|mbedtls
+quality: production
+ui_hints:
+  visibility: never
+provides:
+- name: test_psa_crypto_source
+requires:
+- name: test_psa_framework_source
+source:
+- path: tests/src/psa_test_wrappers.c
+include:
+- path: core
+  file_list:
+  - path: psa_crypto_slot_management.h
+- path: drivers/builtin/src
+  file_list:
+  - path: bignum_mod.h
+  - path: bignum_mod_raw.h
+- path: tests/include
+  file_list:
+  - path: test/psa_test_wrappers.h
+- path: tests/include/test
+  file_list:
+  - path: mbedtls/build_info.h
+metadata:
+  sbom:
+    reference: tf_psa_crypto_sbom
+root_path: mbedtls/tf-psa-crypto

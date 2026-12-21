@@ -1,5 +1,5 @@
 id: "wisun_crash_handler"
-label: "Wi-SUN crash handler plugin"
+label: "Wi-SUN Crash Handler Plugin"
 description: "Wi-SUN crash handler"
 package: "wisun"
 category: "Wi-SUN|Application"
@@ -31,6 +31,10 @@ template_contribution:
 toolchain_settings:
 - option: gcc_linker_option
   value: "-Wl,--wrap=__stack_chk_fail,--wrap=__assert_func"
+
+documentation:
+  docset: wisun
+  document: wisun-stack-api/sl-wisun-crash-handler
 
 metadata:
   sbom:

@@ -32,15 +32,17 @@ extern "C" {
 
 /**
  * @brief Product id struct.
+ *
+ * @deprecated Use `zw_version_product_id_t` from `ZW_product_infos.h`.
  */
 typedef struct {
-  uint16_t app_manufacturer_id;   ///< Manufacturer ID identifiers. (MFG_ID_XXX_XXX)
-  uint16_t app_product_id;        ///< Product ID. (PRODUCT_ID_XXX_XXX)
-  uint16_t app_product_type;      ///< Product type Id. (PRODUCT_TYPE_ID_ZWAVE_XXX_XXX)
-  uint16_t app_icon_type;         ///< Z-Wave+ Icon Type identifiers. (ICON_TYPE_XXX_XXX)
-  uint8_t generic_type;           ///< Generic Device Class identifier. (GENERIC_TYPE_XXX_XXX)
-  uint8_t specyfic_type;          ///< Specific Device Class identifier. (SPECYFIC_TYPE_XXX_XXX)
-  uint8_t requested_security_key; ///< Bitmask for security keys. (SECURITY_KEY_SX_XXX)
+  uint16_t app_manufacturer_id;
+  uint16_t app_product_id;
+  uint16_t app_product_type;
+  uint16_t app_icon_type;
+  uint8_t generic_type;
+  uint8_t specyfic_type;
+  uint8_t requested_security_key;
 } zpal_product_id_t;
 
 /**
@@ -125,47 +127,39 @@ uint8_t zpal_get_chip_revision(void);
 /**
  * @brief Get application version.
  *
- * @return Application version.
- *
- * @note This function exists in PAL to allow use app version by external module (e.g. bootloader).
+ * @deprecated Use `zw_product_infos_get_app_version()`.
  */
-uint32_t zpal_get_app_version(void);
+uint32_t zpal_get_app_version(void) __attribute__((deprecated("Deprecated since SDK 8.2.0; last available in SDK 8.4.0. Use zw_product_infos_get_app_version instead")));
 
 /**
  * @brief Get major part of application version.
  *
- * @return Major part of application version.
- *
- * @note This function exists in PAL to allow use app version by external module (e.g. bootloader).
+ * @deprecated Use `zw_product_infos_get_app_version()`.
  */
-uint8_t zpal_get_app_version_major(void);
+uint8_t zpal_get_app_version_major(void) __attribute__((deprecated("Deprecated since SDK 8.2.0; last available in SDK 8.4.0. Use zw_product_infos_get_app_version instead")));
 
 /**
  * @brief Get minor part of application version.
  *
- * @return Minor part of application version.
- *
- * @note This function exists in PAL to allow use app version by external module (e.g. bootloader).
+ * @deprecated Use `zw_product_infos_get_app_version()`.
  */
-uint8_t zpal_get_app_version_minor(void);
+uint8_t zpal_get_app_version_minor(void) __attribute__((deprecated("Deprecated since SDK 8.2.0; last available in SDK 8.4.0. Use zw_product_infos_get_app_version instead")));
 
 /**
  * @brief Get patch part of application version.
  *
- * @return Patch part of application version.
- *
- * @note This function exists in PAL to allow use app version by external module (e.g. bootloader).
+ * @deprecated Use `zw_product_infos_get_app_version()`.
  */
-uint8_t zpal_get_app_version_patch(void);
+uint8_t zpal_get_app_version_patch(void) __attribute__((deprecated("Deprecated since SDK 8.2.0; last available in SDK 8.4.0. Use zw_product_infos_get_app_version instead")));
 
 /**
  * @brief Get product id.
  *
  * @param[out] product_id Product id.
  *
- * @note This function exists in PAL to allow use product id by external module (e.g. bootloader).
+ * @deprecated Use `zw_product_infos_get_product_id()`.
  */
-void zpal_get_product_id(zpal_product_id_t *product_id);
+void zpal_get_product_id(zpal_product_id_t *product_id) __attribute__((deprecated("Deprecated since SDK 8.2.0; last available in SDK 8.4.0. Use zw_product_infos_get_product_id instead")));
 
 /**
  * @brief Initialize debug output.

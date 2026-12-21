@@ -31,7 +31,7 @@
 #include "em_device.h"
 #include "sl_common.h"
 #include "sl_core.h"
-#include "sl_assert.h"
+#include "sl_log_helper.h"
 #include "sli_interrupt_manager.h"
 #include "sl_memory_manager_region.h"
 
@@ -46,7 +46,22 @@
 #include "sli_code_classification_validator.h"
 #endif /* SL_CATALOG_CODE_CLASSIFICATION_VALIDATOR_PRESENT */
 
+// Development diagnostic, not a security boundary: hardware routing is.
+// IRQ-access catalog: optional device-specific classifier; absent unless
+// that component is loaded.
+// This check also guards initialization behavior: we must skip priority writes
+// for inaccessible external interrupts whenever the classifier component and a
+// real target assignment are present.
+#if defined(SL_CATALOG_INTERRUPT_MANAGER_IRQ_ACCESS_PRESENT) \
+  && defined(SL_CATALOG_BLISS_TARGET_ASSIGNMENT_PRESENT)
+#include "sli_interrupt_manager_irq_access.h"
+#define SLI_INTERRUPT_MANAGER_CHECK_IRQ_ACCESS   1
+#else
+#define SLI_INTERRUPT_MANAGER_CHECK_IRQ_ACCESS   0
+#endif
+
 #endif /* SL_COMPONENT_CATALOG_PRESENT */
+#include "sli_interrupt_manager_log.h"
 
 /*******************************************************************************
  *********************************   DEFINES   *********************************
@@ -59,7 +74,7 @@
 
 // Calculate the vector table alignment.
 #if defined(__ICCARM__)
-// For some earlier versions of IAR, it is not possible to use 
+// For some earlier versions of IAR, it is not possible to use
 // SL_CEILING_POW2_U32 macro to calculate the VECTOR_TABLE_ALIGNMENT.
 #if ((TOTAL_INTERRUPTS * 4U) <= 128U)
 #define VECTOR_TABLE_ALIGNMENT 128U
@@ -79,6 +94,10 @@
 // Interrupt vector placement is in RAM
 #if defined(SL_CATALOG_INTERRUPT_MANAGER_VECTOR_TABLE_IN_RAM_PRESENT)
 #define VECTOR_TABLE_IN_RAM (1)
+#endif
+
+#if defined(SL_CATALOG_INTERRUPT_MANAGER_VECTOR_TABLE_IN_RAM_MPU_DISABLE_PRESENT)
+#define SL_INTERRUPT_MANAGER_DISABLE_MPU (1)
 #endif
 
 #if defined(SL_CATALOG_INTERRUPT_MANAGER_HOOKS_PRESENT)
@@ -117,6 +136,17 @@ VECTOR_TABLE_SECTION static sl_interrupt_manager_irq_handler_t wrapped_vector_ta
 #endif /* defined(__GNUC__) */
 #endif /* SL_INTERRUPT_MANAGER_ENABLE_HOOKS */
 
+#if defined(SL_INTERRUPT_MANAGER_DISABLE_MPU)
+#define DISABLE_MPU_VECTOR_TABLE_IN_RAM
+#define INTERRUPT_MANAGER_DISABLE_MPU() \
+  uint32_t mpu_ctrl = disable_mpu()
+#define INTERRUPT_MANAGER_ENABLE_MPU() \
+  enable_mpu(mpu_ctrl);
+#else
+#define INTERRUPT_MANAGER_DISABLE_MPU()
+#define INTERRUPT_MANAGER_ENABLE_MPU()
+#endif
+
 #endif /* VECTOR_TABLE_IN_RAM */
 
 /*******************************************************************************
@@ -136,12 +166,24 @@ SL_CODE_CLASSIFY(SL_CODE_COMPONENT_INTERRUPT_MANAGER, SL_CODE_CLASS_TIME_CRITICA
 static void sli_interrupt_manager_isr_wrapper(void);
 #endif /* SL_INTERRUPT_MANAGER_ENABLE_HOOKS */
 
+#if defined(SL_INTERRUPT_MANAGER_DISABLE_MPU)
+SL_CODE_CLASSIFY(SL_CODE_COMPONENT_INTERRUPT_MANAGER, SL_CODE_CLASS_TIME_CRITICAL)
+static uint32_t disable_mpu(void);
+SL_CODE_CLASSIFY(SL_CODE_COMPONENT_INTERRUPT_MANAGER, SL_CODE_CLASS_TIME_CRITICAL)
+static void enable_mpu(uint32_t mpu_ctrl);
+#endif /* SL_INTERRUPT_MANAGER_DISABLE_MPU */
+
 /*******************************************************************************
  *****************************   VARIABLES   ***********************************
  ******************************************************************************/
 
 // Initialization flag.
 static bool is_interrupt_manager_initialized = false;
+
+#if (SL_INTERRUPT_MANAGER_LOG_LEVEL_COMPILE_TIME != SL_LOG_CONFIG_LEVEL_NONE)
+volatile sl_log_level_t sl_interrupt_manager_log_level
+  = (sl_log_level_t)SL_INTERRUPT_MANAGER_LOG_LEVEL_COMPILE_TIME;
+#endif
 
 #if defined(SL_INTERRUPT_MANAGER_ENABLE_HOOKS)
 static volatile uint32_t interrupt_nesting_counter SL_FAST_DATA = 0U;
@@ -194,13 +236,14 @@ sl_interrupt_manager_irq_handler_t *sli_interrupt_manager_set_irq_table(sl_inter
   sl_interrupt_manager_irq_handler_t * current;
 
   // ASSERT if misaligned with respect to the VTOR register implementation.
-  EFM_ASSERT(((uint32_t)table & ~SCB_VTOR_TBLOFF_Msk) == 0U);
+  SL_LOG_DEBUG_ASSERT(((uint32_t)table & ~SCB_VTOR_TBLOFF_Msk) == 0U);
 
   // ASSERT if misaligned with respect to the vector table size.
   // The vector table address must be aligned at its size rounded up to nearest 2^n.
-  EFM_ASSERT(((uint32_t)table
+  SL_LOG_DEBUG_ASSERT(((uint32_t)table
               & ((1UL << (32UL - __CLZ((handler_count * 4UL) - 1UL))) - 1UL))
              == 0UL);
+  (void)handler_count;
 
   // Disable all interrupts while updating the vector table.
   sl_interrupt_manager_disable_interrupts();
@@ -240,10 +283,11 @@ void sl_interrupt_manager_init(void)
     CORE_EXIT_ATOMIC();
   } else {
     CORE_EXIT_ATOMIC();
+    SLI_INTERRUPT_MANAGER_LOG_WARN("Interrupt manager already initialized");
     return;
   }
 
-  #if defined(VECTOR_TABLE_IN_RAM)
+#if defined(VECTOR_TABLE_IN_RAM)
 
   sl_interrupt_manager_irq_handler_t* current;
 
@@ -254,6 +298,8 @@ void sl_interrupt_manager_init(void)
 #endif
 
   current = (sl_interrupt_manager_irq_handler_t*)SCB->VTOR;
+
+  INTERRUPT_MANAGER_DISABLE_MPU();
 
   // copy ROM vector table to RAM table
   for (uint32_t i = 0; i < TOTAL_INTERRUPTS; i++) {
@@ -269,16 +315,39 @@ void sl_interrupt_manager_init(void)
     #endif
   }
 
+  INTERRUPT_MANAGER_ENABLE_MPU();
+
   // Set RAM table as irq table.
   sli_interrupt_manager_set_irq_table(vector_table_ram, TOTAL_INTERRUPTS);
 
   CORE_EXIT_CRITICAL();
 
-  #endif /* VECTOR_TABLE_IN_RAM */
+#endif /* VECTOR_TABLE_IN_RAM */
 
+#if SLI_INTERRUPT_MANAGER_CHECK_IRQ_ACCESS == 1
+  // Configurable core exceptions, set directly: the public setter asserts on
+  // classification, and the reserved slot at -3 has no valid classification.
+  set_priority(SVCall_IRQn, SL_INTERRUPT_MANAGER_DEFAULT_PRIORITY);
+  set_priority(DebugMonitor_IRQn, SL_INTERRUPT_MANAGER_DEFAULT_PRIORITY);
+  set_priority(PendSV_IRQn, SL_INTERRUPT_MANAGER_DEFAULT_PRIORITY);
+  set_priority(SysTick_IRQn, SL_INTERRUPT_MANAGER_DEFAULT_PRIORITY);
+
+  for (int32_t irqn = 0; irqn < EXT_IRQ_COUNT; irqn++) {
+    sli_interrupt_manager_irq_access_t access = sli_interrupt_manager_get_irq_access(irqn);
+    SL_LOG_DEBUG_ASSERT(access != SLI_INTERRUPT_MANAGER_IRQ_ACCESS_INVALID);
+    // Skipping an inaccessible interrupt leaves its priority at the reset
+    // value. That is intended.
+    if (access == SLI_INTERRUPT_MANAGER_IRQ_ACCESS_ACCESSIBLE) {
+      set_priority(irqn, SL_INTERRUPT_MANAGER_DEFAULT_PRIORITY);
+    }
+  }
+#else
   for (IRQn_Type i = SVCall_IRQn; i < EXT_IRQ_COUNT; i++) {
     sl_interrupt_manager_set_irq_priority(i, SL_INTERRUPT_MANAGER_DEFAULT_PRIORITY);
   }
+#endif
+
+  SLI_INTERRUPT_MANAGER_LOG_INFO("Interrupt manager initialized");
 }
 
 /***************************************************************************//**
@@ -314,8 +383,11 @@ void sl_interrupt_manager_enable_interrupts(void)
  ******************************************************************************/
 void sl_interrupt_manager_disable_irq(int32_t irqn)
 {
-  EFM_ASSERT((irqn >= 0) && (irqn <= EXT_IRQ_COUNT));
-
+  SL_LOG_DEBUG_ASSERT((irqn >= 0) && (irqn < EXT_IRQ_COUNT));
+#if SLI_INTERRUPT_MANAGER_CHECK_IRQ_ACCESS == 1
+  SL_LOG_DEBUG_ASSERT(sli_interrupt_manager_get_irq_access(irqn)
+             == SLI_INTERRUPT_MANAGER_IRQ_ACCESS_ACCESSIBLE);
+#endif
   disable_interrupt(irqn);
 }
 
@@ -325,8 +397,11 @@ void sl_interrupt_manager_disable_irq(int32_t irqn)
  ******************************************************************************/
 void sl_interrupt_manager_enable_irq(int32_t irqn)
 {
-  EFM_ASSERT((irqn >= 0) && (irqn <= EXT_IRQ_COUNT));
-
+  SL_LOG_DEBUG_ASSERT((irqn >= 0) && (irqn < EXT_IRQ_COUNT));
+#if SLI_INTERRUPT_MANAGER_CHECK_IRQ_ACCESS == 1
+  SL_LOG_DEBUG_ASSERT(sli_interrupt_manager_get_irq_access(irqn)
+             == SLI_INTERRUPT_MANAGER_IRQ_ACCESS_ACCESSIBLE);
+#endif
   enable_interrupt(irqn);
 }
 
@@ -336,7 +411,7 @@ void sl_interrupt_manager_enable_irq(int32_t irqn)
  ******************************************************************************/
 bool sl_interrupt_manager_is_irq_disabled(int32_t irqn)
 {
-  EFM_ASSERT((irqn >= 0) && (irqn < EXT_IRQ_COUNT));
+  SL_LOG_DEBUG_ASSERT((irqn >= 0) && (irqn < EXT_IRQ_COUNT));
 
   return (NVIC->ISER[irqn >> 5U] & (1UL << (irqn & 0x1FUL))) == 0UL;
 }
@@ -353,10 +428,10 @@ bool sl_interrupt_manager_is_irq_blocked(int32_t irqn)
 #if (__CORTEX_M >= 3)
   uint32_t basepri;
 
-  EFM_ASSERT((irqn >= MemoryManagement_IRQn)
+  SL_LOG_DEBUG_ASSERT((irqn >= MemoryManagement_IRQn)
              && (irqn < (IRQn_Type)EXT_IRQ_COUNT));
 #else
-  EFM_ASSERT((irqn >= SVCall_IRQn) && ((IRQn_Type)irqn < EXT_IRQ_COUNT));
+  SL_LOG_DEBUG_ASSERT((irqn >= SVCall_IRQn) && ((IRQn_Type)irqn < EXT_IRQ_COUNT));
 #endif
 
   if ((__get_PRIMASK() & 1U) != 0U) {
@@ -438,10 +513,12 @@ sl_status_t sl_interrupt_manager_set_irq_handler(int32_t irqn,
   CORE_DECLARE_IRQ_STATE;
 
   if ((irqn < 0) || (irqn >= EXT_IRQ_COUNT)) {
+    SLI_INTERRUPT_MANAGER_LOG_WARN("Set IRQ handler: invalid irqn %d", (int)irqn);
     return SL_STATUS_INVALID_PARAMETER;
   }
 
   if (!is_interrupt_manager_initialized) {
+    SLI_INTERRUPT_MANAGER_LOG_WARN("Set IRQ handler: interrupt_manager is not initialized (irqn %d)", (int)irqn);
     return SL_STATUS_NOT_INITIALIZED;
   }
 
@@ -458,11 +535,15 @@ sl_status_t sl_interrupt_manager_set_irq_handler(int32_t irqn,
   // Disable irqn interrupt while updating the handler's address
   sl_interrupt_manager_disable_irq(irqn);
 
+  INTERRUPT_MANAGER_DISABLE_MPU();
+
   table[irqn + 16] = handler;
 
   // Make sure all explicit memory access are complete before proceeding.
   __DSB();
   __ISB();
+
+  INTERRUPT_MANAGER_ENABLE_MPU();
 
   CORE_EXIT_CRITICAL();
 
@@ -472,8 +553,9 @@ sl_status_t sl_interrupt_manager_set_irq_handler(int32_t irqn,
 
   return SL_STATUS_OK;
 #else
-  (void) irqn;
-  (void) handler;
+  SLI_INTERRUPT_MANAGER_LOG_WARN("Set IRQ handler: vector table not in RAM (irqn %d)", (int)irqn);
+  (void)irqn;
+  (void)handler;
   return SL_STATUS_INVALID_CONFIGURATION;
 #endif /* VECTOR_TABLE_IN_RAM */
 }
@@ -490,10 +572,12 @@ sl_status_t sli_interrupt_manager_set_core_exception_handler(int32_t irqn,
   CORE_DECLARE_IRQ_STATE;
 
   if ((irqn >= 0) || (irqn < -CORTEX_INTERRUPTS)) {
+    SLI_INTERRUPT_MANAGER_LOG_WARN("Set core exception handler: invalid irqn %d", (int)irqn);
     return SL_STATUS_INVALID_PARAMETER;
   }
 
   if (!is_interrupt_manager_initialized) {
+    SLI_INTERRUPT_MANAGER_LOG_WARN("Set core exception handler: interrupt_manager is not initialized (irqn %d)", (int)irqn);
     return SL_STATUS_NOT_INITIALIZED;
   }
 
@@ -505,14 +589,19 @@ sl_status_t sli_interrupt_manager_set_core_exception_handler(int32_t irqn,
   table = (sl_interrupt_manager_irq_handler_t*)SCB->VTOR;
 #endif
 
+  INTERRUPT_MANAGER_DISABLE_MPU();
+
   table[irqn + CORTEX_INTERRUPTS] = handler;
 
   __DSB();
   __ISB();
 
+  INTERRUPT_MANAGER_ENABLE_MPU();
+
   CORE_EXIT_CRITICAL();
   return SL_STATUS_OK;
 #else
+  SLI_INTERRUPT_MANAGER_LOG_WARN("Set core exception handler: vector table not in RAM (irqn %d)", (int)irqn);
   (void)irqn;
   (void)handler;
   return SL_STATUS_INVALID_CONFIGURATION;
@@ -527,7 +616,11 @@ uint32_t sl_interrupt_manager_get_irq_priority(int32_t irqn)
 {
   uint32_t irq_priority = 0;
 
-  EFM_ASSERT((irqn >= -CORTEX_INTERRUPTS) && (irqn <= EXT_IRQ_COUNT));
+  SL_LOG_DEBUG_ASSERT((irqn >= -CORTEX_INTERRUPTS) && (irqn < EXT_IRQ_COUNT));
+#if SLI_INTERRUPT_MANAGER_CHECK_IRQ_ACCESS == 1
+  SL_LOG_DEBUG_ASSERT(sli_interrupt_manager_get_irq_access(irqn)
+             == SLI_INTERRUPT_MANAGER_IRQ_ACCESS_ACCESSIBLE);
+#endif
 
   irq_priority = get_priority(irqn);
 
@@ -540,8 +633,12 @@ uint32_t sl_interrupt_manager_get_irq_priority(int32_t irqn)
  ******************************************************************************/
 void sl_interrupt_manager_set_irq_priority(int32_t irqn, uint32_t priority)
 {
-  EFM_ASSERT((irqn >= -CORTEX_INTERRUPTS) && (irqn <= EXT_IRQ_COUNT));
-  EFM_ASSERT(priority <= LOWEST_NVIC_PRIORITY);
+  SL_LOG_DEBUG_ASSERT((irqn >= -CORTEX_INTERRUPTS) && (irqn < EXT_IRQ_COUNT));
+  SL_LOG_DEBUG_ASSERT(priority <= LOWEST_NVIC_PRIORITY);
+#if SLI_INTERRUPT_MANAGER_CHECK_IRQ_ACCESS == 1
+  SL_LOG_DEBUG_ASSERT(sli_interrupt_manager_get_irq_access(irqn)
+             == SLI_INTERRUPT_MANAGER_IRQ_ACCESS_ACCESSIBLE);
+#endif
 
   set_priority(irqn, priority);
 }
@@ -651,6 +748,32 @@ static uint32_t get_priority(int32_t irqn)
 {
   return __NVIC_GetPriority((IRQn_Type)irqn);
 }
+
+#if defined(SL_INTERRUPT_MANAGER_DISABLE_MPU)
+/**************************************************************************//**
+ * @brief
+ *   Disable the MPU to allow writes to the RAM vector table region.
+ * @return The MPU control register value before the MPU was disabled.
+ *****************************************************************************/
+static uint32_t disable_mpu(void)
+{
+  uint32_t mpu_ctrl = MPU->CTRL;
+  ARM_MPU_Disable();
+  return mpu_ctrl;
+}
+
+/**************************************************************************//**
+ * @brief
+ *   Enable the MPU to restore RAM vector table read-only protection.
+ * @param mpu_ctrl The MPU control register value to restore.
+ *****************************************************************************/
+static void enable_mpu(uint32_t mpu_ctrl)
+{
+  if (mpu_ctrl & MPU_CTRL_ENABLE_Msk) {
+    ARM_MPU_Enable(mpu_ctrl);
+  }
+}
+#endif /* DISABLE_MPU_VECTOR_TABLE_IN_RAM */
 
 /***************************************************************************//**
  * @brief

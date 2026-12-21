@@ -275,6 +275,44 @@ library:
   - zigbee_multi_network
   - zigbee_phy_2_4_subghz_selection_end_device
   - zigbee_phy_2_4_subghz_switch_coordinator
+- path: libs/build/gcc/cortex-m55/ncp-mfglib-library/release/libncp-mfglib-library.a
+  condition:
+  - toolchain_gcc
+  - cortexm55
+  - zigbee_ncp
+  - zigbee_phy_2_4
+  - zigbee_multi_network
+  unless:
+  - zigbee_phy_2_4_subghz_selection_end_device
+  - zigbee_phy_2_4_subghz_switch_coordinator
+- path: libs/build/gcc/cortex-m55/ncp-mfglib-library/release_singlenetwork/libncp-mfglib-library.a
+  condition:
+  - toolchain_gcc
+  - cortexm55
+  - zigbee_ncp
+  - zigbee_phy_2_4
+  unless:
+  - zigbee_multi_network
+  - zigbee_phy_2_4_subghz_selection_end_device
+  - zigbee_phy_2_4_subghz_switch_coordinator
+- path: libs/build/gcc/cortex-m55/zigbee-mfglib/release/libzigbee-mfglib.a
+  condition:
+  - toolchain_gcc
+  - cortexm55
+  - zigbee_phy_2_4
+  - zigbee_multi_network
+  unless:
+  - zigbee_phy_2_4_subghz_selection_end_device
+  - zigbee_phy_2_4_subghz_switch_coordinator
+- path: libs/build/gcc/cortex-m55/zigbee-mfglib/release_singlenetwork/libzigbee-mfglib.a
+  condition:
+  - toolchain_gcc
+  - cortexm55
+  - zigbee_phy_2_4
+  unless:
+  - zigbee_multi_network
+  - zigbee_phy_2_4_subghz_selection_end_device
+  - zigbee_phy_2_4_subghz_switch_coordinator
 - path: libs/build/gcc/i386/ncp-mfglib-library/release/libncp-mfglib-library.a
   condition:
   - toolchain_gcc
@@ -503,6 +541,90 @@ library:
   - zigbee_multi_network
   - zigbee_phy_2_4_subghz_selection_end_device
   - zigbee_phy_2_4_subghz_switch_coordinator
+- path: libs/build/iar/cortex-m55/ncp-mfglib-library/release/libncp-mfglib-library.a
+  condition:
+  - toolchain_iar
+  - cortexm55
+  - zigbee_ncp
+  - zigbee_phy_2_4
+  - zigbee_multi_network
+  unless:
+  - zigbee_phy_2_4_subghz_selection_end_device
+  - zigbee_phy_2_4_subghz_switch_coordinator
+  - stack_protection_iar
+- path: libs/build/iar/cortex-m55/ncp-mfglib-library/release_singlenetwork/libncp-mfglib-library.a
+  condition:
+  - toolchain_iar
+  - cortexm55
+  - zigbee_ncp
+  - zigbee_phy_2_4
+  unless:
+  - zigbee_multi_network
+  - zigbee_phy_2_4_subghz_selection_end_device
+  - zigbee_phy_2_4_subghz_switch_coordinator
+  - stack_protection_iar
+- path: libs/build/iar/cortex-m55/ncp-mfglib-library/release_stackprotection/libncp-mfglib-library.a
+  condition:
+  - toolchain_iar
+  - cortexm55
+  - zigbee_ncp
+  - zigbee_phy_2_4
+  - zigbee_multi_network
+  - stack_protection_iar
+  unless:
+  - zigbee_phy_2_4_subghz_selection_end_device
+  - zigbee_phy_2_4_subghz_switch_coordinator
+- path: libs/build/iar/cortex-m55/ncp-mfglib-library/release_stackprotection_singlenetwork/libncp-mfglib-library.a
+  condition:
+  - toolchain_iar
+  - cortexm55
+  - zigbee_ncp
+  - zigbee_phy_2_4
+  - stack_protection_iar
+  unless:
+  - zigbee_multi_network
+  - zigbee_phy_2_4_subghz_selection_end_device
+  - zigbee_phy_2_4_subghz_switch_coordinator
+- path: libs/build/iar/cortex-m55/zigbee-mfglib/release/libzigbee-mfglib.a
+  condition:
+  - toolchain_iar
+  - cortexm55
+  - zigbee_phy_2_4
+  - zigbee_multi_network
+  unless:
+  - zigbee_phy_2_4_subghz_selection_end_device
+  - zigbee_phy_2_4_subghz_switch_coordinator
+  - stack_protection_iar
+- path: libs/build/iar/cortex-m55/zigbee-mfglib/release_singlenetwork/libzigbee-mfglib.a
+  condition:
+  - toolchain_iar
+  - cortexm55
+  - zigbee_phy_2_4
+  unless:
+  - zigbee_multi_network
+  - zigbee_phy_2_4_subghz_selection_end_device
+  - zigbee_phy_2_4_subghz_switch_coordinator
+  - stack_protection_iar
+- path: libs/build/iar/cortex-m55/zigbee-mfglib/release_stackprotection/libzigbee-mfglib.a
+  condition:
+  - toolchain_iar
+  - cortexm55
+  - zigbee_phy_2_4
+  - zigbee_multi_network
+  - stack_protection_iar
+  unless:
+  - zigbee_phy_2_4_subghz_selection_end_device
+  - zigbee_phy_2_4_subghz_switch_coordinator
+- path: libs/build/iar/cortex-m55/zigbee-mfglib/release_stackprotection_singlenetwork/libzigbee-mfglib.a
+  condition:
+  - toolchain_iar
+  - cortexm55
+  - zigbee_phy_2_4
+  - stack_protection_iar
+  unless:
+  - zigbee_multi_network
+  - zigbee_phy_2_4_subghz_selection_end_device
+  - zigbee_phy_2_4_subghz_switch_coordinator
 - path: libs/build/llvm/aarch64-android-ndk-r25c/ncp-mfglib-library/release/libncp-mfglib-library.a
   condition:
   - toolchain_gcc
@@ -630,6 +752,44 @@ library:
   condition:
   - toolchain_llvm
   - cortexm33
+  - zigbee_phy_2_4
+  unless:
+  - zigbee_multi_network
+  - zigbee_phy_2_4_subghz_selection_end_device
+  - zigbee_phy_2_4_subghz_switch_coordinator
+- path: libs/build/llvm/cortex-m55/ncp-mfglib-library/release/libncp-mfglib-library.a
+  condition:
+  - toolchain_llvm
+  - cortexm55
+  - zigbee_ncp
+  - zigbee_phy_2_4
+  - zigbee_multi_network
+  unless:
+  - zigbee_phy_2_4_subghz_selection_end_device
+  - zigbee_phy_2_4_subghz_switch_coordinator
+- path: libs/build/llvm/cortex-m55/ncp-mfglib-library/release_singlenetwork/libncp-mfglib-library.a
+  condition:
+  - toolchain_llvm
+  - cortexm55
+  - zigbee_ncp
+  - zigbee_phy_2_4
+  unless:
+  - zigbee_multi_network
+  - zigbee_phy_2_4_subghz_selection_end_device
+  - zigbee_phy_2_4_subghz_switch_coordinator
+- path: libs/build/llvm/cortex-m55/zigbee-mfglib/release/libzigbee-mfglib.a
+  condition:
+  - toolchain_llvm
+  - cortexm55
+  - zigbee_phy_2_4
+  - zigbee_multi_network
+  unless:
+  - zigbee_phy_2_4_subghz_selection_end_device
+  - zigbee_phy_2_4_subghz_switch_coordinator
+- path: libs/build/llvm/cortex-m55/zigbee-mfglib/release_singlenetwork/libzigbee-mfglib.a
+  condition:
+  - toolchain_llvm
+  - cortexm55
   - zigbee_phy_2_4
   unless:
   - zigbee_multi_network

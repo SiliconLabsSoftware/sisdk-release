@@ -16,7 +16,8 @@ template_contribution:
   value: "MBEDTLS_PSA_BUILTIN_ALG_OFB 1"
   condition: [mbedtls_cipher_ofb]
 documentation:
-  url: https://armmbed.github.io/mbed-crypto/html/api/ops/ciphers.html#c.PSA_ALG_OFB
+  # PSA_WANT_ALG_OFB
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.PSA_WANT_ALG_OFB
 metadata:
   sbom:
     reference: mbedtls_sbom

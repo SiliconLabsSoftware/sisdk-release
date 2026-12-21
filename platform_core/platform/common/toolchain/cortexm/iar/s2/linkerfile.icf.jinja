@@ -129,9 +129,16 @@ define block HEAP with expanding size, alignment = 8
 {%- endif %}
 
 {#-
-  Exclude the NVM3 region for the TZ secure applications
+  Exclude the NVM3 and upgradable token regions for the TZ secure applications
 #}
 {% if trustzone_secure is not defined %}
+{#- Required for upgradable token storage. #}
+define block uts with alignment = {{ flash_page_size }}
+{
+  section UPGRADABLE_TOKENS,
+};
+keep { block uts };
+
 {%- if linker_zwave_nvm is defined %}
 define block zwavenvm with alignment = {{ flash_page_size }}
 {
@@ -146,15 +153,6 @@ define block nvm with alignment = {{ flash_page_size }}
 };
 keep { block nvm };
 
-{%- if log_section_enable %}
-{%- if log_compact_output_enable %}
-define block logger with alignment = 4
-{
-  section log_fmt,
-};
-keep { block logger };
-{%- endif %}
-{%- endif %}
 {%- endif %} {#- trustzone_secure #}
 {%- if trustzone_secure %}
 define block Veneer$$CMSE with alignment = {{ 32 }}
@@ -177,11 +175,6 @@ define block application with fixed order
 {
   readonly section .intvec,
   readonly
-{%- if log_section_enable %}
-{%- if not log_compact_output_enable %}
-  , readonly section log_fmt
-{%- endif %}
-{%- endif %}
 };
 
 define block text_application_ram with alignment = {{ram_code_alignment}}
@@ -248,8 +241,8 @@ do not initialize
   section .reset_reason,
 {%- endif %}
  section .noinit,
-{%- if crash_manager_enable and crash_manager_backend_ram %}
- section .ram_crash_data.noinit,
+{%- if sl_diag_enable %}
+ section .sl_diag_retained.noinit,
 {%- endif %}
  section .stack,
 {%- if trustzone_secure %}
@@ -260,16 +253,12 @@ do not initialize
 {%- else %}
   section .heap
 {%- endif %}
-{%- if trustzone_secure is not defined %}
-{%- if log_section_enable %}
-{%- if log_compact_output_enable %}
-  , section log_fmt
-{%- endif %}
-{%- endif %}
-{%- endif %}
 };
 
 keep { section .intvec };
+{%- if sl_diag_enable %}
+keep { section .sl_diag_retained.noinit };
+{%- endif %}
 
 {%- if bootloader_enable %}
 place in ROM_region   { block ROM_CONTENT };
@@ -286,20 +275,33 @@ place at start of ROM_region
 place at end of MAIN_FLASH_region {
   block storage,
 {%- if trustzone_secure is not defined %}
+  block uts,
   {%- if linker_zwave_nvm is defined %}
   block zwavenvm,
   {%- endif %}
   block nvm,
-{%- if log_section_enable %}
-{%- if log_compact_output_enable %}
-  block logger,
-{%- endif %}
-{%- endif %}
 {%- endif %} {#- trustzone_secure #}
 {%- if trustzone_secure %}
   block Veneer$$CMSE
 {%- endif %}
 };
+
+{%- if log_section_enable %}
+{%- if log_compact_output_enable %}
+/* Keep compact format strings in the ELF for host decode, but do not load
+ * them into flash (noload at 0xF0000000; same fixed window as GCC INFO). */
+/* Noload ELF window only (not device memory). Keep large like GCC INFO. */
+define symbol LOG_FMT_NOLOAD_SIZE = 1M;
+define exported symbol __start_log_fmt = 0xF0000000;
+keep { readonly section log_fmt };
+define region LOG_FMT_NOLOAD_REGION = mem:[from 0xF0000000 size LOG_FMT_NOLOAD_SIZE];
+"log_fmt":
+place noload at start of LOG_FMT_NOLOAD_REGION
+{
+  readonly section log_fmt
+};
+{%- endif %}
+{%- endif %}
 
 "application_ram":
 place at start of RAM_region {

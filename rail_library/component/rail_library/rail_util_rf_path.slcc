@@ -9,6 +9,9 @@ metadata:
     id: rail_util_rf_path
     name: RAIL Utility, RF Path (RAIL 2.x)
     license: Zlib
+documentation:
+  docset: rail
+  document: rail-api/rail-util-rf-path
 provides:
 - name: rail2_util_rf_path
 requires:

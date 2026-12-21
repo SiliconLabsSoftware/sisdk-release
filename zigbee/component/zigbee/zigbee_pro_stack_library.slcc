@@ -167,6 +167,28 @@ library:
   - zigbee_phy_2_4_subghz_switch_coordinator
   - zigbee_high_datarate_phy
   - rail_mux
+- path: libs/build/gcc/cortex-m55/zigbee-pro-stack/release/libzigbee-pro-stack.a
+  condition:
+  - toolchain_gcc
+  - cortexm55
+  - zigbee_phy_2_4
+  - zigbee_multi_network
+  unless:
+  - zigbee_phy_2_4_subghz_selection_end_device
+  - zigbee_phy_2_4_subghz_switch_coordinator
+  - zigbee_high_datarate_phy
+  - rail_mux
+- path: libs/build/gcc/cortex-m55/zigbee-pro-stack/release_singlenetwork/libzigbee-pro-stack.a
+  condition:
+  - toolchain_gcc
+  - cortexm55
+  - zigbee_phy_2_4
+  unless:
+  - zigbee_multi_network
+  - zigbee_phy_2_4_subghz_selection_end_device
+  - zigbee_phy_2_4_subghz_switch_coordinator
+  - zigbee_high_datarate_phy
+  - rail_mux
 - path: libs/build/gcc/i386/zigbee-pro-stack/release/libzigbee-pro-stack.a
   condition:
   - toolchain_gcc
@@ -299,6 +321,54 @@ library:
   - zigbee_phy_2_4_subghz_switch_coordinator
   - zigbee_high_datarate_phy
   - rail_mux
+- path: libs/build/iar/cortex-m55/zigbee-pro-stack/release/libzigbee-pro-stack.a
+  condition:
+  - toolchain_iar
+  - cortexm55
+  - zigbee_phy_2_4
+  - zigbee_multi_network
+  unless:
+  - zigbee_phy_2_4_subghz_selection_end_device
+  - zigbee_phy_2_4_subghz_switch_coordinator
+  - zigbee_high_datarate_phy
+  - rail_mux
+  - stack_protection_iar
+- path: libs/build/iar/cortex-m55/zigbee-pro-stack/release_singlenetwork/libzigbee-pro-stack.a
+  condition:
+  - toolchain_iar
+  - cortexm55
+  - zigbee_phy_2_4
+  unless:
+  - zigbee_multi_network
+  - zigbee_phy_2_4_subghz_selection_end_device
+  - zigbee_phy_2_4_subghz_switch_coordinator
+  - zigbee_high_datarate_phy
+  - rail_mux
+  - stack_protection_iar
+- path: libs/build/iar/cortex-m55/zigbee-pro-stack/release_stackprotection/libzigbee-pro-stack.a
+  condition:
+  - toolchain_iar
+  - cortexm55
+  - zigbee_phy_2_4
+  - zigbee_multi_network
+  - stack_protection_iar
+  unless:
+  - zigbee_phy_2_4_subghz_selection_end_device
+  - zigbee_phy_2_4_subghz_switch_coordinator
+  - zigbee_high_datarate_phy
+  - rail_mux
+- path: libs/build/iar/cortex-m55/zigbee-pro-stack/release_stackprotection_singlenetwork/libzigbee-pro-stack.a
+  condition:
+  - toolchain_iar
+  - cortexm55
+  - zigbee_phy_2_4
+  - stack_protection_iar
+  unless:
+  - zigbee_multi_network
+  - zigbee_phy_2_4_subghz_selection_end_device
+  - zigbee_phy_2_4_subghz_switch_coordinator
+  - zigbee_high_datarate_phy
+  - rail_mux
 - path: libs/build/llvm/aarch64-android-ndk-r25c/zigbee-pro-stack/release/libzigbee-pro-stack.a
   condition:
   - toolchain_gcc
@@ -370,6 +440,28 @@ library:
   condition:
   - toolchain_llvm
   - cortexm33
+  - zigbee_phy_2_4
+  unless:
+  - zigbee_multi_network
+  - zigbee_phy_2_4_subghz_selection_end_device
+  - zigbee_phy_2_4_subghz_switch_coordinator
+  - zigbee_high_datarate_phy
+  - rail_mux
+- path: libs/build/llvm/cortex-m55/zigbee-pro-stack/release/libzigbee-pro-stack.a
+  condition:
+  - toolchain_llvm
+  - cortexm55
+  - zigbee_phy_2_4
+  - zigbee_multi_network
+  unless:
+  - zigbee_phy_2_4_subghz_selection_end_device
+  - zigbee_phy_2_4_subghz_switch_coordinator
+  - zigbee_high_datarate_phy
+  - rail_mux
+- path: libs/build/llvm/cortex-m55/zigbee-pro-stack/release_singlenetwork/libzigbee-pro-stack.a
+  condition:
+  - toolchain_llvm
+  - cortexm55
   - zigbee_phy_2_4
   unless:
   - zigbee_multi_network

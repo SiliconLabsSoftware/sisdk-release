@@ -5,17 +5,21 @@ description: >-
   This component provides support for the AES block cipher using Mbed TLS.
 category: Platform|Security|Mbed TLS|Encryption
 quality: production
+ui_hints:
+  visibility: never
 provides:
 - name: mbedtls_aes
 - name: mbedtls_block_cipher
   allow_multiple: true
 requires:
-- name: mbedtls_core
 - name: psa_crypto_aes
   condition: [psa_crypto]
 template_contribution:
-- name: mbedtls_config
+- name: psa_crypto_builtin_config
   value: MBEDTLS_AES_C
+documentation:
+  # Builtin primitive (mbedtls/private/aes.h)
+  url: https://github.com/Mbed-TLS/TF-PSA-Crypto/blob/v1.1.1/drivers/builtin/include/mbedtls/private/aes.h
 metadata:
   sbom:
     reference: mbedtls_sbom

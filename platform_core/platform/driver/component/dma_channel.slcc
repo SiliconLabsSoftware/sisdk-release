@@ -20,13 +20,13 @@ include:
 source:
 - path: src/sl_dma_channel.c
 requires:
+- name: log_none
 - name: hal_ldma
 - name: device_dma
 - name: device_peripheral
 - name: status
 - name: component_catalog
 - name: dma_manager
-- name: clock_manager_runtime
 - name: memory_manager
 - name: dma_descriptor_allocator
 - name: sl_assert
@@ -39,3 +39,6 @@ define:
 template_contribution:
 - name: code_classification_components
   value: dma_channel
+documentation:
+  docset: gecko-platform
+  document: platform-driver/dmadrv

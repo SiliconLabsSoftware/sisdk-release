@@ -6,7 +6,7 @@ description: >-
   This component is DEPRECATED and will be removed in a future version of this product.
   This component will be replaced by the new component called mbedtls_ssl_server.
 category: Platform|Security|Mbed TLS|Upper Layer
-quality: production
+quality: deprecated
 provides:
 - name: mbedtls_tls_server
 requires:
@@ -14,6 +14,9 @@ requires:
 template_contribution:
 - name: mbedtls_config
   value: MBEDTLS_SSL_SRV_C
+documentation:
+  # MBEDTLS_SSL_SRV_C
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/mbedtls__config_8h/#c.MBEDTLS_SSL_SRV_C
 metadata:
   sbom:
     reference: mbedtls_sbom

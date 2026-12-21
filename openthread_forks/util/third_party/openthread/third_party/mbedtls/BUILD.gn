@@ -1,0 +1,179 @@
+#  Copyright (c) 2020, The OpenThread Authors.
+#  All rights reserved.
+#
+#  Redistribution and use in source and binary forms, with or without
+#  modification, are permitted provided that the following conditions are met:
+#  1. Redistributions of source code must retain the above copyright
+#     notice, this list of conditions and the following disclaimer.
+#  2. Redistributions in binary form must reproduce the above copyright
+#     notice, this list of conditions and the following disclaimer in the
+#     documentation and/or other materials provided with the distribution.
+#  3. Neither the name of the copyright holder nor the
+#     names of its contributors may be used to endorse or promote products
+#     derived from this software without specific prior written permission.
+#
+#  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+#  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+#  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+#  ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+#  LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+#  CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+#  SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+#  INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+#  CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+#  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+#  POSSIBILITY OF SUCH DAMAGE.
+#
+
+declare_args() {
+  # Configuration file for MbedTLS (TLS/X.509).
+  mbedtls_config_file = "mbedtls-config.h"
+
+  # Configuration file for TF-PSA-Crypto.
+  tf_psa_crypto_config_file = "psa-crypto-config.h"
+
+  # Extra dependencies for MbedTLS
+  mbedtls_deps = [ "../../src/core:libopenthread_core_config" ]
+}
+
+config("mbedtls_config") {
+  include_dirs = [
+    ".",
+    "repo/include",
+    "repo/library",
+    "repo/tf-psa-crypto/include",
+    "repo/tf-psa-crypto/drivers/builtin/include",
+    "repo/tf-psa-crypto/core",
+    "repo/tf-psa-crypto/drivers/builtin/src",
+  ]
+
+  defines = [
+    "MBEDTLS_CONFIG_FILE=\"${mbedtls_config_file}\"",
+    "TF_PSA_CRYPTO_CONFIG_FILE=\"${tf_psa_crypto_config_file}\"",
+  ]
+}
+
+config("warnings_fix_config") {
+  cflags = [
+    "-Wno-conversion",
+    "-Wno-undef",
+  ]
+}
+
+group("warnings_fix") {
+  public_configs = [
+    ":warnings_fix_config",
+  ]
+}
+
+static_library("tfpsacrypto") {
+  sources = [
+    "repo/tf-psa-crypto/core/psa_crypto.c",
+    "repo/tf-psa-crypto/core/psa_crypto_client.c",
+    "repo/tf-psa-crypto/core/psa_crypto_driver_wrappers_no_static.c",
+    "repo/tf-psa-crypto/core/psa_crypto_random.c",
+    "repo/tf-psa-crypto/core/psa_crypto_slot_management.c",
+    "repo/tf-psa-crypto/core/psa_crypto_storage.c",
+    "repo/tf-psa-crypto/core/psa_its_file.c",
+    "repo/tf-psa-crypto/core/psa_util.c",
+    "repo/tf-psa-crypto/core/tf_psa_crypto_config.c",
+    "repo/tf-psa-crypto/core/tf_psa_crypto_version.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/aes.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/aesce.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/aesni.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/aria.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/bignum.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/bignum_core.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/bignum_mod.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/bignum_mod_raw.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/block_cipher.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/camellia.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/ccm.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/chacha20.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/chacha20_neon.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/chachapoly.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/cipher.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/cipher_wrap.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/cmac.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/ctr_drbg.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/ecdsa.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/ecjpake.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/ecp.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/ecp_curves.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/ecp_curves_new.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/entropy.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/entropy_poll.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/gcm.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/hmac_drbg.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/md5.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/poly1305.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/psa_crypto_aead.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/psa_crypto_cipher.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/psa_crypto_ecp.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/psa_crypto_ffdh.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/psa_crypto_hash.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/psa_crypto_mac.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/psa_crypto_pake.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/psa_crypto_rsa.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/psa_crypto_xof.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/psa_util_internal.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/ripemd160.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/rsa.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/rsa_alt_helpers.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/sha1.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/sha256.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/sha3.c",
+    "repo/tf-psa-crypto/drivers/builtin/src/sha512.c",
+  ]
+
+  public_deps = mbedtls_deps
+  public_deps += [ ":warnings_fix" ]
+
+  public_configs = [ ":mbedtls_config" ]
+}
+
+static_library("mbedtls") {
+  sources = [
+    "repo/library/debug.c",
+    "repo/library/error.c",
+    "repo/library/mbedtls_config.c",
+    "repo/library/mps_reader.c",
+    "repo/library/mps_trace.c",
+    "repo/library/net_sockets.c",
+    "repo/library/pkcs7.c",
+    "repo/library/ssl_cache.c",
+    "repo/library/ssl_ciphersuites.c",
+    "repo/library/ssl_client.c",
+    "repo/library/ssl_cookie.c",
+    "repo/library/ssl_debug_helpers_generated.c",
+    "repo/library/ssl_msg.c",
+    "repo/library/ssl_ticket.c",
+    "repo/library/ssl_tls.c",
+    "repo/library/ssl_tls12_client.c",
+    "repo/library/ssl_tls12_server.c",
+    "repo/library/ssl_tls13_client.c",
+    "repo/library/ssl_tls13_generic.c",
+    "repo/library/ssl_tls13_keys.c",
+    "repo/library/ssl_tls13_server.c",
+    "repo/library/timing.c",
+    "repo/library/version.c",
+    "repo/library/version_features.c",
+    "repo/library/x509.c",
+    "repo/library/x509_create.c",
+    "repo/library/x509_crl.c",
+    "repo/library/x509_crt.c",
+    "repo/library/x509_csr.c",
+    "repo/library/x509_oid.c",
+    "repo/library/x509write.c",
+    "repo/library/x509write_crt.c",
+    "repo/library/x509write_csr.c",
+  ]
+
+  public_deps = mbedtls_deps
+  public_deps += [
+    ":warnings_fix",
+    ":tfpsacrypto",
+  ]
+
+  public_configs = [ ":mbedtls_config" ]
+}

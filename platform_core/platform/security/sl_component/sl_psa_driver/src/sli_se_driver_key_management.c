@@ -272,11 +272,11 @@ static psa_status_t set_key_buffer_length(
       }
       *key_buffer_length =  data_size;
       break;
-    #if defined(_SILICON_LABS_32B_SERIES_3)
+    #if defined(SLI_PSA_DRIVER_FEATURE_KSU)
     case SL_PSA_KEY_LOCATION_KSU_0:
       *key_buffer_length = sizeof(uint8_t);
       break;
-    #endif // _SILICON_LABS_32B_SERIES_3
+    #endif // SLI_PSA_DRIVER_FEATURE_KSU
       #if defined(SLI_PSA_DRIVER_FEATURE_WRAPPED_KEYS)
     case PSA_KEY_LOCATION_SLI_SE_OPAQUE:
       #if defined(SLI_SE_KEY_PADDING_REQUIRED)
@@ -390,7 +390,7 @@ static psa_status_t sli_se_driver_validate_ecc_key(
         }
 
         // Create ephemeral SE command context.
-        sl_se_command_context_t cmd_ctx = SL_SE_COMMAND_CONTEXT_INIT;
+        sl_se_command_context_t cmd_ctx;
         sl_status_t sl_status = sl_se_init_command_context(&cmd_ctx);
         if (sl_status != SL_STATUS_OK) {
           return PSA_ERROR_HARDWARE_FAILURE;
@@ -491,7 +491,7 @@ static psa_status_t sli_se_driver_validate_ecc_key(
             break;
             #endif // SLI_PSA_DRIVER_FEATURE_P256R1
 
-            #if defined(SLI_MBEDTLS_DEVICE_HSE_VAULT_HIGH) && !defined(_SILICON_LABS_32B_SERIES_3)
+            #if defined(SLI_SE_SUPPORTS_LARGER_THAN_256_BIT_KEYS)
 
             #if defined(SLI_PSA_DRIVER_FEATURE_P384R1)
           case 384:
@@ -510,14 +510,14 @@ static psa_status_t sli_se_driver_validate_ecc_key(
             break;
             #endif // SLI_PSA_DRIVER_FEATURE_P521R1
 
-            #else // SLI_MBEDTLS_DEVICE_HSE_VAULT_HIGH && !defined(_SILICON_LABS_32B_SERIES_3)
+            #else // SLI_SE_SUPPORTS_LARGER_THAN_256_BIT_KEYS
 
           case 384:     // fall through
           case 528:
             return PSA_ERROR_NOT_SUPPORTED;
             break;
 
-            #endif // SLI_MBEDTLS_DEVICE_HSE_VAULT_HIGH && !defined(_SILICON_LABS_32B_SERIES_3)
+            #endif // SLI_SE_SUPPORTS_LARGER_THAN_256_BIT_KEYS
 
           default:
             return PSA_ERROR_INVALID_ARGUMENT;
@@ -1011,6 +1011,11 @@ psa_status_t sli_se_key_desc_from_input(const psa_key_attributes_t* attributes,
             builtin_key_desc = (sl_se_key_descriptor_t) SL_SE_SYSTEM_ATTESTATION_KEY;
             break;
             #endif // SLI_PSA_DRIVER_FEATURE_ATTESTATION
+            #if defined(SLI_PSA_DRIVER_FEATURE_TLS_IDENTITY)
+          case SL_SE_KEY_SLOT_TLS_IDENTITY:
+            builtin_key_desc = (sl_se_key_descriptor_t) SL_SE_TLS_IDENTITY_KEY;
+            break;
+            #endif // SLI_PSA_DRIVER_FEATURE_TLS_IDENTITY
           default:
             return PSA_ERROR_DOES_NOT_EXIST;
         }
@@ -1209,7 +1214,8 @@ psa_status_t sli_se_set_key_desc_output(const psa_key_attributes_t* attributes,
   && defined(MBEDTLS_PSA_CRYPTO_C)                           \
   && SL_SE_SUPPORT_FW_PRIOR_TO_1_2_2
 
-#include "mbedtls/ecp.h"
+#include "mbedtls/private/ecp.h"
+#include "psa_util_internal.h"
 #include "psa_crypto_core.h"
 #include "mbedtls/psa_util.h"
 
@@ -1685,7 +1691,7 @@ psa_status_t sli_se_driver_generate_key(const psa_key_attributes_t *attributes,
   }
 
   // Generate the key using SE manager
-  sl_se_command_context_t cmd_ctx = { 0 };
+  sl_se_command_context_t cmd_ctx;
   sl_status_t sl_status = sl_se_init_command_context(&cmd_ctx);
   if (sl_status != SL_STATUS_OK) {
     return PSA_ERROR_HARDWARE_FAILURE;
@@ -1837,7 +1843,7 @@ psa_status_t sli_se_driver_export_public_key(
     return PSA_ERROR_BUFFER_TOO_SMALL;
   }
 
-  sl_se_command_context_t cmd_ctx = { 0 };
+  sl_se_command_context_t cmd_ctx;
   sl_status = sl_se_init_command_context(&cmd_ctx);
   if (sl_status != SL_STATUS_OK) {
     return PSA_ERROR_HARDWARE_FAILURE;
@@ -2099,7 +2105,7 @@ psa_status_t sli_se_opaque_import_key(const psa_key_attributes_t *attributes,
   sli_se_key_descriptor_set_plaintext(&plaintext_key_desc, data, data_length);
   #endif // SLI_SE_KEY_PADDING_REQUIRED
 
-  sl_se_command_context_t cmd_ctx = SL_SE_COMMAND_CONTEXT_INIT;
+  sl_se_command_context_t cmd_ctx;
   sl_status_t sl_status = SL_STATUS_OK;
   // Set location specific properties for the output key buffer
   psa_status = sli_se_set_key_desc_output(attributes,
@@ -2241,7 +2247,7 @@ psa_status_t sli_se_opaque_export_key(const psa_key_attributes_t *attributes,
   }
 
   // Export key
-  sl_se_command_context_t cmd_ctx = { 0 };
+  sl_se_command_context_t cmd_ctx;
   sl_status = sl_se_init_command_context(&cmd_ctx);
   if (sl_status != SL_STATUS_OK) {
     return PSA_ERROR_HARDWARE_FAILURE;
@@ -2329,7 +2335,7 @@ psa_status_t sli_se_ksu_destroy_key(const psa_key_attributes_t *attributes)
         psa_status = PSA_ERROR_DOES_NOT_EXIST;
         break;
       case SL_STATUS_PERMISSION:
-        psa_status = PSA_ERROR_NOT_PERMITTED ;
+        psa_status = PSA_ERROR_NOT_PERMITTED;
         break;
       default:
         psa_status = PSA_ERROR_HARDWARE_FAILURE;
@@ -2476,6 +2482,20 @@ psa_status_t sli_se_transparent_export_public_key(
     return PSA_ERROR_NOT_SUPPORTED;
   }
 
+  // Preserve software fallback when SE RSA is unavailable.
+  if (PSA_KEY_TYPE_IS_RSA(psa_get_key_type(attributes))) {
+  #if defined(SLI_PSA_DRIVER_FEATURE_RSA_SIGN) && defined(SLI_SE_SUPPORTS_RSA)
+    return sli_se_driver_export_rsa_public_key(attributes,
+                                               key_buffer,
+                                               key_buffer_size,
+                                               data,
+                                               data_size,
+                                               data_length);
+  #else
+    return PSA_ERROR_NOT_SUPPORTED;
+  #endif
+  }
+
   return sli_se_driver_export_public_key(attributes,
                                          key_buffer,
                                          key_buffer_size,
@@ -2493,8 +2513,7 @@ psa_status_t sli_se_transparent_import_key(const psa_key_attributes_t *attribute
                                            size_t *bits)
 {
   #if defined(SLI_PSA_DRIVER_FEATURE_ECC)
-
-  // Our driver only handles ECC keys (since they are better done accelerated).
+  // Validate and store ECC keys in their PSA export format.
   if (PSA_KEY_TYPE_IS_ECC(psa_get_key_type(attributes))) {
     psa_status_t status = sli_se_driver_validate_ecc_key(attributes,
                                                          data,
@@ -2514,9 +2533,32 @@ psa_status_t sli_se_transparent_import_key(const psa_key_attributes_t *attribute
 
     return PSA_SUCCESS;
   }
+  #endif // SLI_PSA_DRIVER_FEATURE_ECC
 
-  #else // SLI_PSA_DRIVER_FEATURE_ECC
+  #if defined(SLI_PSA_DRIVER_FEATURE_RSA_SIGN) && defined(SLI_SE_SUPPORTS_RSA)
+  // Validate and store RSA keys in PKCS#1 DER format for SE operations.
+  if (PSA_KEY_TYPE_IS_RSA(psa_get_key_type(attributes))) {
+    psa_status_t status = sli_se_driver_validate_rsa_key(attributes,
+                                                         data,
+                                                         data_length,
+                                                         bits);
+    if (status != PSA_SUCCESS) {
+      return status;
+    }
 
+    if (key_buffer_size < data_length) {
+      return PSA_ERROR_BUFFER_TOO_SMALL;
+    }
+
+    memcpy(key_buffer, data, data_length);
+    *key_buffer_length = data_length;
+
+    return PSA_SUCCESS;
+  }
+  #endif // SLI_PSA_DRIVER_FEATURE_RSA_SIGN && SLI_SE_SUPPORTS_RSA
+
+  #if !defined(SLI_PSA_DRIVER_FEATURE_ECC)                                 \
+  && !(defined(SLI_PSA_DRIVER_FEATURE_RSA_SIGN) && defined(SLI_SE_SUPPORTS_RSA))
   (void)attributes;
   (void)data;
   (void)data_length;
@@ -2524,8 +2566,7 @@ psa_status_t sli_se_transparent_import_key(const psa_key_attributes_t *attribute
   (void)key_buffer_size;
   (void)key_buffer_length;
   (void)bits;
-
-  #endif // SLI_PSA_DRIVER_FEATURE_ECC
+  #endif
 
   return PSA_ERROR_NOT_SUPPORTED;
 }

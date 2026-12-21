@@ -1,9 +1,9 @@
 id: "wisun_br_stack"
-label: "Wi-SUN Border Router Stack"
+label: "Wi-SUN Stack Border Router Support"
 description: >
   Provides Wi-SUN border router stack functionalities.
 package: "wisun"
-category: "Wi-SUN"
+category: "Wi-SUN|Stack"
 quality: "production"
 root_path: "wisun/./stack"
 
@@ -19,7 +19,7 @@ requires:
 - name: "slist"
 - name: "sl_common"
 - name: "wisun_crypto"
-- name: "mbedtls_tls_server"
+- name: "mbedtls_ssl_server"
 - name: "wisun_br_implementation"
 - name: "event_system"
 - name: "errno"
@@ -27,23 +27,40 @@ requires:
 - name: "hal_prs"
 - name: "clock_manager_runtime"
 - name: "event_queue_task"
+- name: "wisun_lxpm_implementation"
+- name: "wisun_rate_algorithm_implementation"
+- name: "wisun_dc_server_implementation"
+- name: "wisun_ffn_unicast_idle_schedule_implementation"
 
 recommends:
 - id: "wisun_dc_client_stubs"
+  vendor: silabs
+- id: "wisun_dc_server_stubs"
   vendor: silabs
 - id: "wisun_br_common_library"
   vendor: silabs
 - id: "rail_lib_singleprotocol"
   vendor: silabs
 - id: "wisun_event_task"
+  vendor: silabs
+- id: "wisun_lxpm_stubs"
+  vendor: silabs
+- id: "wisun_rate_algorithm_implementation"
+  vendor: silabs
+- id: "wisun_ffn_unicast_idle_schedule_stubs"
 
   vendor: silabs
 conflicts:
 - name: "wisun_dc_client_library"
+- name: "wisun_lfn_parent"
 
 provides:
 - name: "wisun_br_stack"
 - name: "a_wisun_stack"
+- name: "wisun_stack_supports_dc_server"
+
+define:
+- name: DEBUG_EFM
 
 template_contribution:
 - name: "event_handler"
@@ -73,6 +90,7 @@ include:
   - path: "sl_wisun_trace_api.h"
   - path: "sl_wisun_alloc.h"
   - path: "sli_wisun_internal_api.h"
+  - path: "sli_wisun_timer_group.h"
   - path: "sli_wisun_timer_service.h"
   - path: "border_router/sl_wisun_br_api.h"
   - path: "border_router/sl_wisun_br_msg_api.h"
@@ -101,6 +119,10 @@ include:
   - path: "ns_list.h"
   - path: "ns_types.h"
   - path: "string_extra.h"
+
+documentation:
+  docset: wisun
+  document: wisun-stack-api/sl-wisun-br-api
 
 metadata:
   sbom:

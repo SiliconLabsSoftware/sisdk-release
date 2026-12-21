@@ -6,19 +6,23 @@ description: >-
   algorithm using Mbed TLS.
 category: Platform|Security|Mbed TLS|Message Authentication Codes
 quality: production
+ui_hints:
+  visibility: never
 provides:
 - name: mbedtls_cmac
 requires:
 - name: mbedtls_aes
 - name: mbedtls_cipher
-- name: mbedtls_core
 - name: sli_protocol_crypto
   condition: [device_has_radioaes, device_has_semailbox]
 - name: psa_crypto_cmac
   condition: [psa_crypto]
 template_contribution:
-- name: mbedtls_config
+- name: psa_crypto_builtin_config
   value: MBEDTLS_CMAC_C
+documentation:
+  # Builtin primitive (mbedtls/private/cmac.h)
+  url: https://github.com/Mbed-TLS/TF-PSA-Crypto/blob/v1.1.1/drivers/builtin/include/mbedtls/private/cmac.h
 metadata:
   sbom:
     reference: mbedtls_sbom

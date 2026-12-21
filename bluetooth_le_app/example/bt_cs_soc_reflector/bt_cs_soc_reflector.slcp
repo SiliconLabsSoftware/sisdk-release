@@ -26,9 +26,7 @@ component:
   - id: gatt_service_device_information_override
   - id: bluetooth_feature_legacy_advertiser
   - id: bluetooth_feature_connection_role_peripheral
-  - id: bluetooth_feature_gatt
   - id: bluetooth_feature_gatt_server
-  - id: bluetooth_feature_extended_scanner
   - id: bluetooth_feature_sm
   - id: bluetooth_feature_system
   - id: app_assert
@@ -106,10 +104,6 @@ template_contribution:
     value:
       include: app.h
       handler: ble_peer_manager_on_event_reflector
-
-post_build:
-  - path: ../../postbuild_profile/bt_common_s2.slpb
-    condition: [device_series_2, bootloader_app_properties]
 
 tag:
   - prebuilt_demo

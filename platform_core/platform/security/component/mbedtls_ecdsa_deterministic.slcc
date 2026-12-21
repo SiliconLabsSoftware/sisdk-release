@@ -11,10 +11,13 @@ requires:
 - name: mbedtls_ecdsa
 - name: mbedtls_hash
 template_contribution:
-- name: mbedtls_config
+- name: psa_crypto_builtin_config
   value: MBEDTLS_ECDSA_DETERMINISTIC
-- name: mbedtls_config
+- name: psa_crypto_builtin_config
   value: MBEDTLS_HMAC_DRBG_C
+documentation:
+  # Builtin deterministic ECDSA (mbedtls/private/ecdsa.h)
+  url: https://github.com/Mbed-TLS/TF-PSA-Crypto/blob/v1.1.1/drivers/builtin/include/mbedtls/private/ecdsa.h
 metadata:
   sbom:
     reference: mbedtls_sbom

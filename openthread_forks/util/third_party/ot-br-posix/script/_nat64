@@ -1,0 +1,376 @@
+#!/bin/bash
+#
+#  Copyright (c) 2017, The OpenThread Authors.
+#  All rights reserved.
+#
+#  Redistribution and use in source and binary forms, with or without
+#  modification, are permitted provided that the following conditions are met:
+#  1. Redistributions of source code must retain the above copyright
+#     notice, this list of conditions and the following disclaimer.
+#  2. Redistributions in binary form must reproduce the above copyright
+#     notice, this list of conditions and the following disclaimer in the
+#     documentation and/or other materials provided with the distribution.
+#  3. Neither the name of the copyright holder nor the
+#     names of its contributors may be used to endorse or promote products
+#     derived from this software without specific prior written permission.
+#
+#  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+#  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+#  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+#  ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+#  LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+#  CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+#  SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+#  INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+#  CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+#  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+#  POSSIBILITY OF SUCH DAMAGE.
+#
+#   Description:
+#       This script manipulates nat64 configuration.
+#
+#   NAT64_SERVICE selects the dataplane translator when NAT64=1:
+#     - openthread: OpenThread POSIX NAT64 translator (default); tayga_* are skipped.
+#     - tayga:      userspace TAYGA on the host; requires /etc/default/tayga and /etc/tayga.conf.
+#
+#   NAT64_SERVICE is defined in script/_otbr (default openthread) before this file is sourced.
+#
+
+TAYGA_DEFAULT=/etc/default/tayga
+TAYGA_CONF=/etc/tayga.conf
+TAYGA_IPV4_ADDR=192.168.255.1
+TAYGA_IPV6_ADDR=fdaa:bb:1::1
+TAYGA_TUN_V6_ADDR=fdaa:bb:1::2
+NAT64_PREFIX=64:ff9b::/96
+DYNAMIC_POOL="${NAT64_DYNAMIC_POOL:-192.168.255.0/24}"
+
+NAT64="${NAT64:-1}"
+NAT44_SERVICE=/etc/init.d/otbr-nat44
+WLAN_IFNAMES="${INFRA_IF_NAME:-eth0}"
+THREAD_IF="${THREAD_IF:-wpan0}"
+
+# Read `tun-device` from tayga.conf (first match). Default matches distro examples.
+tayga_tun_device()
+{
+    local dev
+    dev=$(grep -m1 -E '^tun-device[[:space:]]+' "$TAYGA_CONF" 2>/dev/null | awk '{print $2}')
+    echo "${dev:-nat64}"
+}
+
+# Ensure exactly one active tayga.conf directive line (idempotent across setup re-runs).
+tayga_conf_ensure_line()
+{
+    local key="$1"
+    local value="$2"
+    local commented_marker="##${key}"
+
+    # Drop prior OTBR/active lines for this key (setup runs uninstall then install).
+    sudo sed -i "/^${key}[[:space:]]/d" "$TAYGA_CONF"
+    sudo sed -i "/^${commented_marker}[[:space:]]/d" "$TAYGA_CONF"
+    echo "${key} ${value}" | sudo tee -a "$TAYGA_CONF" >/dev/null
+}
+
+tayga_install()
+{
+    local tayga_tun otbr_tayga_dropin otbr_tayga_sysctl
+
+    test -f $TAYGA_DEFAULT -a -f $TAYGA_CONF || die 'Cannot find tayga configuration file!'
+    tayga_tun=$(tayga_tun_device)
+    otbr_tayga_dropin=/etc/systemd/system/tayga.service.d/otbr-tayga.conf
+    otbr_tayga_sysctl=/etc/sysctl.d/99-otbr-tayga-nat64.conf
+
+    sudo sed -i 's/^RUN="no"/RUN="yes"/' $TAYGA_DEFAULT
+    sudo sed -i 's/^IPV4_TUN_ADDR=""/IPV4_TUN_ADDR="'$TAYGA_IPV4_ADDR'"/' $TAYGA_DEFAULT
+    sudo sed -i 's/^IPV6_TUN_ADDR=""/IPV6_TUN_ADDR="'$TAYGA_TUN_V6_ADDR'"/' $TAYGA_DEFAULT
+    tayga_conf_ensure_line prefix "$NAT64_PREFIX"
+    tayga_conf_ensure_line ipv6-addr "$TAYGA_IPV6_ADDR"
+    tayga_conf_ensure_line dynamic-pool "$DYNAMIC_POOL"
+
+    if have systemctl; then
+        sudo mkdir -p "$(dirname "$otbr_tayga_dropin")"
+        # Type=simple overrides any distro-packaged Type=forking; without it systemctl restart hangs
+        # waiting for a fork that --nodetach prevents. ExecStart= clears inherited value; ExecStartPost polls TUN.
+        sudo tee "$otbr_tayga_dropin" >/dev/null <<OTBR_TAYGA_UNIT
+[Service]
+Type=simple
+ExecStart=
+ExecStart=/usr/sbin/tayga --nodetach --config ${TAYGA_CONF}
+ExecStartPost=/bin/bash -c "TUN=${tayga_tun}; for i in \$(seq 1 50); do ip link show dev \"\$TUN\" >/dev/null 2>&1 && break; sleep 0.05; done; ip link set dev \"\$TUN\" up; ip route replace ${DYNAMIC_POOL} dev \"\$TUN\"; ip -6 route replace ${NAT64_PREFIX} dev \"\$TUN\" metric 256"
+OTBR_TAYGA_UNIT
+        sudo tee "$otbr_tayga_sysctl" >/dev/null <<OTBR_TAYGA_SYSCTL
+# Installed by OTBR script/_nat64 (tayga). Strict rp_filter on the TUN drops translated IPv4 before MASQUERADE.
+net.ipv4.conf.${tayga_tun}.rp_filter=0
+OTBR_TAYGA_SYSCTL
+        sudo systemctl daemon-reload
+        sudo sysctl -p "$otbr_tayga_sysctl" || true
+        sudo systemctl restart tayga || die 'Unable to restart tayga service!'
+        sudo systemctl enable tayga || die 'Unable to enable tayga service!'
+    fi
+}
+
+tayga_uninstall()
+{
+    local otbr_tayga_dropin otbr_tayga_sysctl
+
+    otbr_tayga_dropin=/etc/systemd/system/tayga.service.d/otbr-tayga.conf
+    otbr_tayga_sysctl=/etc/sysctl.d/99-otbr-tayga-nat64.conf
+
+    if have systemctl; then
+        sudo systemctl stop tayga || true
+        sudo rm -f "$otbr_tayga_dropin"
+        sudo rmdir /etc/systemd/system/tayga.service.d 2>/dev/null || true
+        sudo rm -f "$otbr_tayga_sysctl"
+        sudo systemctl daemon-reload
+    fi
+
+    sudo sed -i 's/^RUN="yes"/RUN="no"/' $TAYGA_DEFAULT
+    sudo sed -i 's/^IPV4_TUN_ADDR="'$TAYGA_IPV4_ADDR'"/IPV4_TUN_ADDR=""/' $TAYGA_DEFAULT
+    sudo sed -i "/^prefix[[:space:]]${NAT64_PREFIX//\//\\/}/d" "$TAYGA_CONF"
+    sudo sed -i "/^dynamic-pool[[:space:]]${DYNAMIC_POOL//\//\\/}/d" "$TAYGA_CONF"
+    sudo sed -i "/^ipv6-addr[[:space:]]${TAYGA_IPV6_ADDR}\$/d" "$TAYGA_CONF"
+}
+
+tayga_start()
+{
+    if with DOCKER; then
+        service tayga start || die 'Failed to start tayga'
+    elif have systemctl; then
+        sudo systemctl start tayga || die 'Failed to start tayga!'
+        sudo systemctl enable tayga || die 'Failed to enable tayga!'
+    fi
+}
+
+tayga_stop()
+{
+    if with DOCKER; then
+        service tayga stop || true
+    elif have systemctl; then
+        sudo systemctl stop tayga || true
+    fi
+}
+
+# When otbr-agent is built with the opt-in in-process nftables firewall
+# backend (-DOTBR_NFTABLES=ON), it installs the NAT44 masquerade rules
+# itself, so the legacy iptables otbr-nat44 service must not duplicate them.
+# The build records which backend it chose in a marker file; an explicit
+# OTBR_NFTABLES in the environment overrides it.
+OTBR_NFTABLES_MARKER="/usr/share/otbr/nftables-backend"
+if [ -z "${OTBR_NFTABLES:-}" ]; then
+    # The marker carries the value the build decided, not just its presence:
+    # installing does not uninstall, so a file that could only say "on" would
+    # outlive a rebuild with the option turned back off. Anything missing or
+    # unrecognised means the legacy path, which over-filters rather than
+    # leaving the router with no ingress filter at all.
+    OTBR_NFTABLES=0
+    if [ -r "${OTBR_NFTABLES_MARKER}" ] && grep -qx '1' "${OTBR_NFTABLES_MARKER}"; then
+        OTBR_NFTABLES=1
+    fi
+fi
+
+# NAT44 on macOS is the pf backend's, set up by _firewall; otbr-nat44 is a
+# Linux service, so the functions below do nothing there.
+nat44_install()
+{
+    if [ "${OTBR_NFTABLES}" = "1" ]; then
+        echo "OTBR_NFTABLES=1: NAT44 masquerade is managed in-process (nftables); installing only the forwarding authorization."
+    fi
+
+    local tayga_tun_nat44
+
+    tayga_tun_nat44=
+    if [ "${NAT64_SERVICE:-openthread}" = tayga ]; then
+        test -f "$TAYGA_CONF" || die 'tayga.conf missing for nat44_install'
+        tayga_tun_nat44=$(tayga_tun_device)
+    fi
+
+    sudo tee $NAT44_SERVICE <<EOF
+#! /bin/sh
+#
+#  Copyright (c) 2017, The OpenThread Authors.
+#  All rights reserved.
+#
+#  Redistribution and use in source and binary forms, with or without
+#  modification, are permitted provided that the following conditions are met:
+#  1. Redistributions of source code must retain the above copyright
+#     notice, this list of conditions and the following disclaimer.
+#  2. Redistributions in binary form must reproduce the above copyright
+#     notice, this list of conditions and the following disclaimer in the
+#     documentation and/or other materials provided with the distribution.
+#  3. Neither the name of the copyright holder nor the
+#     names of its contributors may be used to endorse or promote products
+#     derived from this software without specific prior written permission.
+#
+#  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+#  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+#  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+#  ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+#  LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+#  CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+#  SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+#  INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+#  CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+#  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+#  POSSIBILITY OF SUCH DAMAGE.
+#
+### BEGIN INIT INFO
+# Provides:          otbr-nat44
+# Required-Start:
+# Required-Stop:
+# Should-Start:
+# Should-Stop:
+# Default-Start:     2 3 4 5
+# Default-Stop:
+# Short-Description: iptables NAT44
+# Description:       NAT44 is require for OpenThread border router
+#                    to connect to arbitrary IPv4 endpoints.
+### END INIT INFO
+
+. /lib/lsb/init-functions
+. /lib/init/vars.sh
+
+case "\$1" in
+    start)
+EOF
+    if [ "${NAT64_SERVICE:-openthread}" = tayga ]; then
+        # Although Tayga itself also configures a NAT44 iptables route, this iptables route is used with Tayga
+        # due to some history reason. It might be removed when native NAT64 service is ready.
+        for IFNAME in $WLAN_IFNAMES; do
+            echo "        iptables -t nat -A POSTROUTING -o $IFNAME -j MASQUERADE" | sudo tee -a $NAT44_SERVICE
+        done
+        for IFNAME in $WLAN_IFNAMES; do
+            echo "        iptables -t filter -A FORWARD -i $THREAD_IF -o $IFNAME -j ACCEPT" | sudo tee -a $NAT44_SERVICE
+            echo "        iptables -t filter -A FORWARD -i $IFNAME -o $THREAD_IF -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT" | sudo tee -a $NAT44_SERVICE
+            echo "        iptables -t filter -A FORWARD -i $tayga_tun_nat44 -o $IFNAME -j ACCEPT" | sudo tee -a $NAT44_SERVICE
+            echo "        iptables -t filter -A FORWARD -i $IFNAME -o $tayga_tun_nat44 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT" | sudo tee -a $NAT44_SERVICE
+        done
+    else
+        if [ "${OTBR_NFTABLES}" != "1" ]; then
+            # Just a random fwmark bits.
+            echo "        iptables -t mangle -A PREROUTING -i $THREAD_IF -j MARK --set-mark 0x1001" | sudo tee -a $NAT44_SERVICE
+            echo "        iptables -t nat -A POSTROUTING -m mark --mark 0x1001 -j MASQUERADE" | sudo tee -a $NAT44_SERVICE
+        fi
+        # The forwarding authorization is installed in both modes, the same way the
+        # Docker run script does it. The in-process backend cannot provide it: its
+        # rules live in an isolated `inet otbr_<thread-if>` table, where an accept is not   
+        # terminal for the hook, so a host with a DROP forward policy would still
+        # drop the traffic the masquerade is there to translate (see #3515).
+
+        for IFNAME in $WLAN_IFNAMES; do
+            echo "        iptables -t filter -A FORWARD -o $IFNAME -j ACCEPT" | sudo tee -a $NAT44_SERVICE
+            echo "        iptables -t filter -A FORWARD -i $IFNAME -j ACCEPT" | sudo tee -a $NAT44_SERVICE
+        done
+    fi
+    sudo tee -a $NAT44_SERVICE <<EOF
+        ;;
+    restart|reload|force-reload)
+        echo "Error: argument '\$1' not supported" >&2
+        exit 3
+        ;;
+    stop|status)
+        # No-op
+        ;;
+    *)
+        echo "Usage: \$0 start|stop" >&2
+        exit 3
+        ;;
+esac
+EOF
+    sudo chmod a+x $NAT44_SERVICE
+    if have systemctl; then
+        sudo systemctl enable otbr-nat44 || die 'Unable to enable nat44 service!'
+        sudo systemctl start otbr-nat44 || die 'Failed to start nat44 service!'
+    fi
+}
+
+nat44_uninstall()
+{
+    if have systemctl; then
+        sudo systemctl disable otbr-nat44 || true
+    fi
+
+    # systemctl disable doesn't remove sym-links
+    if have update-rc.d; then
+        sudo update-rc.d otbr-nat44 remove || true
+    fi
+    test ! -f $NAT44_SERVICE || sudo rm $NAT44_SERVICE
+}
+
+nat44_start()
+{
+    if with DOCKER; then
+        service otbr-nat44 start || die 'Failed to start NAT44!'
+    elif have systemctl; then
+        sudo systemctl start otbr-nat44 || die 'Failed to start NAT44!'
+    fi
+}
+
+nat44_stop()
+{
+    if with DOCKER; then
+        service otbr-nat44 stop || true
+    elif have systemctl; then
+        sudo systemctl stop otbr-nat44 || true
+    fi
+}
+
+nat64_install()
+{
+    with NAT64 || return 0
+
+    if is_macos; then
+        return 0
+    fi
+
+    if [ "${NAT64_SERVICE:-openthread}" = tayga ]; then
+        tayga_install
+    fi
+
+    nat44_install
+}
+
+nat64_uninstall()
+{
+    with NAT64 || return 0
+
+    if is_macos; then
+        return 0
+    fi
+
+    nat64_stop
+
+    if [ "${NAT64_SERVICE:-openthread}" = tayga ]; then
+        tayga_uninstall
+    fi
+
+    nat44_uninstall
+}
+
+nat64_start()
+{
+    with NAT64 || return 0
+
+    if is_macos; then
+        return 0
+    fi
+
+    if [ "${NAT64_SERVICE:-openthread}" = tayga ]; then
+        tayga_start
+    fi
+
+    nat44_start
+}
+
+nat64_stop()
+{
+    with NAT64 || return 0
+
+    if is_macos; then
+        return 0
+    fi
+
+    if [ "${NAT64_SERVICE:-openthread}" = tayga ]; then
+        tayga_stop
+    fi
+
+    nat44_stop
+}

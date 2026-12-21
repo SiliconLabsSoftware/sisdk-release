@@ -39,6 +39,8 @@ requires:
 - name: status
 - name: clock_manager_runtime
 - name: hal_gpio
+- name: emlib_cmu
+  condition: [device_series_2]
 - name: gpio
 - name: cmsis_core
 - name: component_catalog
@@ -53,3 +55,6 @@ template_contribution:
     event: driver_init
     include: sl_debug_swo.h
     handler: sl_debug_swo_init
+documentation:
+  docset: gecko-platform
+  document: platform-driver/debug-swo

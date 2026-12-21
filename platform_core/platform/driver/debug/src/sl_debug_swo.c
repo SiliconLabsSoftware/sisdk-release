@@ -44,13 +44,51 @@
 #include "sl_debug_swo_config.h"
 #include "sl_component_catalog.h"
 
+/*******************************************************************************
+ ******************************   DEFINES   ************************************
+ ******************************************************************************/
+
+#define SL_DEBUG_SWO_ITM_LOCK_ACCESS_KEY       (0xC5ACCE55UL)
+
+#ifndef SL_DEBUG_SWO_TRACE_BUS_ID
+#define SL_DEBUG_SWO_TRACE_BUS_ID              (1UL)
+#endif
+
+#if defined(ITM_TCR_TRACEBUSID_Pos)
+#define SL_DEBUG_SWO_TRACE_BUS_ID_POS          (ITM_TCR_TRACEBUSID_Pos)
+#elif defined(ITM_TCR_TraceBusID_Pos)
+#define SL_DEBUG_SWO_TRACE_BUS_ID_POS          (ITM_TCR_TraceBusID_Pos)
+#else
+#define SL_DEBUG_SWO_TRACE_BUS_ID_POS          (16U)
+#endif
+
+#if defined(ITM_TCR_SWOENA_Pos)
+#define SL_DEBUG_SWO_TCR_SWOENA_MASK           (1UL << ITM_TCR_SWOENA_Pos)
+#else
+#define SL_DEBUG_SWO_TCR_SWOENA_MASK           (0UL)
+#endif
+
+// Frames still in the TPIU NRZ shifter after ITM_TCR_BUSY clears.
+// Two characters are four frames (header plus payload). 32 covers that FIFO.
+#define SL_DEBUG_SWO_SHIFTER_DRAIN_FRAMES      32U
+#define SL_DEBUG_SWO_FRAME_BITS                10U
+
+/*******************************************************************************
+ ******************************   VARIABLES   **********************************
+ ******************************************************************************/
+
+static uint32_t swo_last_write_cycle = 0U;
+static uint32_t swo_shifter_drain_cycles = 0U;
+
+/*******************************************************************************
+ **************************   GLOBAL FUNCTIONS   *******************************
+ ******************************************************************************/
 sl_status_t sl_debug_swo_init(void)
 {
   sl_status_t status;
   uint32_t freq = 0UL;
   uint16_t cyctap = 0U;
   uint16_t postpreset = 0U;
-
   sl_clock_manager_enable_bus_clock(SL_BUS_CLOCK_GPIO);
 
 #if !defined(SL_DEBUG_SWO_ENABLE) || (SL_DEBUG_SWO_ENABLE == 1)
@@ -85,8 +123,11 @@ sl_status_t sl_debug_swo_init(void)
     return status;
   }
 
+  swo_shifter_drain_cycles = (SystemCoreClockGet() / SL_DEBUG_SWO_FREQ)
+                             * SL_DEBUG_SWO_SHIFTER_DRAIN_FRAMES
+                             * SL_DEBUG_SWO_FRAME_BITS;
+
   // Enable trace in core debug
-  CoreDebug->DHCSR |= CoreDebug_DHCSR_C_DEBUGEN_Msk;
   CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
   //Tap the cyctap and postpreset based on the selected interval
 #ifdef SL_DEBUG_SWO_SAMPLE_INTERVAL
@@ -109,6 +150,7 @@ sl_status_t sl_debug_swo_init(void)
                | (0xFUL << DWT_CTRL_POSTINIT_Pos)   // Post-tap counter
                | (postpreset << DWT_CTRL_POSTPRESET_Pos) // Post-tap counter reload value
                | (1UL << DWT_CTRL_CYCCNTENA_Pos));  // Enable cycle counter
+
   // Set TPIU prescaler for the current debug clock frequency. ACPR value is div - 1.
   TPIU->ACPR = ((freq + (SL_DEBUG_SWO_FREQ / 2)) / SL_DEBUG_SWO_FREQ) - 1UL;
 
@@ -119,17 +161,17 @@ sl_status_t sl_debug_swo_init(void)
   TPIU->FFCR = TPIU_FFCR_TrigIn_Msk;
 
   // Unlock ITM and output data
-  ITM->LAR = 0xC5ACCE55UL;
-  // CMSIS bitfield naming is inconsistent - 16U maps to
-  // ITM_TCR_TraceBusID_Pos (v7M) or ITM_TCR_TRACEBUSID_Pos (v8M)
-  ITM->TCR = ((1UL << 16U)
+  ITM->LAR = SL_DEBUG_SWO_ITM_LOCK_ACCESS_KEY;
+  ITM->TCR = ((SL_DEBUG_SWO_TRACE_BUS_ID << SL_DEBUG_SWO_TRACE_BUS_ID_POS)
               | (1UL << ITM_TCR_DWTENA_Pos)
+              | SL_DEBUG_SWO_TCR_SWOENA_MASK
               | (1UL << ITM_TCR_ITMENA_Pos));
 
   // Send data on the SWO channel. This avoids corrupting data
   // sent on the SWO channel shortly after initialization.
   ITM->TER |= (1UL << 8);
   ITM->PORT[8].u8 = 0xFF;
+  swo_last_write_cycle = DWT->CYCCNT;
   ITM->TER &= ~(1UL << 8);
 
   return SL_STATUS_OK;
@@ -160,6 +202,7 @@ sl_status_t sl_debug_swo_write_u8(uint32_t channel, uint8_t byte)
     } while (ITM->PORT[channel].u32 == 0);
 
     ITM->PORT[channel].u8 = byte;
+    swo_last_write_cycle = DWT->CYCCNT;
 
     return SL_STATUS_OK;
   }
@@ -180,6 +223,7 @@ sl_status_t sl_debug_swo_write_u16(uint32_t channel, uint16_t half_word)
     } while (ITM->PORT[channel].u32 == 0);
 
     ITM->PORT[channel].u16 = half_word;
+    swo_last_write_cycle = DWT->CYCCNT;
 
     return SL_STATUS_OK;
   }
@@ -200,11 +244,30 @@ sl_status_t sl_debug_swo_write_u32(uint32_t channel, uint32_t word)
     } while (ITM->PORT[channel].u32 == 0);
 
     ITM->PORT[channel].u32 = word;
+    swo_last_write_cycle = DWT->CYCCNT;
 
     return SL_STATUS_OK;
   }
 
   return SL_STATUS_NOT_INITIALIZED;
+}
+
+void sli_debug_swo_flush(void)
+{
+  uint32_t start = swo_last_write_cycle;
+
+  // BUSY means the ITM still holds bytes. The shifter residual starts when
+  // BUSY clears, so the saved write time no longer bounds it.
+  if ((ITM->TCR & ITM_TCR_BUSY_Msk) != 0U) {
+    while ((ITM->TCR & ITM_TCR_BUSY_Msk) != 0U) {
+      // Wait for BUSY to clear.
+    }
+    start = DWT->CYCCNT;
+  }
+
+  while ((DWT->CYCCNT - start) < swo_shifter_drain_cycles) {
+    // Wait for the shifter to drain.
+  }
 }
 
 #else // __CORTEX_M
@@ -245,6 +308,10 @@ sl_status_t sl_debug_swo_write_u32(uint32_t channel, uint32_t word)
   (void) channel;
   (void) word;
   return SL_STATUS_NOT_SUPPORTED;
+}
+
+void sli_debug_swo_flush(void)
+{
 }
 
 #endif // __CORTEX_M

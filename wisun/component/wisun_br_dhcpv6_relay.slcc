@@ -4,7 +4,7 @@ description: >
   Creates a bridge between WAN and FAN interfaces using DHCPv6 Relay
   Agent/Server messages.
 package: wisun
-category: Wi-SUN|Application|Wi-SUN BR CLI
+category: Wi-SUN|Application|Wi-SUN Border Router CLI
 quality: production
 
 
@@ -28,6 +28,10 @@ source:
 template_contribution:
 - name: component_catalog
   value: wisun_br_dhcpv6_relay
+
+documentation:
+  docset: wisun
+  document: wisun-stack-api/sl-wisun-br-dhcpv6
 
 metadata:
   sbom:

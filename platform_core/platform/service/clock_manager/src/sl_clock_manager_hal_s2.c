@@ -33,16 +33,36 @@
 #include "sl_clock_manager.h"
 #include "sli_clock_manager.h"
 #include "sli_clock_manager_hal.h"
+#include "sli_clock_manager_log.h"
 #include "em_cmu.h"
 #include "em_bus.h"
 #include "em_device.h"
 #include "em_gpio.h"
+#include "sl_log_helper.h"
 #if defined(SL_COMPONENT_CATALOG_PRESENT)
 #include "sl_component_catalog.h"
 #endif
 #if defined(SL_CATALOG_POWER_MANAGER_PRESENT)
 #include "sl_power_manager.h"
 #endif
+
+/*******************************************************************************
+ *****************************   DEFINES   *************************************
+ ******************************************************************************/
+ #if defined(_LFXO_CAL_CAPTUNE_MASK)
+ // Lower CAPTUNE by this many steps for EM2/EM3. Override with -DLFXO_CTUNE_EM2_OFFSET.
+ #ifndef LFXO_CTUNE_EM2_OFFSET
+ #define LFXO_CTUNE_EM2_OFFSET  4u
+ #endif
+ // Max internal capacitance tuning value (20 pF).
+ #define LFXO_CTUNE_MAX         0x4fu
+ 
+/*******************************************************************************
+ ***************************   LOCAL VARIABLES   *******************************
+ ******************************************************************************/
+
+ static uint32_t lfxo_ctune_saved;
+ static bool lfxo_ctune_compensated = false;
 
 /*******************************************************************************
  ***************************   LOCAL FUNCTIONS   *******************************
@@ -657,7 +677,7 @@ sl_status_t sli_clock_manager_hal_set_gpio_clock_output(sl_clock_manager_export_
 
   CORE_ENTER_ATOMIC();
 
-  CMU_ClkOutPinConfig((uint32_t)output_select, cmu_clock_select, (CMU_ClkDiv_TypeDef)divider, port, pin);
+  CMU_ClkOutPinConfig((uint32_t)output_select, cmu_clock_select, (CMU_ClkDiv_TypeDef)divider, (GPIO_Port_TypeDef)port, pin);
 
   CORE_EXIT_ATOMIC();
 
@@ -686,8 +706,14 @@ sl_status_t sli_clock_manager_hal_set_rc_oscillator_calibration(sl_oscillator_t 
       break;
 
     default:
+      SLI_CLOCK_MANAGER_LOG_WARN("unsupported oscillator for RC calibration, osc=%u",
+                                 (uint32_t)oscillator);
       return SL_STATUS_NOT_SUPPORTED;
   }
+
+  SLI_CLOCK_MANAGER_LOG_INFO("RC oscillator calibration updated, osc=%u val=%u",
+                             (uint32_t)oscillator,
+                             val);
 
   return SL_STATUS_OK;
 }
@@ -734,6 +760,8 @@ sl_status_t sli_clock_manager_hal_set_hfxo_calibration(uint32_t val)
 
   CORE_EXIT_ATOMIC();
 
+  SLI_CLOCK_MANAGER_LOG_INFO("HFXO calibration updated, val=%u", val);
+
   return SL_STATUS_OK;
 }
 
@@ -758,6 +786,14 @@ sl_status_t sli_clock_manager_hal_hfxo_set_ctune(uint32_t ctune)
   CORE_ENTER_ATOMIC();
   return_status = CMU_HFXOCTuneSet(ctune);
   CORE_EXIT_ATOMIC();
+
+  if (return_status == SL_STATUS_OK) {
+    SLI_CLOCK_MANAGER_LOG_INFO("HFXO CTUNE updated, val=%u", ctune);
+  } else {
+    SLI_CLOCK_MANAGER_LOG_WARN("HFXO CTUNE update rejected, val=%u status=0x%x",
+                               ctune,
+                               (uint32_t)return_status);
+  }
 
   return return_status;
 }
@@ -795,7 +831,31 @@ sl_status_t sli_clock_manager_hal_hfxo_calibrate_ctune(uint32_t ctune)
 
   BUS_RegMaskedWrite(&HFXO0->CTRL, _HFXO_CTRL_FORCEEN_MASK, hfxo_ctrl_backup);
 
+  if (status == SL_STATUS_OK) {
+    SLI_CLOCK_MANAGER_LOG_INFO("HFXO CTUNE calibration completed, val=%u", ctune);
+  } else {
+    SLI_CLOCK_MANAGER_LOG_WARN("HFXO CTUNE calibration failed, val=%u status=0x%x",
+                               ctune,
+                               (uint32_t)status);
+  }
+
   return status;
+}
+
+/***************************************************************************//**
+ * Starts an HFXO startup time measurement.
+ ******************************************************************************/
+sl_status_t sli_clock_manager_hal_start_hfxo_startup_time_measurement(void)
+{
+  return SL_STATUS_NOT_SUPPORTED;
+}
+
+/***************************************************************************//**
+ * Stops the active HFXO startup time measurement.
+ ******************************************************************************/
+sl_status_t sli_clock_manager_hal_stop_hfxo_startup_time_measurement(void)
+{
+  return SL_STATUS_NOT_SUPPORTED;
 }
 
 /***************************************************************************//**
@@ -806,6 +866,91 @@ sl_status_t sli_clock_manager_hal_get_hfxo_average_startup_time(uint32_t *val)
   (void) val;
   return SL_STATUS_NOT_SUPPORTED; // Not supported on Series 2
 }
+
+/***************************************************************************//**
+ * Processes a completed HFXO startup time measurement.
+ ******************************************************************************/
+void sli_clock_manager_hal_process_hfxo_startup_time_measurement(void)
+{
+  // Not supported on Series 2.
+}
+
+/***************************************************************************//**
+ * Return true when LFXO is enabled and ready.
+ ******************************************************************************/
+SL_CODE_CLASSIFY(SL_CODE_COMPONENT_CLOCK_MANAGER, SL_CODE_CLASS_TIME_CRITICAL)
+static bool lfxo_is_running(void)
+{
+#if defined(CMU_CLKEN0_LFXO)
+  CMU->CLKEN0_SET = CMU_CLKEN0_LFXO;
+#endif
+
+  return ((LFXO->STATUS & _LFXO_STATUS_RDY_MASK) != 0u)
+         && ((LFXO->STATUS & _LFXO_STATUS_ENS_MASK) != 0u);
+}
+
+/***************************************************************************//**
+ * Set CAPTUNE with one LFXO->CAL write.
+ *
+ * Waits for SYNCBUSY before the write. No post-write SYNCBUSY wait is required
+ * for this workaround.
+ ******************************************************************************/
+SL_CODE_CLASSIFY(SL_CODE_COMPONENT_CLOCK_MANAGER, SL_CODE_CLASS_TIME_CRITICAL)
+static void lfxo_ctune_set(uint32_t ctune)
+{
+  uint32_t reg;
+
+  if (ctune > LFXO_CTUNE_MAX) {
+    ctune = LFXO_CTUNE_MAX;
+  }
+
+  reg = (LFXO->CAL & ~_LFXO_CAL_CAPTUNE_MASK) | (ctune << _LFXO_CAL_CAPTUNE_SHIFT);
+
+  while (LFXO->SYNCBUSY != 0u) {
+    // Wait for SYNCBUSY to clear
+  }
+
+  LFXO->CAL = reg;
+}
+
+/***************************************************************************//**
+ * Lower LFXO CAPTUNE before EM2/EM3 when LFXO is running.
+ ******************************************************************************/
+void sli_clock_manager_compensate_lfxo_em2_ctune(void)
+{
+  uint32_t em2_ctune;
+
+  if (!lfxo_is_running()) {
+    lfxo_ctune_compensated = false;
+    return;
+  }
+
+  lfxo_ctune_saved = (LFXO->CAL & _LFXO_CAL_CAPTUNE_MASK) >> _LFXO_CAL_CAPTUNE_SHIFT;
+  em2_ctune = (lfxo_ctune_saved >= LFXO_CTUNE_EM2_OFFSET)
+              ? (lfxo_ctune_saved - LFXO_CTUNE_EM2_OFFSET)
+              : 0u;
+  lfxo_ctune_set(em2_ctune);
+  lfxo_ctune_compensated = true;
+}
+
+/***************************************************************************//**
+ * Restore the LFXO CAPTUNE saved before EM2/EM3.
+ ******************************************************************************/
+void sli_clock_manager_restore_lfxo_em2_ctune(void)
+{
+  if (!lfxo_ctune_compensated) {
+    return;
+  }
+
+  lfxo_ctune_compensated = false;
+
+  if (!lfxo_is_running()) {
+    return;
+  }
+
+  lfxo_ctune_set(lfxo_ctune_saved);
+}
+#endif
 
 /***************************************************************************//**
  * Sets LFXO frequency tuning control.
@@ -819,6 +964,8 @@ sl_status_t sli_clock_manager_hal_set_lfxo_calibration(uint32_t val)
   CMU_OscillatorTuningSet(cmuOsc_LFXO, val);
 
   CORE_EXIT_ATOMIC();
+
+  SLI_CLOCK_MANAGER_LOG_INFO("LFXO calibration updated, val=%u", val);
 
   return SL_STATUS_OK;
 }
@@ -938,6 +1085,11 @@ sl_status_t sli_clock_manager_hal_configure_rco_calibration(uint32_t cycles,
 
   CORE_EXIT_ATOMIC();
 
+  SLI_CLOCK_MANAGER_LOG_DEBUG("RCO calibration configured, cycles=%u down=%u up=%u",
+                              cycles,
+                              (uint32_t)down_counter_selection,
+                              (uint32_t)up_counter_selection);
+
   return SL_STATUS_OK;
 }
 
@@ -946,6 +1098,8 @@ sl_status_t sli_clock_manager_hal_configure_rco_calibration(uint32_t cycles,
  ******************************************************************************/
 void sli_clock_manager_hal_start_rco_calibration(void)
 {
+  SLI_CLOCK_MANAGER_LOG_DEBUG("RCO calibration started");
+
   CMU_CalibrateStart();
 }
 
@@ -954,6 +1108,8 @@ void sli_clock_manager_hal_start_rco_calibration(void)
  ******************************************************************************/
 void sli_clock_manager_hal_stop_rco_calibration(void)
 {
+  SLI_CLOCK_MANAGER_LOG_DEBUG("RCO calibration stopped");
+
   CMU_CalibrateStop();
 }
 
@@ -975,6 +1131,8 @@ void sli_clock_manager_hal_wait_rco_calibration(void)
 sl_status_t sli_clock_manager_hal_get_rco_calibration_count(uint32_t *count)
 {
   *count = CMU->CALCNT;
+
+  SLI_CLOCK_MANAGER_LOG_DEBUG("RCO calibration result, count=%u", *count);
 
   return SL_STATUS_OK;
 }
@@ -1056,7 +1214,7 @@ sl_status_t sli_clock_manager_hal_get_sysclk_source(sl_oscillator_t *source)
       break;
 #endif
     default:
-      EFM_ASSERT(false);
+      SL_LOG_DEBUG_ASSERT(false);
       break;
   }
 
@@ -1123,6 +1281,68 @@ sl_status_t sli_clock_manager_hal_get_nwp_clkmult_freqplan_config(uint8_t clkmul
   (void) nwp_clkmult_freqplan_config;
   (void) target_frequency_index;
   return SL_STATUS_NOT_SUPPORTED;
+}
+
+/***************************************************************************//**
+ * Sets a runtime-configurable Clock Branch's clock-select mux and prescaler.
+ ******************************************************************************/
+sl_status_t sli_clock_manager_hal_set_clock_branch_source(sl_clock_branch_t clock_branch,
+                                                          uint32_t clksel,
+                                                          uint32_t presc)
+{
+  (void) clock_branch;
+  (void) clksel;
+  (void) presc;
+  return SL_STATUS_NOT_AVAILABLE;
+}
+
+/***************************************************************************//**
+ * Enables or disables a Clock Branch's functional clock (CMU <BRANCH>CTRL EN).
+ ******************************************************************************/
+sl_status_t sli_clock_manager_hal_enable_clock_branch(sl_clock_branch_t clock_branch,
+                                                      bool enable)
+{
+  (void) clock_branch;
+  (void) enable;
+  return SL_STATUS_NOT_AVAILABLE;
+}
+
+/***************************************************************************//**
+ * Reprograms a PERPLL instance's dividers and waits for it to relock.
+ ******************************************************************************/
+sl_status_t sli_clock_manager_hal_set_perpll_frequency(uint8_t perpll_num,
+                                                       uint32_t divn,
+                                                       uint32_t divf,
+                                                       uint32_t dco_div,
+                                                       uint32_t div_2pow,
+                                                       bool fractional_en)
+{
+  (void) perpll_num;
+  (void) divn;
+  (void) divf;
+  (void) dco_div;
+  (void) div_2pow;
+  (void) fractional_en;
+  return SL_STATUS_NOT_AVAILABLE;
+}
+
+/***************************************************************************//**
+ * Reprograms a PERPLL instance to a predefined target frequency.
+ ******************************************************************************/
+sl_status_t sli_clock_manager_hal_set_perpll_predefined_frequency(uint8_t perpll_num,
+                                                                  sli_clock_manager_perpll_predefined_frequency_t frequency)
+{
+  (void) perpll_num;
+  (void) frequency;
+  return SL_STATUS_NOT_AVAILABLE;
+}
+
+/***************************************************************************//**
+ * Enable or disable HFXO settings required for SYSRTC pre-triggers.
+ ******************************************************************************/
+void sli_clock_manager_hal_enable_hfxo_sysrtc_pretriggers(bool enable)
+{
+  (void)enable;
 }
 
 #if defined(_SILICON_LABS_32B_SERIES_2_CONFIG) && (_SILICON_LABS_32B_SERIES_2_CONFIG > 1)

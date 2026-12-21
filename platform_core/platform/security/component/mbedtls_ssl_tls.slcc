@@ -5,27 +5,35 @@ description: >-
   This component Enable the generic SSL/TLS code in Mbed TLS.
 category: Platform|Security|Mbed TLS|Upper Layer
 quality: production
+
+# This component is part of the Mbed TLS upper layers (SSL, X509, etc).
+# In the TZ Secure Key Library use case, the Mbed TLS upper layers lives
+# in the TZ NonSecure application, and is not not allowed to be included
+# in the secure library.
+conflicts:
+- name: tz_secure_key_library_s
+
 provides:
 - name: mbedtls_ssl_tls
 requires:
-  # requires MBEDTLS_USE_PSA_CRYPTO ( in psa_crypto )
-- name: psa_crypto
+- name: mbedtls_core
   # requires at least one MBEDTLS_SSL_PROTO_XXX 
 - name: mbedtls_ssl_proto
-  # requires SHA-256 or SHA-384 (running handshake hash) 
-- name: psa_crypto_hash
+  # MBEDTLS_SSL_TLS_C requires PSA_WANT_ALG_SHA_256 or PSA_WANT_ALG_SHA_384.
+- name: mbedtls_ssl_handshake_hash
 
 recommends:
 - id: mbedtls_ssl_proto_tls12
   vendor: silabs
-- id: psa_crypto_sha256
+- id: mbedtls_ssl_handshake_sha256
 
   vendor: silabs
 template_contribution:
 - name: mbedtls_config
   value: MBEDTLS_SSL_TLS_C
 documentation:
-  url: https://mbed-tls.readthedocs.io/projects/api/en/development/api/file/mbedtls__config_8h/#c.MBEDTLS_SSL_TLS_C
+  # MBEDTLS_SSL_TLS_C
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/mbedtls__config_8h/#c.MBEDTLS_SSL_TLS_C
 metadata:
   sbom:
     reference: mbedtls_sbom

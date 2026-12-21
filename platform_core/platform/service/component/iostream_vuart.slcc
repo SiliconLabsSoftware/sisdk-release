@@ -16,6 +16,7 @@ provides:
 - name: iostream_console_support
   allow_multiple: true
 requires:
+- name: log_none
 - name: iostream
 - name: segger_rtt
 - name: debug_swo
@@ -44,3 +45,6 @@ template_contribution:
   value:
     include: sl_iostream_vuart.h
     handler: sl_iostream_instance_vuart_info
+documentation:
+  docset: gecko-platform
+  document: platform-service/iostream-vuart

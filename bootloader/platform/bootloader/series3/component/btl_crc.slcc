@@ -18,8 +18,13 @@ include:
   file_list:
   - path: security/btl_crc32.h
   - path: security/btl_crc16.h
+- path: platform/bootloader/series3/driver
+  file_list:
+  - path: btl_driver_cmu.h
 provides:
 - name: btl_crc
+documentation:
+  url: https://docs.silabs.com/mcu-bootloader/latest/gecko-bootloader-api/crc16
 metadata:
   sbom:
     license: MSLA

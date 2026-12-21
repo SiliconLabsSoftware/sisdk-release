@@ -7,11 +7,12 @@ category: Platform|Security|Mbed TLS|Upper Layer
 quality: production
 provides:
 - name: mbedtls_asn1_parse
-requires:
-- name: mbedtls_core
 template_contribution:
-- name: mbedtls_config
+- name: psa_crypto_config
   value: MBEDTLS_ASN1_PARSE_C
+documentation:
+  # Asn1_module — Functions to parse ASN.1 data structures
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.MBEDTLS_ASN1_PARSE_C
 metadata:
   sbom:
     reference: mbedtls_sbom

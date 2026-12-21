@@ -10,6 +10,12 @@ quality: production
 provides:
 - name: mbedtls_pk
 requires:
+  # MBEDTLS_PK_C requires MBEDTLS_PSA_CRYPTO_CLIENT.
+- name: psa_crypto_common
+  # MBEDTLS_PK_C requires PSA_WANT_KEY_TYPE_RSA_PUBLIC_KEY or
+  # PSA_WANT_KEY_TYPE_ECC_PUBLIC_KEY.
+- name: psa_public_key
+
 - name: mbedtls_mpi
   condition: [psa_crypto_ecdsa]
 - name: mbedtls_asn1_parse
@@ -17,20 +23,26 @@ requires:
 - name: mbedtls_asn1_write
   condition: [psa_crypto_ecdsa]
 
-  # Always needed.
+  # Always needed once an ECDSA backend is selected.
 - name: psa_crypto_hash
   condition: [psa_crypto_ecdsa]
 
   # We need either RSA or ECDSA to be enabled.
 - name: mbedtls_pk_backend
 
-# ECDSA is the most likely backend for PK signatures.
+# ECDSA is the most likely backend for PK signatures. ECC supplies the
+# PSA_WANT_KEY_TYPE_ECC_PUBLIC_KEY prerequisite of MBEDTLS_PK_C.
 recommends:
 - id: psa_crypto_ecdsa
   vendor: silabs
+- id: psa_crypto_ecc
+  vendor: silabs
 template_contribution:
-- name: mbedtls_config
+- name: psa_crypto_config
   value: MBEDTLS_PK_C
+documentation:
+  # MBEDTLS_PK_C
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/crypto__config_8h/#c.MBEDTLS_PK_C
 metadata:
   sbom:
     reference: mbedtls_sbom

@@ -13,6 +13,9 @@ requires:
 template_contribution:
 - name: mbedtls_config
   value: MBEDTLS_X509_CRT_PARSE_C
+documentation:
+  # X.509 module — certificate (CRT) reading / parsing
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/mbedtls__config_8h/#c.MBEDTLS_X509_CRT_PARSE_C
 metadata:
   sbom:
     reference: mbedtls_sbom

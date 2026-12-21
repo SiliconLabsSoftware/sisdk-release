@@ -34,7 +34,10 @@
 #include "sl_code_classification.h"
 #include "sl_common.h"
 
-#if defined(DEVICE_PERIPHERAL_INTERNAL_PRESENT)
+#if defined(SL_COMPONENT_CATALOG_PRESENT)
+#include "sl_component_catalog.h"
+#endif
+#if defined(SL_CATALOG_DEVICE_PERIPHERAL_INTERNAL_PRESENT)
 #include "sli_device_peripheral_internal.h"
 #endif
 
@@ -64,10 +67,10 @@ extern "C" {
  ******************************************************************************/
 
 /// Define pointer to ACMP0 peripheral structure.
-#define SL_PERIPHERAL_ACMP0 (&sl_peripheral_val_acmp0)
+#define SL_PERIPHERAL_ACMP0 ((sl_peripheral_t)(&sl_peripheral_val_acmp0))
 
 /// Define pointer to ACMP1 peripheral structure.
-#define SL_PERIPHERAL_ACMP1 (&sl_peripheral_val_acmp1)
+#define SL_PERIPHERAL_ACMP1 ((sl_peripheral_t)(&sl_peripheral_val_acmp1))
 
 /// Define pointer to ADC0 peripheral structure.
 #define SL_PERIPHERAL_ADC0 ((sl_peripheral_t)&sl_peripheral_val_adc0)
@@ -100,7 +103,7 @@ extern "C" {
 #define SL_PERIPHERAL_CAN1 ((sl_peripheral_t)(&sl_peripheral_val_can1))
 
 /// Define pointer to CMU peripheral structure.
-#define SL_PERIPHERAL_CMU (&sl_peripheral_val_cmu)
+#define SL_PERIPHERAL_CMU ((sl_peripheral_t)(&sl_peripheral_val_cmu))
 
 /// Define pointer to CRYPTOACC peripheral structure.
 #define SL_PERIPHERAL_CRYPTOACC (&sl_peripheral_val_cryptoacc)
@@ -147,11 +150,23 @@ extern "C" {
 /// Define pointer to EUSART4 peripheral structure.
 #define SL_PERIPHERAL_EUSART4 ((sl_peripheral_t)(&sl_peripheral_val_eusart4))
 
+/// Define pointer to EUSART5 peripheral structure.
+#define SL_PERIPHERAL_EUSART5 ((sl_peripheral_t)(&sl_peripheral_val_eusart5))
+
+/// Define pointer to EUSART6 peripheral structure.
+#define SL_PERIPHERAL_EUSART6 ((sl_peripheral_t)(&sl_peripheral_val_eusart6))
+
+/// Define pointer to EUSART7 peripheral structure.
+#define SL_PERIPHERAL_EUSART7 ((sl_peripheral_t)(&sl_peripheral_val_eusart7))
+
 /// Define pointer to FSRCO peripheral structure.
 #define SL_PERIPHERAL_FSRCO (&sl_peripheral_val_fsrco)
 
 /// Define pointer to GPCRC0 peripheral structure.
 #define SL_PERIPHERAL_GPCRC0 (&sl_peripheral_val_gpcrc0)
+
+/// Define pointer to GPCRC1 peripheral structure.
+#define SL_PERIPHERAL_GPCRC1 (&sl_peripheral_val_gpcrc1)
 
 /// Define pointer to GPIO peripheral structure.
 #define SL_PERIPHERAL_GPIO (&sl_peripheral_val_gpio)
@@ -220,16 +235,16 @@ extern "C" {
 #define SL_PERIPHERAL_LESENSE ((sl_peripheral_t)(&sl_peripheral_val_lesense))
 
 /// Define pointer to LETIMER0 peripheral structure.
-#define SL_PERIPHERAL_LETIMER0 (&sl_peripheral_val_letimer0)
+#define SL_PERIPHERAL_LETIMER0 ((sl_peripheral_t)(&sl_peripheral_val_letimer0))
 
 /// Define pointer to LETIMER1 peripheral structure.
-#define SL_PERIPHERAL_LETIMER1 (&sl_peripheral_val_letimer1)
+#define SL_PERIPHERAL_LETIMER1 ((sl_peripheral_t)(&sl_peripheral_val_letimer1))
 
 /// Define pointer to LFRCO peripheral structure.
 #define SL_PERIPHERAL_LFRCO (&sl_peripheral_val_lfrco)
 
 /// Define pointer to LFXO peripheral structure.
-#define SL_PERIPHERAL_LFXO (&sl_peripheral_val_lfxo)
+#define SL_PERIPHERAL_LFXO ((sl_peripheral_t)(&sl_peripheral_val_lfxo))
 
 /// Define pointer to LPWAES peripheral structure.
 #define SL_PERIPHERAL_LPWAES (&sl_peripheral_val_lpwaes)
@@ -265,7 +280,7 @@ extern "C" {
 #define SL_PERIPHERAL_PRORTC (&sl_peripheral_val_prortc)
 
 /// Define pointer to PRS peripheral structure.
-#define SL_PERIPHERAL_PRS (&sl_peripheral_val_prs)
+#define SL_PERIPHERAL_PRS ((sl_peripheral_t)(&sl_peripheral_val_prs))
 
 /// Define pointer to RADIOAES peripheral structure.
 #define SL_PERIPHERAL_RADIOAES (&sl_peripheral_val_radioaes)
@@ -723,11 +738,23 @@ extern const sl_peripheral_eusart_val_t sl_peripheral_val_eusart3;
 // External declaration for EUSART4 peripheral structure.
 extern const sl_peripheral_eusart_val_t sl_peripheral_val_eusart4;
 
+// External declaration for EUSART5 peripheral structure.
+extern const sl_peripheral_eusart_val_t sl_peripheral_val_eusart5;
+
+// External declaration for EUSART6 peripheral structure.
+extern const sl_peripheral_eusart_val_t sl_peripheral_val_eusart6;
+
+// External declaration for EUSART7 peripheral structure.
+extern const sl_peripheral_eusart_val_t sl_peripheral_val_eusart7;
+
 // External declaration for FSRCO peripheral structure.
 extern const sl_peripheral_val_t sl_peripheral_val_fsrco;
 
 // External declaration for GPCRC0 peripheral structure.
 extern const sl_peripheral_val_t sl_peripheral_val_gpcrc0;
+
+// External declaration for GPCRC1 peripheral structure.
+extern const sl_peripheral_val_t sl_peripheral_val_gpcrc1;
 
 // External declaration for GPIO peripheral structure.
 extern const sl_peripheral_val_t sl_peripheral_val_gpio;
@@ -1362,7 +1389,7 @@ __STATIC_INLINE LCDRF_TypeDef *sl_device_peripheral_lcdrf_get_base_addr(const sl
  * @return  The base address of the peripheral.
  ******************************************************************************/
 SL_CODE_CLASSIFY(SL_CODE_COMPONENT_DEVICE_PERIPHERAL, SL_CODE_CLASS_DMA_CHANNEL_PERFORMANCE)
-__STATIC_INLINE LDMA_TypeDef *sl_device_peripheral_ldma_get_base_addr(const sl_peripheral_t peripheral)
+__STATIC_INLINE LDMA_TypeDef * sl_device_peripheral_ldma_get_base_addr(const sl_peripheral_t peripheral)
 {
   return (LDMA_TypeDef *)peripheral->base;
 }
@@ -1945,6 +1972,19 @@ __STATIC_INLINE uint32_t sl_device_peripheral_get_dma_interleaving_bitmap(const 
 }
 
 /***************************************************************************//**
+ * Gets the retained channel bitmap for the DMA peripheral instance.
+ * A set bit indicates a channel that is retained through EM2.
+ *
+ * @param dma_peripheral  A pointer to peripheral.
+ *
+ * @return  The retained channel bitmap
+ ******************************************************************************/
+__STATIC_INLINE uint32_t sl_device_peripheral_get_dma_retained_bitmap(const sl_peripheral_t peripheral)
+{
+  return ((sl_peripheral_dma_t)peripheral)->retained_channel_map;
+}
+
+/***************************************************************************//**
  * Gets the RXDATAV signal for the I2C peripheral instance.
  *
  * @param dma_peripheral  A pointer to peripheral.
@@ -2185,15 +2225,78 @@ __STATIC_INLINE sl_dma_signal_t sl_device_peripheral_get_adc_scan_dma_signal(con
 }
 
 /***************************************************************************//**
+ * Gets the IP type for the serial peripheral instance.
+ *
+ * @param peripheral  A pointer to peripheral.
+ *
+ * @return  The IP type of the serial peripheral.
+ ******************************************************************************/
+__STATIC_INLINE sl_peripheral_serial_type_t sl_device_peripheral_get_serial_ip_type(const sl_peripheral_t peripheral)
+{
+  return ((sl_peripheral_serial_t)peripheral)->ip_type;
+}
+
+/***************************************************************************//**
+ * Gets the RX interrupt number for the serial peripheral instance.
+ *
+ * @param peripheral  A pointer to peripheral.
+ *
+ * @return  The RX interrupt number
+ ******************************************************************************/
+__STATIC_INLINE uint32_t sl_device_peripheral_get_serial_rx_irqn(const sl_peripheral_t peripheral)
+{
+  return ((sl_peripheral_serial_t)peripheral)->rx_irqn;
+}
+
+/***************************************************************************//**
+ * Gets the TX interrupt number for the serial peripheral instance.
+ *
+ * @param peripheral  A pointer to peripheral.
+ *
+ * @return  The TX interrupt number
+ ******************************************************************************/
+__STATIC_INLINE uint32_t sl_device_peripheral_get_serial_tx_irqn(const sl_peripheral_t peripheral)
+{
+  return ((sl_peripheral_serial_t)peripheral)->tx_irqn;
+}
+
+/***************************************************************************//**
+ * Gets the RX data available DMA signal for the serial peripheral instance.
+ *
+ * @param peripheral  A pointer to peripheral.
+ *
+ * @return  The RX data available DMA signal
+ ******************************************************************************/
+__STATIC_INLINE sl_dma_signal_t sl_device_peripheral_get_serial_dma_signal_rx_trigger(const sl_peripheral_t peripheral)
+{
+  return ((sl_peripheral_serial_t)peripheral)->dma_signal_rx_trigger;
+}
+
+/***************************************************************************//**
+ * Gets the TX buffer level DMA signal for the serial peripheral instance.
+ *
+ * @param peripheral  A pointer to peripheral.
+ *
+ * @return  The TX buffer level DMA signal
+ ******************************************************************************/
+__STATIC_INLINE sl_dma_signal_t sl_device_peripheral_get_serial_dma_signal_tx_trigger(const sl_peripheral_t peripheral)
+{
+  return ((sl_peripheral_serial_t)peripheral)->dma_signal_tx_trigger;
+}
+
+/***************************************************************************//**
  * Gets the RXFL signal for the EUSART peripheral instance.
  *
  * @param peripheral  A pointer to peripheral.
  *
  * @return  The RXFL signal
+ *
+ * @deprecated Use sl_device_peripheral_get_serial_dma_signal_rx_trigger() instead.
  ******************************************************************************/
+SL_DEPRECATED_API_SDK_2026_12
 __STATIC_INLINE sl_dma_signal_t sl_device_peripheral_get_eusart_rxfl_dma_signal(const sl_peripheral_t peripheral)
 {
-  return ((sl_peripheral_eusart_t)peripheral)->dma_signal_rxfl;
+  return sl_device_peripheral_get_serial_dma_signal_rx_trigger(peripheral);
 }
 
 /***************************************************************************//**
@@ -2202,10 +2305,13 @@ __STATIC_INLINE sl_dma_signal_t sl_device_peripheral_get_eusart_rxfl_dma_signal(
  * @param peripheral  A pointer to peripheral.
  *
  * @return  The TXFL signal
+ *
+ * @deprecated Use sl_device_peripheral_get_serial_dma_signal_tx_trigger() instead.
  ******************************************************************************/
+SL_DEPRECATED_API_SDK_2026_12
 __STATIC_INLINE sl_dma_signal_t sl_device_peripheral_get_eusart_txfl_dma_signal(const sl_peripheral_t peripheral)
 {
-  return ((sl_peripheral_eusart_t)peripheral)->dma_signal_txfl;
+  return sl_device_peripheral_get_serial_dma_signal_tx_trigger(peripheral);
 }
 
 /***************************************************************************//**
@@ -2214,10 +2320,13 @@ __STATIC_INLINE sl_dma_signal_t sl_device_peripheral_get_eusart_txfl_dma_signal(
  * @param peripheral  A pointer to peripheral.
  *
  * @return  The RXFL signal
+ *
+ * @deprecated Use sl_device_peripheral_get_serial_dma_signal_rx_trigger() instead.
  ******************************************************************************/
+SL_DEPRECATED_API_SDK_2026_12
 __STATIC_INLINE sl_dma_signal_t sl_device_peripheral_get_euart_rxfl_dma_signal(const sl_peripheral_t peripheral)
 {
-  return ((sl_peripheral_euart_t)peripheral)->dma_signal_rxfl;
+  return sl_device_peripheral_get_serial_dma_signal_rx_trigger(peripheral);
 }
 
 /***************************************************************************//**
@@ -2226,10 +2335,13 @@ __STATIC_INLINE sl_dma_signal_t sl_device_peripheral_get_euart_rxfl_dma_signal(c
  * @param peripheral  A pointer to peripheral.
  *
  * @return  The TXFL signal
+ *
+ * @deprecated Use sl_device_peripheral_get_serial_dma_signal_tx_trigger() instead.
  ******************************************************************************/
+SL_DEPRECATED_API_SDK_2026_12
 __STATIC_INLINE sl_dma_signal_t sl_device_peripheral_get_euart_txfl_dma_signal(const sl_peripheral_t peripheral)
 {
-  return ((sl_peripheral_euart_t)peripheral)->dma_signal_txfl;
+  return sl_device_peripheral_get_serial_dma_signal_tx_trigger(peripheral);
 }
 
 /***************************************************************************//**
@@ -2238,10 +2350,13 @@ __STATIC_INLINE sl_dma_signal_t sl_device_peripheral_get_euart_txfl_dma_signal(c
  * @param peripheral  A pointer to peripheral.
  *
  * @return  The RXDATAV signal
+ *
+ * @deprecated Use sl_device_peripheral_get_serial_dma_signal_rx_trigger() instead.
  ******************************************************************************/
+SL_DEPRECATED_API_SDK_2026_12
 __STATIC_INLINE sl_dma_signal_t sl_device_peripheral_get_usart_rxdatav_dma_signal(const sl_peripheral_t peripheral)
 {
-  return ((sl_peripheral_usart_t)peripheral)->dma_signal_rxdatav;
+  return sl_device_peripheral_get_serial_dma_signal_rx_trigger(peripheral);
 }
 
 /***************************************************************************//**
@@ -2262,10 +2377,13 @@ __STATIC_INLINE sl_dma_signal_t sl_device_peripheral_get_usart_rxdatavright_dma_
  * @param peripheral  A pointer to peripheral.
  *
  * @return  The TXBL signal
+ *
+ * @deprecated Use sl_device_peripheral_get_serial_dma_signal_tx_trigger() instead.
  ******************************************************************************/
+SL_DEPRECATED_API_SDK_2026_12
 __STATIC_INLINE sl_dma_signal_t sl_device_peripheral_get_usart_txbl_dma_signal(const sl_peripheral_t peripheral)
 {
-  return ((sl_peripheral_usart_t)peripheral)->dma_signal_txbl;
+  return sl_device_peripheral_get_serial_dma_signal_tx_trigger(peripheral);
 }
 
 /***************************************************************************//**

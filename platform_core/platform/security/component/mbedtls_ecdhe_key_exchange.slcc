@@ -12,7 +12,7 @@ description: >-
   This component will be replaced by a new set of components including
   mbedtls_key_exchange_ecdhe_psk and mbedtls_key_exchange_ecdhe_ecdsa.
 category: Platform|Security|Mbed TLS|Upper Layer
-quality: evaluation
+quality: deprecated
 
 provides:
 - name: mbedtls_ecdhe_key_exchange
@@ -39,6 +39,9 @@ template_contribution:
 - name: mbedtls_config
   value: MBEDTLS_KEY_EXCHANGE_ECDHE_ECDSA_ENABLED
   condition: [psa_crypto_ecdsa]
+documentation:
+  # MBEDTLS_KEY_EXCHANGE_ECDHE_PSK_ENABLED
+  url: https://mbed-tls.readthedocs.io/projects/api/en/v4.1.1/api/file/mbedtls__config_8h/#c.MBEDTLS_KEY_EXCHANGE_ECDHE_PSK_ENABLED
 metadata:
   sbom:
     reference: mbedtls_sbom

@@ -3,6 +3,9 @@ label: Z-Wave Production
 category: Z-Wave
 description: >
   This component provides the toolchain settings for Z-Wave release and debug builds.
+documentation:
+  docset: z-wave
+  document: z-wave-getting-started-for-end-devices/08-debug-a-z-wave-application
 package: zwave
 quality: production
 ui_hints:
@@ -14,9 +17,9 @@ provides:
 - name: zw_toolchain_settings
 requires:
 - name: toolchain_gcc_lto
-  condition: [zw_release, toolchain_gcc]
+  condition: [zw_stack_release_libraries, toolchain_gcc]
 - name: toolchain_llvm_lto
-  condition: [zw_release, toolchain_llvm]
+  condition: [zw_stack_release_libraries, toolchain_llvm]
 toolchain_settings:
 - option: gcc_compiler_option
   value: "-fmerge-all-constants"
@@ -25,6 +28,8 @@ toolchain_settings:
 - option: gcc_compiler_option
   value: "-Werror"
   condition: [zw_release]
+- option: gcc_compiler_option
+  value: "-Wno-error=deprecated-declarations"
 - option: gcc_compiler_option
   value: "-Wextra"
 - option: gcc_compiler_option
@@ -44,5 +49,15 @@ toolchain_settings:
   value: "-fshort-enums"
 - option: llvm_compiler_option
   value: "-fmerge-all-constants"
+- option: llvm_compiler_option
+  value: "-Wno-error=deprecated-declarations"
+  # The platform linker script assigns .log_fmt to the readonly segment even
+  # though it comes after .data, so that segment spans the whole flash. ld.lld
+  # then page-aligns its file offset and lays .symtab and .debug_* over the
+  # file range of .data, which aborts the link. Addresses come from the linker
+  # script, so dropping page alignment only packs the file offsets. GNU ld
+  # computes those offsets differently and does not need this.
+- option: llvm_linker_option
+  value: "-Wl,--nmagic"
 
 root_path: zwave

@@ -6,6 +6,9 @@ description: >
   process of Z-Wave devices. It not only ensures that the device can safely power
   down while maintaining the integrity of the Z-Wave network and preserving critical
   data, but also allowing the device to go to a low-power state when not in use.
+documentation:
+  docset: z-wave
+  document: zwave-api/system-startup
 package: zwave
 quality: production
 metadata:
@@ -20,10 +23,13 @@ include:
 - path: "platform/SiliconLabs/PAL/inc/"
   file_list:
   - path: "zpal_retention_register_private.h"
-  - path: "system_startup.h"
+- path: "platform/SiliconLabs/components/zw_startup/"
+  file_list:
+  - path: "zw_startup.h"
 provides:
 - name: zw_shutdown_manager
 requires:
+- name: zw_startup
 - name: zw_dcdc_override
 template_contribution:
 - name: component_catalog

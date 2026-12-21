@@ -1,6 +1,6 @@
 project_name: zigbee_ncp_cpc_uart
 label: Zigbee - NCP CPC over UART
-package: zigbee
+package: zigbee_app
 category: Zigbee Application
 quality: production
 description: NCP using Co-Processor Communication (CPC) over UART. Host connects via CPC daemon to EFR. Extensible for init, events, and messaging.
@@ -8,6 +8,7 @@ author: Silicon Laboratories, Inc.
 
 component:
   - id: sl_main
+  - id: watchdog_manager
   - id: cpc_secondary
   - id: cpc_secondary_recommended_uart_interface
   - id: cpc_security_secondary
@@ -107,3 +108,15 @@ tag:
   - toolchain:gcc
   - toolchain:iar
   - toolchain:llvm
+
+#-------------- Template Contribution ----------------
+template_contribution:
+  - name: default_stack_size_override
+    value: 3584
+    condition:
+      - micriumos_kernel
+
+  - name: default_stack_size_override
+    value: 4096
+    condition:
+      - freertos

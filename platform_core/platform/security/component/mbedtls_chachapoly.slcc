@@ -7,21 +7,25 @@ description: >-
   stream cipher and Poly1305 message authentication codes.
 category: Platform|Security|Mbed TLS|Authenticated Encryption
 quality: production
+ui_hints:
+  visibility: never
 provides:
 - name: mbedtls_chachapoly
 - name: mbedtls_chacha20
 - name: mbedtls_poly1305
 requires:
-- name: mbedtls_core
 - name: psa_crypto_chachapoly
   condition: [psa_crypto]
 template_contribution:
-- name: mbedtls_config
+- name: psa_crypto_builtin_config
   value: MBEDTLS_CHACHAPOLY_C
-- name: mbedtls_config
+- name: psa_crypto_builtin_config
   value: MBEDTLS_CHACHA20_C
-- name: mbedtls_config
+- name: psa_crypto_builtin_config
   value: MBEDTLS_POLY1305_C
+documentation:
+  # Builtin ChaCha20-Poly1305 (mbedtls/private/chachapoly.h)
+  url: https://github.com/Mbed-TLS/TF-PSA-Crypto/blob/v1.1.1/drivers/builtin/include/mbedtls/private/chachapoly.h
 metadata:
   sbom:
     reference: mbedtls_sbom

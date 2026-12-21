@@ -482,8 +482,9 @@ RAIL_ENUM(RAIL_PacketTimePosition_t) {
    * Request the time stamp corresponding to the first preamble bit
    * sent or received.
    * Indicate that time stamp did require using totalPacketBytes or
-   * packetDurationUs if totalPacketBytes was set to \ref
-   * RAIL_RX_STARTED_BYTES.
+   * packetDurationUs (when totalPacketBytes was \ref
+   * RAIL_RX_STARTED_BYTES, or for SUN OFDM / SUN OQPSK / PROP OQPSK
+   * RX which always adjust using packetDurationUs).
    *
    * @deprecated RAIL 2.x synonym of \ref SL_RAIL_PACKET_TIME_AT_PREAMBLE_START_USED_TOTAL.
    */
@@ -500,8 +501,9 @@ RAIL_ENUM(RAIL_PacketTimePosition_t) {
    * Request the time stamp corresponding to right after its last
    * SYNC word bit has been sent or received.
    * Indicate that time stamp did require using totalPacketBytes or
-   * packetDurationUs if totalPacketBytes was set to \ref
-   * RAIL_RX_STARTED_BYTES.
+   * packetDurationUs (when totalPacketBytes was \ref
+   * RAIL_RX_STARTED_BYTES, or for SUN OFDM / SUN OQPSK / PROP OQPSK
+   * RX which always adjust using packetDurationUs).
    *
    * @deprecated RAIL 2.x synonym of \ref SL_RAIL_PACKET_TIME_AT_SYNC_END_USED_TOTAL.
    */
@@ -572,6 +574,9 @@ typedef struct RAIL_PacketTimeStamp {
    * used when calculating the packetTime requested by the timePosition
    * field. This should account for all bytes sent over the air after
    * the Preamble and Sync word(s) including CRC bytes.
+   * @note Ignored for RX of SUN OFDM, SUN OQPSK, and PROP OQPSK; those
+   *   adjustments use \ref RAIL_PacketTimeStamp_t::packetDurationUs
+   *   instead.
    *
    * @deprecated RAIL 2.x synonym of \ref sl_rail_packet_time_stamp_t::total_packet_bytes.
    */
@@ -1232,12 +1237,27 @@ RAIL_ENUM(RAIL_TaskType_t) {
    * @deprecated RAIL 2.x synonym of \ref SL_RAIL_TASK_TYPE_OTHER.
    */
   RAIL_TASK_TYPE_OTHER = 1,
+  /**
+   * @deprecated RAIL 2.x synonym of \ref SL_RAIL_TASK_TYPE_RX.
+   */
+  RAIL_TASK_TYPE_RX = 2,
+  /**
+   * @deprecated RAIL 2.x synonym of \ref SL_RAIL_TASK_TYPE_TX.
+   */
+  RAIL_TASK_TYPE_TX = 3,
+  /**
+   * @deprecated RAIL 2.x synonym of \ref SL_RAIL_TASK_TYPE_ACK.
+   */
+  RAIL_TASK_TYPE_ACK = 4,
 };
 
 #ifndef DOXYGEN_SHOULD_SKIP_THIS
 // Self-referencing defines minimize compiler complaints when using RAIL_ENUM
 #define RAIL_TASK_TYPE_START_RX ((RAIL_TaskType_t) RAIL_TASK_TYPE_START_RX)
 #define RAIL_TASK_TYPE_OTHER    ((RAIL_TaskType_t) RAIL_TASK_TYPE_OTHER)
+#define RAIL_TASK_TYPE_RX       ((RAIL_TaskType_t) RAIL_TASK_TYPE_RX)
+#define RAIL_TASK_TYPE_TX       ((RAIL_TaskType_t) RAIL_TASK_TYPE_TX)
+#define RAIL_TASK_TYPE_ACK      ((RAIL_TaskType_t) RAIL_TASK_TYPE_ACK)
 #endif//DOXYGEN_SHOULD_SKIP_THIS
 
 /** @} */ // end of group Multiprotocol
@@ -6728,6 +6748,8 @@ typedef struct RAIL_HFXOCompensationConfig {
   /**
    * The temperature reference delimiting the nominal zone from the critical one.
    * This field is relevant if enableCompensation is set to true.
+   * Use \ref SL_RAIL_HFXO_COMP_ZONE_TEMPERATURE_C_DEFAULT to request the
+   * platform default.
    *
    * @deprecated RAIL 2.x synonym of \ref sl_rail_hfxo_compensation_config_t::zone_temperature_celsius.
    */
@@ -6735,6 +6757,8 @@ typedef struct RAIL_HFXOCompensationConfig {
   /**
    * The temperature shift used to start a new compensation, in the nominal zone.
    * This field is relevant if enableCompensation is set to true.
+   * Use \ref SL_RAIL_HFXO_COMP_DELTA_NOMINAL_C_DEFAULT to request the
+   * platform default.
    *
    * @deprecated RAIL 2.x synonym of \ref sl_rail_hfxo_compensation_config_t::delta_nominal_celsius.
    */
@@ -6742,11 +6766,115 @@ typedef struct RAIL_HFXOCompensationConfig {
   /**
    * The temperature shift used to start a new compensation, in the critical zone.
    * This field is relevant if enableCompensation is set to true.
+   * Use \ref SL_RAIL_HFXO_COMP_DELTA_CRITICAL_C_DEFAULT to request the
+   * platform default.
    *
    * @deprecated RAIL 2.x synonym of \ref sl_rail_hfxo_compensation_config_t::delta_critical_celsius.
    */
   uint8_t deltaCritical;
 } RAIL_HFXOCompensationConfig_t;
+
+/**
+ * @enum RAIL_HFXOCompensationThresholdMode_t
+ * @brief HFXO compensation temperature threshold selection mode.
+ *
+ * @deprecated RAIL 2.x synonym of
+ *   \ref sl_rail_hfxo_compensation_threshold_mode_t.
+ */
+RAIL_ENUM(RAIL_HFXOCompensationThresholdMode_t) {
+  /**
+   * Use symmetric static thresholds from \ref RAIL_HFXOCompensationConfig_t.
+   */
+  RAIL_HFXO_COMP_THRESHOLD_STATIC,
+  /**
+   * Use asymmetric adaptive thresholds derived from the effective HFXO
+   * temperature compensation curve.
+   */
+  RAIL_HFXO_COMP_THRESHOLD_ADAPTIVE,
+};
+
+#ifndef DOXYGEN_SHOULD_SKIP_THIS
+// Self-referencing defines minimize compiler complaints when using RAIL_ENUM
+#define RAIL_HFXO_COMP_THRESHOLD_STATIC   ((RAIL_HFXOCompensationThresholdMode_t) RAIL_HFXO_COMP_THRESHOLD_STATIC)
+#define RAIL_HFXO_COMP_THRESHOLD_ADAPTIVE ((RAIL_HFXOCompensationThresholdMode_t) RAIL_HFXO_COMP_THRESHOLD_ADAPTIVE)
+#endif
+
+/**
+ * @struct RAIL_HFXOCompensationThresholdConfig_t
+ * @brief Configure how HFXO compensation temperature thresholds are selected.
+ *
+ * @deprecated RAIL 2.x synonym of
+ *   \ref sl_rail_hfxo_compensation_threshold_config_t.
+ */
+typedef struct RAIL_HFXOCompensationThresholdConfig {
+  /**
+   * Threshold selection mode.
+   *
+   * @deprecated RAIL 2.x synonym of
+   *   \ref sl_rail_hfxo_compensation_threshold_config_t::mode.
+   */
+  RAIL_HFXOCompensationThresholdMode_t mode;
+  /**
+   * Signed temperature margin, in Celsius degrees, applied by adaptive mode.
+   *
+   * @deprecated RAIL 2.x synonym of
+   *   \ref sl_rail_hfxo_compensation_threshold_config_t::margin_celsius.
+   */
+  int8_t marginCelsius;
+} RAIL_HFXOCompensationThresholdConfig_t;
+
+/**
+ * @struct RAIL_HFXOTempCompensationCoefficients_t
+ * @brief HFXO temperature compensation polynomial coefficients.
+ *
+ * @deprecated RAIL 2.x synonym of
+ *   \ref sl_rail_hfxo_temp_compensation_coefficients_t.
+ */
+typedef struct RAIL_HFXOTempCompensationCoefficients {
+  /**
+   * Force these coefficients instead of using PTE DEVINFO coefficients.
+   *
+   * @deprecated RAIL 2.x synonym of
+   *   \ref sl_rail_hfxo_temp_compensation_coefficients_t::force_coefficients.
+   */
+  bool forceCoefficients;
+  /**
+   * Cubic coefficient A for (T - T0)^3.
+   */
+  float a;
+  /**
+   * DF85G8-scaled quadratic coefficient B.
+   */
+  float b;
+  /**
+   * Quadratic coefficient C for (T - T0)^2.
+   */
+  float c;
+  /**
+   * DF85G8-scaled linear coefficient D.
+   */
+  float d;
+  /**
+   * Linear coefficient E for (T - T0).
+   */
+  float e;
+  /**
+   * Constant coefficient F.
+   */
+  float f;
+  /**
+   * Reference temperature T0, in Celsius.
+   */
+  float t0;
+  /**
+   * PTE DF85G8 tweak term used with coefficients B and D.
+   */
+  float df85g8;
+  /**
+   * PTE F30MG8 frequency offset tweak term.
+   */
+  float f30mg8;
+} RAIL_HFXOTempCompensationCoefficients_t;
 
 /** @} */ // end of group External_Thermistor
 
@@ -6808,12 +6936,23 @@ typedef uint32_t RAIL_CalMask_t;
 /**
  * EFR32-specific IR calibration bit.
  *
+ * Only applications using SubGHz radio configurations should see
+ * \ref RAIL_EVENT_CAL_NEEDED raised with this calibration pending.
+ * RAIL implicitly IR calibrates 2.4GHz radio configurations from
+ * pre-calibrated values stored by manufacturing in DEVINFO.
+ *
  * @deprecated RAIL 2.x synonym of \ref SL_RAIL_CAL_RX_IR_CAL.
  */
 #define RAIL_CAL_RX_IRCAL         (0x00010000U)
 /**
  * EFR32-specific Tx IR calibration bit.
  * (Ignored if platform lacks \ref RAIL_SUPPORTS_OFDM_PA.)
+ *
+ * Applications may not see this pended if RAIL finds the radio
+ * configuration's frequency band has pre-calibrated values stored
+ * by manufacturing in DEVINFO.
+ * In general, Tx IR calibration is performed with Rx IR calibration
+ * so there is no API that just does Tx IR calibration.
  *
  * @deprecated RAIL 2.x synonym of \ref SL_RAIL_CAL_OFDM_TX_IR_CAL.
  */

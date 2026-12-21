@@ -90,7 +90,8 @@ recommends:
   vendor: silabs
 documentation:
   docset: gecko-platform
-  document: service/api/group-sl-se-manager
+  document:
+  - page: platform-security-api/sl-se-manager
 
 define:
 - name: SL_CODE_COMPONENT_SE_MANAGER
@@ -106,7 +107,7 @@ template_contribution:
     event: service_init
     include: sl_se_manager.h
     handler: sl_se_init
-  priority: 1
+  priority: 0
 
 metadata:
   sbom:

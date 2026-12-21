@@ -1,0 +1,126 @@
+id: ot_cert_libs
+label: OpenThread Certification Libraries
+package: thread
+category: OpenThread|Certification
+quality: production
+description: >
+  Includes OpenThread stack libraries that could be used for certification by inheritance. Uses default certification configurations.
+  Note: Please refer to the release notes to verify if the SDK has been qualified for certification.
+provides:
+- name: ot_cert_libs
+- name: ot_stack_implementation
+- name: ot_stack_tcp_implementation
+  allow_multiple: true
+- name: ot_stack_configuration
+requires:
+- name: ot_platform_abstraction_utils
+- name: ot_diags_implementation
+recommends:
+- id: ot_diags_stubs
+  vendor: silabs
+library:
+- path: libs/build/gcc/cortex-m33/sl-openthread-cert-library/Release/libsl_ot_stack_ftd.a
+  condition:
+  - toolchain_gcc
+  - cortexm33
+  - ot_stack_ftd
+  unless:
+  - ot_coap_cert_libs
+  - ot_multi_instance_cert_libs
+  - ot_multicast_cert_libs
+- path: libs/build/gcc/cortex-m33/sl-openthread-cert-library/Release/libsl_ot_stack_mtd.a
+  condition:
+  - toolchain_gcc
+  - cortexm33
+  - ot_stack_mtd
+  unless:
+  - ot_coap_cert_libs
+  - ot_multi_instance_cert_libs
+  - ot_multicast_cert_libs
+- path: libs/build/gcc/cortex-m33/sl-openthread-cert-library/Release/libsl_ot_stack_tcp.a
+  condition:
+  - toolchain_gcc
+  - cortexm33
+  unless:
+  - ot_stack_tcp_stubs
+- path: libs/build/gcc/cortex-m55/sl-openthread-cert-library/Release/libsl_ot_stack_ftd.a
+  condition:
+  - toolchain_gcc
+  - cortexm55
+  - ot_stack_ftd
+  unless:
+  - ot_coap_cert_libs
+  - ot_multi_instance_cert_libs
+  - ot_multicast_cert_libs
+- path: libs/build/gcc/cortex-m55/sl-openthread-cert-library/Release/libsl_ot_stack_mtd.a
+  condition:
+  - toolchain_gcc
+  - cortexm55
+  - ot_stack_mtd
+  unless:
+  - ot_coap_cert_libs
+  - ot_multi_instance_cert_libs
+  - ot_multicast_cert_libs
+- path: libs/build/gcc/cortex-m55/sl-openthread-cert-library/Release/libsl_ot_stack_tcp.a
+  condition:
+  - toolchain_gcc
+  - cortexm55
+  unless:
+  - ot_stack_tcp_stubs
+- path: libs/build/llvm/cortex-m33/sl-openthread-cert-library/Release/libsl_ot_stack_ftd.a
+  condition:
+  - toolchain_llvm
+  - cortexm33
+  - ot_stack_ftd
+  unless:
+  - ot_coap_cert_libs
+  - ot_multi_instance_cert_libs
+  - ot_multicast_cert_libs
+- path: libs/build/llvm/cortex-m33/sl-openthread-cert-library/Release/libsl_ot_stack_mtd.a
+  condition:
+  - toolchain_llvm
+  - cortexm33
+  - ot_stack_mtd
+  unless:
+  - ot_coap_cert_libs
+  - ot_multi_instance_cert_libs
+  - ot_multicast_cert_libs
+- path: libs/build/llvm/cortex-m33/sl-openthread-cert-library/Release/libsl_ot_stack_tcp.a
+  condition:
+  - toolchain_llvm
+  - cortexm33
+  unless:
+  - ot_stack_tcp_stubs
+- path: libs/build/llvm/cortex-m55/sl-openthread-cert-library/Release/libsl_ot_stack_ftd.a
+  condition:
+  - toolchain_llvm
+  - cortexm55
+  - ot_stack_ftd
+  unless:
+  - ot_coap_cert_libs
+  - ot_multi_instance_cert_libs
+  - ot_multicast_cert_libs
+- path: libs/build/llvm/cortex-m55/sl-openthread-cert-library/Release/libsl_ot_stack_mtd.a
+  condition:
+  - toolchain_llvm
+  - cortexm55
+  - ot_stack_mtd
+  unless:
+  - ot_coap_cert_libs
+  - ot_multi_instance_cert_libs
+  - ot_multicast_cert_libs
+- path: libs/build/llvm/cortex-m55/sl-openthread-cert-library/Release/libsl_ot_stack_tcp.a
+  condition:
+  - toolchain_llvm
+  - cortexm55
+  unless:
+  - ot_stack_tcp_stubs
+documentation:
+  docset: openthread
+  document: thread-fundamentals/14-thread-certification-overview
+metadata:
+  sbom:
+    # BSD-3-Clause covers the files included in the libraries from
+    # util/third_party/openthread and platform-abstraction/efr32.
+    license: BSD-3-Clause
+root_path: thread

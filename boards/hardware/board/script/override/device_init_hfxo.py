@@ -27,7 +27,14 @@ def find_hfxo(hw):
     return None
 
 def compatible(provides, hw):
+    # TCXO (external sine mode)
     if hw.board.get_component_by_type('xtal', {'part_number': '7Z-38.400MBG-T'}):
+        return True
+    # xG2B 40 MHz crystal (e.g. BRD4418A, BRD4419A, BRD2718A)
+    if hw.board.get_component_by_type('xtal', {'part_number': '8Y40070013'}):
+        return True
+    # xG2B 40 MHz crystal (e.g. BRD2612A A03+)
+    if hw.board.get_component_by_type('xtal', {'part_number': '8Y40072024'}):
         return True
     if hw.provides('device_series_3'):
         return False

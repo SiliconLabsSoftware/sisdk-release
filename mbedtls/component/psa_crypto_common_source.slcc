@@ -1,26 +1,33 @@
 id: psa_crypto_common_source
 package: mbedtls
-label: Common Source
-description: PSA Crypto client common (psa_crypto_client.c). Secure / Unaware only.
+label: TF-PSA-Crypto Common Source
+description: >-
+  This component provides TF PSA Crypto source that is common to  PSA Core library and PSA drivers.
 category: Platform|Security|PSA Crypto
 quality: production
 ui_hints:
   visibility: never
-provides:
-- name: psa_crypto_common_source
+# Paths are relative to tf-psa-crypto/, not the mbedtls package root.
 conflicts:
 - name: trustzone_nonsecure
-requires:
-- name: psa_crypto_api
+provides:
+- name: psa_crypto_common_source
 source:
-- path: library/psa_crypto_client.c
+- path: core/psa_crypto_client.c
 include:
-- path: library
+- path: core
   file_list:
-  - path: bignum_core_invasive.h
-  - path: common.h
+  - path: check_crypto_config.h
+  - path: psa_crypto_core_common.h
+  - path: psa_crypto_invasive.h
+  - path: psa_crypto_its.h
+  - path: psa_crypto_random.h
+  - path: psa_crypto_random_impl.h
+  - path: psa_crypto_slot_management.h
+  - path: psa_crypto_storage.h
+  - path: tf_psa_crypto_check_config.h
 
 metadata:
   sbom:
-    reference: mbedtls_sbom
-root_path: mbedtls
+    reference: tf_psa_crypto_sbom
+root_path: mbedtls/tf-psa-crypto

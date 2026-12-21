@@ -1,6 +1,6 @@
 project_name: zigbee_ncp_spi
 label: Zigbee - NCP SPI
-package: zigbee
+package: zigbee_app
 category: Zigbee Application
 quality: production
 description: NCP for host communication over SPI. Extensible for initialization, events, and messaging with the host.
@@ -8,6 +8,7 @@ author: Silicon Laboratories, Inc.
 
 component:
   - id: sl_main
+  - id: watchdog_manager
   - id: iostream_usart
     instance:
       - vcom

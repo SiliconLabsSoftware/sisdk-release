@@ -41,6 +41,7 @@
 
 #if (defined(SL_CATALOG_POWER_MANAGER_PRESENT))
 #include "sl_power_manager.h"
+#include "sli_iostream_dmadrv.h"
 #endif
 
 #include <string.h>
@@ -53,6 +54,7 @@
 #include "em_usart.h"
 #include "em_gpio.h"
 
+#include "sl_log_helper.h"
 /*******************************************************************************
  *********************   LOCAL FUNCTION PROTOTYPES   ***************************
  ******************************************************************************/
@@ -66,6 +68,12 @@ static void usart_tx_completed(void *context, bool enable);
 #endif
 
 static sl_status_t usart_deinit(void *context);
+
+#if defined(SL_CATALOG_POWER_MANAGER_PRESENT)
+static sl_status_t usart_suspend(const void *context);
+
+static sl_status_t usart_resume(const void *context);
+#endif
 
 /*******************************************************************************
  **************************   GLOBAL FUNCTIONS   *******************************
@@ -95,6 +103,11 @@ sl_status_t sl_iostream_usart_init(sl_iostream_uart_t *iostream_uart,
 
 #endif
   uart_config->uart_periph->deinit = usart_deinit;
+#if defined(SL_CATALOG_POWER_MANAGER_PRESENT)
+  uart_config->uart_periph->suspend = usart_suspend;
+  uart_config->uart_periph->resume = usart_resume;
+  uart_config->uart_periph->unlatch_pins = NULL;
+#endif
 
   status = sli_iostream_uart_context_init(iostream_uart,
                                           &usart_context->context,
@@ -241,7 +254,7 @@ void sl_iostream_usart_irq_handler(sl_iostream_uart_t *iostream_uart)
   #endif
 
   // Unhandled IRQ Flag. Please check what bit is set in IF and open a bug report.
-  EFM_ASSERT(false);
+  SL_LOG_DEBUG_ASSERT(false);
 }
 
 /*******************************************************************************
@@ -325,6 +338,16 @@ static sl_status_t usart_deinit(void *context)
   }
 #endif
 
+#if defined(GPIO_USART_ROUTEEN_TXPEN)
+  GPIO->USARTROUTE[USART_NUM(usart_context->usart)].ROUTEEN = _GPIO_USART_ROUTEEN_RESETVALUE;
+  GPIO->USARTROUTE[USART_NUM(usart_context->usart)].TXROUTE = _GPIO_USART_TXROUTE_RESETVALUE;
+  GPIO->USARTROUTE[USART_NUM(usart_context->usart)].RXROUTE = _GPIO_USART_RXROUTE_RESETVALUE;
+#elif defined(USART_ROUTEPEN_RXPEN)
+  usart_context->usart->ROUTEPEN = _USART_ROUTEPEN_RESETVALUE;
+#elif defined(_USART_ROUTE_MASK)
+  usart_context->usart->ROUTE = _USART_ROUTE_RESETVALUE;
+#endif
+
   // Disable USART IRQ
   #if defined(SL_CATALOG_POWER_MANAGER_PRESENT) && !defined(SL_IOSTREAM_UART_FLUSH_TX_BUFFER)
   USART_IntDisable(usart_context->usart, USART_IF_TXC);
@@ -338,3 +361,58 @@ static sl_status_t usart_deinit(void *context)
 
   return SL_STATUS_OK;
 }
+
+#if defined(SL_CATALOG_POWER_MANAGER_PRESENT)
+/***************************************************************************//**
+ * Suspend USART hardware before EM2.
+ ******************************************************************************/
+static sl_status_t usart_suspend(const void *context)
+{
+  const sl_iostream_uart_context_t *uart_ctx = (const sl_iostream_uart_context_t *)context;
+  const sl_iostream_usart_context_t *usart_context = (const sl_iostream_usart_context_t *)uart_ctx;
+  sl_status_t status;
+
+  status = sli_iostream_dmadrv_pause_transfer(uart_ctx->rx_dma.channel);
+  if (status != SL_STATUS_OK) {
+    return status;
+  }
+
+  NVIC_DisableIRQ(uart_ctx->uart_periph->rx_irq_number);
+  USART_IntDisable(usart_context->usart, USART_IF_RXDATAV);
+
+  // Once the route is removed, each pad follows its GPIO state.
+  GPIO->USARTROUTE[USART_NUM(usart_context->usart)].ROUTEEN = 0U;
+  USART_Enable(usart_context->usart, usartDisable);
+
+  return SL_STATUS_OK;
+}
+
+/***************************************************************************//**
+ * Resume USART hardware after sleep (sleep-exit hook).
+ ******************************************************************************/
+static sl_status_t usart_resume(const void *context)
+{
+  const sl_iostream_uart_context_t *uart_ctx = (const sl_iostream_uart_context_t *)context;
+  const sl_iostream_usart_context_t *usart_context = (const sl_iostream_usart_context_t *)uart_ctx;
+  sl_status_t status;
+
+  CMU_ClockEnable(usart_context->clock, true);
+  USART_Enable(usart_context->usart, usartEnable);
+
+  // TX, RX and RTS routes return while the peripheral is enabled and TX is idle (high).
+  // Same route enables as sl_iostream_usart_init().
+  bool rts = (usart_context->flags & SLI_IOSTREAM_UART_FLAG_RTS) != 0U;
+  GPIO->USARTROUTE_SET[USART_NUM(usart_context->usart)].ROUTEEN = GPIO_USART_ROUTEEN_TXPEN | GPIO_USART_ROUTEEN_RXPEN
+                                                                  | (rts ? GPIO_USART_ROUTEEN_RTSPEN : 0U);
+
+  status = sli_iostream_dmadrv_resume_transfer(uart_ctx->rx_dma.channel);
+  if (status != SL_STATUS_OK) {
+    return status;
+  }
+
+  NVIC_ClearPendingIRQ(uart_ctx->uart_periph->rx_irq_number);
+  NVIC_EnableIRQ(uart_ctx->uart_periph->rx_irq_number);
+
+  return SL_STATUS_OK;
+}
+#endif
